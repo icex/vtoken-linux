@@ -140,7 +140,10 @@ QJsonObject toJson(const Document &document)
     });
     object[u"signatures"_s] = toArray<Signature>(document.content->signatures, &toJson);
     object[u"fields"_s] = toArray<EmptyField>(document.content->emptyFields, [](const EmptyField &field) {
-        return QJsonObject{{u"name"_s, field.name}, {u"page"_s, field.page}, {u"rect"_s, toJson(field.rect)}};
+        return QJsonObject{{u"name"_s, field.name},
+                           {u"page"_s, field.page},
+                           {u"rect"_s, toJson(field.rect)},
+                           {u"rotation"_s, field.rotation}};
     });
     return object;
 }
@@ -199,9 +202,10 @@ SigningJob readSignRequest(const QJsonObject &request, const DocumentPtr &docume
 
     if (const QJsonValue field = request[u"field"]; !field.isNull()) {
         const QList<EmptyField> &fields = document->content->emptyFields;
-        job.field = readString(field);
-        if (std::ranges::find(fields, *job.field, &EmptyField::name) == fields.end())
+        const auto wanted = std::ranges::find(fields, readString(field), &EmptyField::name);
+        if (wanted == fields.end())
             throw errors::badRequest;
+        job.field = *wanted;
     }
     if (const QJsonValue appearance = request[u"appearance"]; !appearance.isNull())
         job.appearance = readAppearance(appearance, *document, job.field.has_value());

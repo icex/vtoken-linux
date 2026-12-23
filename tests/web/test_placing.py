@@ -90,8 +90,11 @@ class Placing(PageTest):
                 await self.page.drag((x, y), (x + size[0], y + size[1]))
                 self.assertTrue(await self.page.run(inside), (reason, size))
         size = float(await self.page.run("document.querySelector('#signature text').getAttribute('font-size')")) / 10
+        lines = await self.page.run("[...document.querySelectorAll('#signature text')].map(line => line.textContent)")
         appearance = (await self.sign())["appearance"]
-        self.assertEqual(appearance["text"].split("\n")[:2], ["Digitally signed by", "Ștefan Țăranu-Test"])
+        self.assertEqual(lines[:2], ["Digitally signed by", "Ștefan Țăranu-Test"])
+        self.assertGreater(len(lines), 5)
+        self.assertEqual(appearance["text"].split("\n"), lines)
         self.assertEqual(appearance["fontSize"], size)
 
     async def test_drag(self):
@@ -252,6 +255,32 @@ class Placing(PageTest):
         self.assertEqual(request["appearance"]["rect"], {"x": 0.6, "y": 0.8, "width": 0.3, "height": 0.07})
         self.assertIn("Ștefan Țăranu-Test", request["appearance"]["text"])
         self.assertEqual(request["appearance"]["fontSize"], 14)
+
+    async def test_fields_with_turned_text(self):
+        """Documents that are signed already have them. The preview shows it, and the lines are broken to fit."""
+        # Where the first line is, and where the other ones follow.
+        edges = {90: ("right", "left"), 180: ("bottom", "top"), 270: ("left", "right")}
+        places = {90: (0.1, 0.5, 0.08, 0.2), 180: (0.5, 0.1, 0.3, 0.07), 270: (0.7, 0.5, 0.08, 0.2)}
+        self.fake.about["signed.pdf"] = {"fields": [
+            {"name": f"Turned by {angle}", "page": 2, "rotation": angle,
+             "rect": dict(zip(("x", "y", "width", "height"), place))} for angle, place in places.items()]}
+        await self.open_at_the_signature("signed.pdf")
+        for index, (angle, (first, last)) in enumerate(edges.items(), 1):
+            with self.subTest(angle):
+                await self.page.click(f".field:nth-of-type({index})")
+                box, *lines = await self.page.run(
+                    f"[...document.querySelectorAll('.field:nth-of-type({index}), .field:nth-of-type({index}) text')]"
+                    ".map(element => element.getBoundingClientRect().toJSON())")
+                self.assertGreaterEqual(len(lines), 3)
+                for line in lines:
+                    self.assertEqual(line["height"] > line["width"], angle != 180)
+                    for edge, sign in (("left", 1), ("top", 1), ("right", -1), ("bottom", -1)):
+                        self.assertGreaterEqual(sign * (line[edge] - box[edge]), -1, (edge, line, box))
+                distances = [abs(line[first] - box[first]) for line in lines]
+                self.assertEqual(distances, sorted(distances))
+                self.assertLess(distances[0], abs(lines[0][last] - box[last]))
+        appearance = (await self.sign())["appearance"]
+        self.assertEqual(len(appearance["text"].split("\n")), len(lines))
 
     async def test_field_from_the_list(self):
         await self.open("form.pdf")

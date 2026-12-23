@@ -37,7 +37,8 @@ struct Signature {
 struct EmptyField {
     QString name;
     int page = 0;
-    QRectF rect; ///< in fractions of the page as displayed, from the top left
+    QRectF rect;      ///< in fractions of the page as displayed, from the top left
+    int rotation = 0; ///< how far text in it will be turned as displayed: clockwise, in degrees
 };
 
 struct PdfContent {

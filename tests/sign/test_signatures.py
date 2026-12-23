@@ -3,6 +3,7 @@
 
 import hashlib
 import io
+import re
 import unittest
 
 from PIL import Image, ImageChops
@@ -116,6 +117,49 @@ class SignatureTest(SignTest):
         after, = pages(server, 1)
         self.assertBox(ImageChops.difference(before, after).getbbox(), before.size, field["rect"])
         self.assertMadeBy(judge.signatures(pdf)[0], "user")
+
+    def test_existing_fields_on_turned_pages(self):
+        """They come out like new signatures in the same place."""
+        for angle in (0, 90, 180, 270):
+            with self.subTest(angle):
+                rect = (300, 100, 350, 300) if angle % 180 else (100, 300, 300, 350)
+                original = pdfs.document([Page(rotate=angle)], [Field("Client"), Field("Bank", rect=rect)])
+                server = self.open()
+                field = server.put_document(original).json["fields"][1]
+                self.assertEqual(field["rotation"], 0)
+                appearance = APPEARANCE | {"rect": field["rect"]}
+                looks = []
+                for name in ("Bank", None):
+                    server.put_document(original)
+                    signed = server.put_document(self.sign(server, field=name, appearance=appearance)).json
+                    self.assertEqual([one["status"] for one in signed["signatures"]], ["valid"])
+                    looks += pages(server, 1)
+                self.assertEqual(*looks)
+
+    def test_fields_of_signed_documents_stay_as_they_are(self):
+        """Moving them could invalidate the other signatures, so the text is turned like the page."""
+        rect = (100, 300, 300, 350)
+        texts = []
+        for angle in (0, 90, 180, 270):
+            with self.subTest(angle):
+                server = self.open()
+                server.put_document(pdfs.document([Page(rotate=angle)], [Field("Client"), Field("Bank", rect=rect)]))
+                first = self.sign(server, field="Client")
+                field, = server.put_document(first).json["fields"]
+                self.assertEqual((field["name"], field["rotation"]), ("Bank", angle))
+                before, = pages(server, 1)
+
+                second = self.sign(server, field="Bank", appearance=APPEARANCE | {"rect": field["rect"]})
+                places = re.findall(rb"/Rect ?\[([^]]*)\]", second[len(first):])
+                self.assertEqual([tuple(map(float, place.split())) for place in places], [rect])
+                server.put_document(second)
+                after, = pages(server, 1)
+                changes = ImageChops.difference(before, after).convert("L").rotate(angle, expand=True)
+                black = changes.point(lambda value: 255 * (value > 160)).getbbox()
+                texts.append([length / whole for length, whole in zip(black, changes.size * 2)])
+        for text in texts:
+            for one, other in zip(text, texts[0]):
+                self.assertAlmostEqual(one, other, delta=0.01)
 
     def test_invisible(self):
         server = self.open()

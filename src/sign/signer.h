@@ -30,7 +30,7 @@ struct SigningJob {
     QString reason;
     QString location;
     /// The empty field to sign. Without it a new field is made.
-    std::optional<QString> field;
+    std::optional<EmptyField> field;
     /// Without it nothing can be seen. Page and rect are for new fields only.
     std::optional<Appearance> appearance;
 };

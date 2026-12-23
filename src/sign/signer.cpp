@@ -13,6 +13,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <poppler-annotation.h>
 #include <poppler-converter.h>
 #include <poppler-form.h>
 #include <prerror.h>
@@ -135,11 +136,36 @@ std::optional<PopplerFailure> signNewField(const Poppler::Document &document,
     return failureOf(*converter, converter->lastSigningResult());
 }
 
-std::optional<PopplerFailure> signExistingField(const Poppler::Document &document, const QString &name,
+bool isSamePlace(const QRectF &one, const QRectF &other)
+{
+    const QPointF distances[] = {one.topLeft() - other.topLeft(), one.bottomRight() - other.bottomRight()};
+    return std::ranges::all_of(distances, [](const QPointF &distance) { return distance.manhattanLength() < 1e-6; });
+}
+
+/// Poppler writes along the paper, so on a page that is turned the text would
+/// lie on its side. This makes the field stand still when its page is turned,
+/// as Poppler does with new ones. Its rectangle changes with that, but not the
+/// place where it is displayed.
+void keepUpright(const Poppler::Document &document, const EmptyField &field)
+{
+    const std::unique_ptr<Poppler::Page> page = document.page(field.page);
+    if (!page || page->orientation() == Poppler::Page::Portrait)
+        return;
+    for (const auto &widget : page->annotations({Poppler::Annotation::AWidget})) {
+        if (isSamePlace(widget->boundary(), field.rect)) {
+            widget->setFlags(widget->flags() | Poppler::Annotation::FixedRotation);
+            widget->setBoundary(field.rect);
+        }
+    }
+}
+
+std::optional<PopplerFailure> signExistingField(const Poppler::Document &document, const EmptyField &wanted,
                                                 const PDFConverter::NewSignatureData &data, const QString &output)
 {
+    if (wanted.rotation == 0)
+        keepUpright(document, wanted);
     for (const auto &field : document.signatures()) {
-        if (field->fullyQualifiedName() == name)
+        if (field->fullyQualifiedName() == wanted.name)
             return failureOf(*field, field->sign(output, data));
     }
     return PopplerFailure{PopplerFailure::Other, 0, QStringLiteral("no such field")};
@@ -225,12 +251,12 @@ std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
     PDFConverter::NewSignatureData data;
     describe(job, data);
 
-    const QString fieldName = job.field ? *job.field : newFieldName(*document);
+    const QString fieldName = job.field ? job.field->name : newFieldName(*document);
     data.setFieldPartialName(fieldName);
 
     PORT_SetError(0);
     const std::optional<PopplerFailure> failure = job.field
-        ? signExistingField(*document, fieldName, data, output.path())
+        ? signExistingField(*document, *job.field, data, output.path())
         : signNewField(*document, data, output.path());
     const int nssError = PORT_GetError();
     if (failure) {

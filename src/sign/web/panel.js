@@ -103,14 +103,18 @@ export class Panel extends EventTarget {
   get request() {
     this.updateStamp();
     const { kind, page, rect, size } = this.#placement;
-    const text = this.#stamp;
+    const appearance = () => {
+      // Broken into lines here, so that they are the same as in the preview.
+      const { size: fontSize, lines } = fitStamp(this.#stamp, size);
+      return { page, rect, text: lines.join('\n'), fontSize };
+    };
     return {
       certificate: this.certificate.id,
       format: chosen('format'),
       reason: typed('reason'),
       location: typed('location'),
       field: kind === 'field' ? this.#placement.saved.field : null,
-      appearance: kind === 'none' ? null : { page, rect, text, fontSize: fitStamp(text, size).size },
+      appearance: kind === 'none' ? null : appearance(),
     };
   }
 

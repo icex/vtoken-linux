@@ -86,19 +86,27 @@ function svgElement(name, attributes) {
   return element;
 }
 
-/** Draws the text and its frame into an <svg> that covers a box of the given size. */
-export function drawStamp(svg, text, { width, height }) {
+/**
+ * Draws the text and its frame into an <svg> that covers a box. The text can be
+ * turned clockwise by a multiple of 90 degrees. The size is the one before that.
+ */
+export function drawStamp(svg, text, { width, height }, rotation = 0) {
   const { size, lines } = fitStamp(text, { width, height });
+  const [across, down] = rotation % 180 ? [height, width] : [width, height];
   // In tenths of a point, or a minimum font size set in the browser would
   // enlarge the text.
-  svg.setAttribute('viewBox', `0 0 ${width * 10} ${height * 10}`);
+  svg.setAttribute('viewBox', `0 0 ${across * 10} ${down * 10}`);
+  // Turning happens around the top left corner, which takes the text out of the box.
+  const back = [[90, 180].includes(rotation) ? across * 10 : 0, [180, 270].includes(rotation) ? down * 10 : 0];
+  const content = svgElement('g', { transform: `translate(${back}) rotate(${rotation})` });
   const frame = svgElement('rect', {
     x: FRAME * 5, y: FRAME * 5, 'stroke-width': FRAME * 10,
     width: Math.max(0, width - FRAME) * 10, height: Math.max(0, height - FRAME) * 10,
   });
-  svg.replaceChildren(frame, ...lines.map((line, index) => {
+  content.append(frame, ...lines.map((line, index) => {
     const row = svgElement('text', { x: MARGIN * 10, y: (MARGIN + size * (index + 1)) * 10, 'font-size': size * 10 });
     row.textContent = line;
     return row;
   }));
+  svg.replaceChildren(content);
 }

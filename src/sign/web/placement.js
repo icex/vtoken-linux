@@ -126,7 +126,7 @@ export class Placement extends EventTarget {
     return { box: this.#page, field: this.#fields[this.#field]?.page, none: null }[this.#kind];
   }
 
-  /** Its size in points, or null. */
+  /** Its size in points, or null. If its text is turned, this is the size before that. */
   get size() {
     return { box: this.#rect, field: this.#fields[this.#field]?.size, none: null }[this.#kind];
   }
@@ -187,9 +187,10 @@ export class Placement extends EventTarget {
       this.#element.animate({ outline: ['16px solid #007fff80', '0 solid #007fff00'], outlineOffset: [0, 0] }, 700);
   }
 
-  #addField({ name, page: index, rect }, position) {
+  #addField({ name, page: index, rect, rotation }, position) {
     const page = this.#viewer.pages[index];
-    const size = { width: rect.width * page.width, height: rect.height * page.height };
+    const [across, down] = [rect.width * page.width, rect.height * page.height];
+    const size = rotation % 180 ? { width: down, height: across } : { width: across, height: down };
     const element = document.createElement('button');
     element.type = 'button';
     element.className = 'field';
@@ -207,7 +208,7 @@ export class Placement extends EventTarget {
     if (Math.min(size.width, size.height) < LEAST_FIELD)
       element.style.visibility = 'hidden';
     page.element.append(element);
-    return { name, page: index, rect, size, element };
+    return { name, page: index, rect, rotation, size, element };
   }
 
   #position(element, { x, y, width, height }) {
@@ -250,12 +251,12 @@ export class Placement extends EventTarget {
     this.#box.ariaLabel = t('boxOnPage', { page: this.#page + 1 });
     drawStamp(this.#box.querySelector('svg'), this.#text, this.#rect);
 
-    this.#fields.forEach(({ element, size }, index) => {
+    this.#fields.forEach(({ element, size, rotation }, index) => {
       const chosen = this.#kind === 'field' && index === this.#field;
       element.ariaPressed = chosen;
       element.disabled = this.#locked;
       if (chosen)
-        drawStamp(element.querySelector('svg'), this.#text, size);
+        drawStamp(element.querySelector('svg'), this.#text, size, rotation);
       else
         element.querySelector('svg').replaceChildren();
     });

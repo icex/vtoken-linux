@@ -61,13 +61,30 @@ Signature readSignature(const FormFieldSignature &field)
     };
 }
 
+/// Clockwise, in degrees.
+int rotationOf(const Poppler::Page &page)
+{
+    switch (page.orientation()) {
+    case Poppler::Page::Portrait:
+        break;
+    case Poppler::Page::Landscape:
+        return 90;
+    case Poppler::Page::UpsideDown:
+        return 180;
+    case Poppler::Page::Seascape:
+        return 270;
+    }
+    return 0;
+}
+
 QList<EmptyField> readEmptyFields(const Poppler::Page &page)
 {
     QList<EmptyField> result;
     for (const auto &field : page.formFields()) {
         const auto *signature = dynamic_cast<const FormFieldSignature *>(field.get());
         if (signature && isEmpty(*signature))
-            result.append(EmptyField{signature->fullyQualifiedName(), page.index(), signature->rect().normalized()});
+            result.append(EmptyField{signature->fullyQualifiedName(), page.index(), signature->rect().normalized(),
+                                     rotationOf(page)});
     }
     return result;
 }
@@ -117,6 +134,12 @@ PdfContent readContent(const Poppler::Document &document)
     for (const auto &field : document.signatures()) {
         if (!isEmpty(*field))
             content.signatures.append(readSignature(*field));
+    }
+    // Poppler writes along the paper, even if the page is turned. signPdf()
+    // prevents that with a change that could invalidate other signatures.
+    if (content.signatures.isEmpty()) {
+        for (EmptyField &field : content.emptyFields)
+            field.rotation = 0;
     }
     return content;
 }

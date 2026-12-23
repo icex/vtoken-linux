@@ -146,7 +146,7 @@ class FakeSign:
         self.document = {"id": self._documents, "path": path, "name": name, "size": len(data), "onDisk": on_disk, "pages": pages,
                          "turned": [turn in ("90", "270") for turn in turns],
                          "password": about.get("password"), "signatures": about.get("signatures", []),
-                         "fields": about.get("fields", [])}
+                         "fields": [{"rotation": 0} | field for field in about.get("fields", [])]}
         self.signing = dict(NOTHING)
         self._result = None
 
