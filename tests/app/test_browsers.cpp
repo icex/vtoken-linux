@@ -14,6 +14,7 @@
 #include <QTest>
 
 #include <memory>
+#include <sys/resource.h>
 
 using namespace vtoken;
 
@@ -29,6 +30,7 @@ class TestBrowsers : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void initTestCase();
     void init();
     void cleanup();
 
@@ -58,6 +60,14 @@ private:
     std::unique_ptr<SetupTool> m_setup;
     std::unique_ptr<BrowsersDialog> m_dialog;
 };
+
+void TestBrowsers::initTestCase()
+{
+    // One program below crashes on purpose. That is no news for whoever collects
+    // the system's crash reports; 1 is the kernel's special value for "never".
+    const rlimit none = {1, 1};
+    QCOMPARE(setrlimit(RLIMIT_CORE, &none), 0);
+}
 
 void TestBrowsers::init()
 {

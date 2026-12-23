@@ -47,6 +47,7 @@ private Q_SLOTS:
     void staysOpenForTheNextRequest();
     void sendsAnotherCodeOnlyIfThatIsPossible();
     void countsDown();
+    void asksAgainForACodeThatWasNotChecked();
     void explainsFailures_data();
     void explainsFailures();
     void warnsWhenAnafHasGivenUp_data();
@@ -434,6 +435,16 @@ void TestCodeWindow::explainsFailures()
     show(prompt);
     QVERIFY(find<QLabel>("failureText")->isVisible());
     QVERIFY2(text("failureText").contains(part), qPrintable(text("failureText")));
+}
+
+void TestCodeWindow::asksAgainForACodeThatWasNotChecked()
+{
+    CodePrompt prompt = examplePrompt(Phase::EnterCode);
+    prompt.problem = Problem::ServerError;
+    prompt.attemptsLeft = 2;
+    show(prompt);
+    QVERIFY(find<QLineEdit>("codeField")->isEnabled());
+    QCOMPARE(text("problemText"), QStringLiteral("webSIGN could not check the code. Please try again."));
 }
 
 void TestCodeWindow::warnsWhenAnafHasGivenUp_data()

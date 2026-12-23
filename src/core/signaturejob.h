@@ -55,8 +55,8 @@ private:
     void sign();
     void askForCode();
     void enterCode(Problem problem);
-    void judge(const Reply<bool> &reply);
-    void refuseCode();
+    void judge(const Reply<WebSign::Verdict> &reply);
+    void refuseCode(Problem problem);
     void download();
     void check(const QByteArray &signature);
 

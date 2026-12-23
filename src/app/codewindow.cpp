@@ -92,7 +92,9 @@ QString problemText(const CodePrompt &prompt)
     case Problem::UpdateRequired:
         return i18nc("@info", "webSIGN no longer accepts this version of vTOKEN. Please install a newer one.");
     case Problem::ServerError:
-        return i18nc("@info", "webSIGN gave an unexpected answer. Please try again in a few minutes.");
+        return prompt.phase == CodePrompt::Phase::EnterCode
+            ? i18nc("@info", "webSIGN could not check the code. Please try again.")
+            : i18nc("@info", "webSIGN gave an unexpected answer. Please try again in a few minutes.");
     case Problem::WrongCode:
         return prompt.attemptsLeft > 0
             ? i18ncp("@info", "Wrong code. You have one more try.", "Wrong code. You have %1 more tries.",

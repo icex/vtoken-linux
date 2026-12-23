@@ -71,6 +71,31 @@ CodePrompt::Method methodOf(JsonFields &signingParams)
     return Method::Unknown;
 }
 
+/// The original only looks at whether the code was accepted. The error codes are
+/// those that webSIGN's own web app knows.
+WebSign::Verdict verdictOf(JsonFields &authorization)
+{
+    using Verdict = WebSign::Verdict;
+    const QString errorCode = authorization.optional(QLatin1StringView("response.errorCode")).toString();
+    if (authorization.flag(QLatin1StringView("response.authorizationSucceded"))) // sic
+        return Verdict::Accepted;
+    static const std::pair<QLatin1StringView, Verdict> verdicts[] = {
+        {QLatin1StringView("authorization_failed"), Verdict::WrongCode},
+        {QLatin1StringView("max_invalid_codes"), Verdict::NoMoreTries},
+        {QLatin1StringView("service_unavailable"), Verdict::NotChecked},
+        {QLatin1StringView("generic_error"), Verdict::NotChecked},
+        {QLatin1StringView("invalid_files"), Verdict::Hopeless},
+    };
+    for (const auto &[name, verdict] : verdicts) {
+        if (errorCode == name) {
+            qCInfo(lcCore, "The code was not accepted: %s", name.data());
+            return verdict;
+        }
+    }
+    qCWarning(lcCore, "The code was not accepted, unknown reason: %s", qUtf8Printable(loggable(errorCode.toUtf8())));
+    return Verdict::WrongCode;
+}
+
 } // namespace
 
 WebSign::WebSign(const Settings &settings, const CoreOptions &options)
@@ -336,14 +361,11 @@ void WebSign::resendCode(const QString &session, QObject *context, const Callbac
     call<Nothing>(apiPost("api/paperlessfilessign/resendAuthorizationCode", body), context, {}, done);
 }
 
-void WebSign::authorize(const QString &session, const Secret &code, QObject *context, const Callback<bool> &done)
+void WebSign::authorize(const QString &session, const Secret &code, QObject *context, const Callback<Verdict> &done)
 {
     const QJsonObject body = {{QStringLiteral("signingSessionId"), session},
                               {QStringLiteral("authorizationCode"), QString::fromLatin1(code.bytes())}};
-    const Read<bool> read = [](JsonFields &fields) {
-        return fields.flag(QLatin1StringView("response.authorizationSucceded")); // sic
-    };
-    call(apiPost("api/paperlessfilessign/authorize", body), context, read, done);
+    call<Verdict>(apiPost("api/paperlessfilessign/authorize", body), context, verdictOf, done);
 }
 
 void WebSign::download(const QString &file, QObject *context, const Callback<QByteArray> &done)

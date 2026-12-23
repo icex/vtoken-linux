@@ -45,10 +45,10 @@ private Q_SLOTS:
 
     void noCoreDumps()
     {
-        rlimit limit = {1, 1};
+        rlimit limit = {0, 0};
         QCOMPARE(getrlimit(RLIMIT_CORE, &limit), 0);
-        QCOMPARE(limit.rlim_cur, rlim_t(0));
-        QCOMPARE(limit.rlim_max, rlim_t(0)); // it cannot be turned on again
+        QCOMPARE(limit.rlim_cur, rlim_t(1)); // which the kernel takes for "never", 0 is not enough
+        QCOMPARE(limit.rlim_max, rlim_t(1)); // it cannot be turned on again
     }
 
     void file()

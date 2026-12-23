@@ -23,7 +23,9 @@ struct Reply {
     int status = 0; ///< HTTP status, 0 without an answer
 
     explicit operator bool() const { return problem == Problem::None; }
-    bool isUnauthorized() const { return status == 401; }
+    /// Whether the user has to sign in again. 409 means that this session ended
+    /// because the same user has started another one, e.g. on the website.
+    bool isUnauthorized() const { return status == 401 || status == 409; }
 };
 
 /// webSIGN's protocol, one function per call; see docs/design.md. Keeps the
@@ -99,8 +101,14 @@ public:
     };
     void signingParams(const QString &session, QObject *context, const Callback<SigningParams> &done);
     void resendCode(const QString &session, QObject *context, const Callback<Nothing> &done);
-    /// Gives whether the code was accepted.
-    void authorize(const QString &session, const Secret &code, QObject *context, const Callback<bool> &done);
+    enum class Verdict {
+        Accepted,
+        WrongCode,
+        NoMoreTries, ///< a wrong code too many for this session
+        NotChecked,  ///< webSIGN could not tell, the code may be right
+        Hopeless,    ///< refused for a reason that no code can change
+    };
+    void authorize(const QString &session, const Secret &code, QObject *context, const Callback<Verdict> &done);
     void download(const QString &file, QObject *context, const Callback<QByteArray> &done);
 
 Q_SIGNALS:

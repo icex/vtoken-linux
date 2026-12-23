@@ -106,7 +106,10 @@ void logMessage(QtMsgType type, const QMessageLogContext &context, const QString
 
 void prepareProcess()
 {
-    const rlimit none = {0, 0};
+    // A memory image would contain the access token. 0 would only prevent files:
+    // systemd-coredump gets the image through a pipe, for which the kernel
+    // ignores the limit, unless it is exactly 1.
+    const rlimit none = {1, 1};
     const bool withoutCoreDumps = setrlimit(RLIMIT_CORE, &none) == 0;
 
     logFile = new LogFile(logFilePath()); // lives as long as the process: messages come until the very end

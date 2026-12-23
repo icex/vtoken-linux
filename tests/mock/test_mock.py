@@ -155,6 +155,22 @@ class MockTest(unittest.TestCase):
         self.assertIs(self.authorize(self.start_signature("data.digestinfo.pkcs1", data)[0]), True)
         self.assertIs(self.authorize(self.start_signature("data.digestinfo.pkcs1", data)[0]), False)
 
+    def test_refusals(self):
+        self.sign_in()
+        self.control("config", {"max_tries": 2, "refusals": ["service_unavailable"]})
+        session = self.start_signature("data.digestinfo.pkcs1", SHA256_PREFIX + bytes(32))[0]
+
+        def error_code(code):
+            reply = self.call("POST", self.api + "paperlessfilessign/authorize",
+                              {"signingSessionId": session, "authorizationCode": code})[1]["response"]
+            self.assertIs(reply["authorizationSucceded"], False)
+            return reply["errorCode"]
+
+        self.assertEqual(error_code("123456"), "service_unavailable")
+        self.assertEqual(error_code("000000"), "authorization_failed")
+        self.assertEqual(error_code("000000"), "max_invalid_codes")
+        self.assertEqual(error_code("123456"), "max_invalid_codes")  # the right code comes too late
+
     def test_pss_signature(self):
         self.sign_in()
         message = b"hello"

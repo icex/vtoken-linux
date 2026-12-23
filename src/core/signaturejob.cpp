@@ -115,8 +115,7 @@ void SignatureJob::askForCode()
         m_prompt.destination = reply.value.phoneNumber;
         m_prompt.canResend = m_prompt.method == Method::Email || m_prompt.method == Method::Sms;
         restartClock();
-        // Not the first time if webSIGN wanted a new session after a wrong code.
-        enterCode(m_prompt.attemptsLeft == maxTries ? Problem::None : Problem::WrongCode);
+        enterCode(m_prompt.problem); // there is one if a wrong code made this new session necessary
     });
 }
 
@@ -150,16 +149,26 @@ void SignatureJob::submitCode(const QString &typed)
     setPhase(Phase::Checking);
 }
 
-void SignatureJob::judge(const Reply<bool> &reply)
+void SignatureJob::judge(const Reply<WebSign::Verdict> &reply)
 {
     Secret code = std::move(m_code);
     const bool sessionWasFresh = std::exchange(m_session->isFresh, false);
-    if (reply && reply.value) {
-        m_usedCode = std::move(code);
-        return download();
+    if (reply) {
+        switch (reply.value) {
+        case WebSign::Verdict::Accepted:
+            m_usedCode = std::move(code);
+            return download();
+        case WebSign::Verdict::WrongCode:
+            return refuseCode(Problem::WrongCode);
+        case WebSign::Verdict::NoMoreTries:
+            m_session.reset();
+            return refuseCode(Problem::WrongCode);
+        case WebSign::Verdict::NotChecked:
+            return refuseCode(Problem::ServerError);
+        case WebSign::Verdict::Hopeless:
+            return fail(Problem::ServerError);
+        }
     }
-    if (reply)
-        return refuseCode();
 
     // webSIGN may not allow a second try in the same session, or say "wrong
     // code" with a status of the 400s. Either way a new session is worth it.
@@ -169,20 +178,20 @@ void SignatureJob::judge(const Reply<bool> &reply)
     if (!isAboutTheCode)
         return fail(reply.problem);
     m_session.reset();
-    refuseCode();
+    refuseCode(Problem::WrongCode);
 }
 
 /// Lets the user try again, in a new session if there is none.
-void SignatureJob::refuseCode()
+void SignatureJob::refuseCode(Problem problem)
 {
     --m_prompt.attemptsLeft;
-    qCInfo(lcCore, "The code was refused, %d tries left", m_prompt.attemptsLeft);
+    qCInfo(lcCore, "%d tries left", m_prompt.attemptsLeft);
     if (m_prompt.attemptsLeft == 0)
-        return fail(Problem::WrongCode);
+        return fail(problem);
     if (m_session)
-        return enterCode(Problem::WrongCode);
+        return enterCode(problem);
     openSession();
-    setPhase(Phase::Preparing, Problem::WrongCode);
+    setPhase(Phase::Preparing, problem);
 }
 
 void SignatureJob::resendCode()

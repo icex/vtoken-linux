@@ -153,6 +153,11 @@ const QList<UiState> &uiStates()
                  prompt.attemptsLeft = 2;
              }),
         code("used", CodePhase::EnterCode, [](CodePrompt &prompt) { prompt.problem = Problem::CodeAlreadyUsed; }),
+        code("not-checked", CodePhase::EnterCode,
+             [](CodePrompt &prompt) {
+                 prompt.problem = Problem::ServerError;
+                 prompt.attemptsLeft = 2;
+             }),
         code("resend-failed", CodePhase::EnterCode,
              [](CodePrompt &prompt) {
                  sendBySms(prompt);

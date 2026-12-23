@@ -11,6 +11,7 @@ import contextlib
 import json
 import os
 import pathlib
+import resource
 import shutil
 import sqlite3
 import unittest
@@ -22,6 +23,10 @@ from throwaway_home import ThrowawayHome
 MODULE_NAME = "Paperless vToken (Linux)"
 EXTENSION_ID = "lmkckeapgjbhggolkmhbdhgipiglpbge"
 MANIFEST = "NativeMessagingHosts/local.vtoken.sign.json"
+
+# One modutil below crashes on purpose. That is no news for whoever collects the
+# system's crash reports; 1 is the kernel's special value for "never".
+resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
 
 
 class SetupTest(unittest.TestCase):

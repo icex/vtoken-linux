@@ -66,7 +66,8 @@ class Settings:
     code: str = "123456"             # the code that is accepted, once unless reuse_code
     reuse_code: bool = False         # True: the same code works again and again
     wrong_code_status: int = 200     # 200: {"authorizationSucceded": false}; else this HTTP status
-    max_tries: int = 5               # wrong codes per session before it answers 400
+    max_tries: int = 5               # wrong codes per session, the last one gets "max_invalid_codes"
+    refusals: list = dataclasses.field(default_factory=list)  # errorCodes for the next codes, right or wrong
     auto_approve: bool = False       # sign-in succeeds without anybody clicking
     upgrade: str = "no"              # "can", "must"
     min_version: str = "1.0.0.0"     # older clients get HTTP 427 from the API
@@ -126,6 +127,7 @@ def require(condition, message):
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "Mock"
+    disable_nagle_algorithm = True  # headers and body are separate writes, which would wait 40 ms for each other
     state: State = None
     root: str = None
 
@@ -200,7 +202,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with self.state.lock:
             status = settings.fail_once.pop(name, None) or settings.fail.get(name)
         if status:
-            if status == 401:
+            if status in (401, 409):  # 409: the same user signed in somewhere else, which ends this session
                 with self.state.lock:
                     self.state.tokens.clear()
             raise Reply(status, {"error": f"mock: configured failure of {name}"})
@@ -391,14 +393,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             code = body["authorizationCode"]
             require(isinstance(code, str) and re.fullmatch(r"\d{4,}", code), "code must be a string of digits")
             with self.state.lock:
-                if session["tries"] >= settings.max_tries:
-                    raise Reply(400, {"error": "too many attempts"})
+                if settings.refusals:
+                    raise self.refusal(settings.refusals.pop(0))
                 good = code == settings.code and (settings.reuse_code or code not in self.state.used_codes)
-                if not good:
+                if not good or session["tries"] >= settings.max_tries:
                     session["tries"] += 1
                     if settings.wrong_code_status != 200:
                         raise Reply(settings.wrong_code_status, {"error": "wrong code"})
-                    raise Reply(200, {"response": {"authorizationSucceded": False}})
+                    raise self.refusal("max_invalid_codes" if session["tries"] >= settings.max_tries
+                                       else "authorization_failed")
                 self.state.used_codes.add(code)
                 session["step"] = "done"
                 self.state.files[session["file"]] = session["signature"]
@@ -411,6 +414,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if signature is None:
                 raise Reply(404, {"error": "no such file"})
             raise Reply(200, signature, "application/octet-stream")
+
+    @staticmethod
+    def refusal(error_code):
+        """What the server says instead of a signature. The codes are those that webSIGN's own web app knows."""
+        return Reply(200, {"response": {"authorizationSucceded": False, "errorCode": error_code}})
 
     def session(self, session_id, step):
         with self.state.lock:

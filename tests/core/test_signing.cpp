@@ -368,6 +368,73 @@ private Q_SLOTS:
         QTRY_COMPARE(client.status(), int(VTK_OK));
     }
 
+    /// webSIGN refuses a code without having looked at it.
+    void codeNotChecked_data()
+    {
+        QTest::addColumn<QString>("errorCode");
+        QTest::newRow("service") << u"service_unavailable"_s;
+        QTest::newRow("generic") << u"generic_error"_s;
+    }
+    void codeNotChecked()
+    {
+        QFETCH(const QString, errorCode);
+        configure(u"refusals"_s, QJsonArray{errorCode});
+        startApp();
+        ModuleClient client(pkcs1Request(m_key));
+        QTRY_VERIFY(m_app->asksForCode());
+        m_app->enter("123456");
+        QTRY_COMPARE(m_app->prompt().problem, Problem::ServerError);
+        QCOMPARE(m_app->prompt().phase, Phase::EnterCode);
+        QCOMPARE(client.status(), -1);
+
+        m_app->enter("123456"); // it has not been used
+        QTRY_COMPARE(client.status(), int(VTK_OK));
+        QCOMPARE(m_server.count("CreateSession"), 1);
+    }
+
+    void codeNeverChecked()
+    {
+        const QString errorCode = u"service_unavailable"_s;
+        configure(u"refusals"_s, QJsonArray{errorCode, errorCode, errorCode});
+        startApp();
+        ModuleClient client(pkcs1Request(m_key));
+        for (int left = 2; left >= 0; --left) {
+            QTRY_VERIFY(m_app->asksForCode());
+            m_app->enter("123456");
+            QTRY_COMPARE(m_app->prompt().attemptsLeft, left);
+        }
+        QTRY_COMPARE(client.status(), int(VTK_ERR_FAILED));
+        QCOMPARE(m_app->prompt().phase, Phase::Failed);
+        QCOMPARE(m_app->prompt().problem, Problem::ServerError);
+    }
+
+    /// Another code would not help.
+    void refusedForAnotherReason()
+    {
+        configure(u"refusals"_s, QJsonArray{u"invalid_files"_s});
+        startApp();
+        ModuleClient client(pkcs1Request(m_key));
+        QTRY_VERIFY(m_app->asksForCode());
+        m_app->enter("123456");
+        QTRY_COMPARE(client.status(), int(VTK_ERR_FAILED));
+        QCOMPARE(m_app->prompt().phase, Phase::Failed);
+        QCOMPARE(m_app->prompt().problem, Problem::ServerError);
+        QCOMPARE(m_server.count("authorize"), 1);
+    }
+
+    void unknownRefusal()
+    {
+        configure(u"refusals"_s, QJsonArray{u"wrong_moon_phase"_s});
+        startApp();
+        ModuleClient client(pkcs1Request(m_key));
+        QTRY_VERIFY(m_app->asksForCode());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"wrong_moon_phase"_s));
+        m_app->enter("123456");
+        QTRY_COMPARE(m_app->prompt().problem, Problem::WrongCode);
+        m_app->enter("123456");
+        QTRY_COMPARE(client.status(), int(VTK_OK));
+    }
+
     void resend()
     {
         configure(u"mechanism"_s, u"OTP over SMS"_s);
@@ -490,12 +557,21 @@ private Q_SLOTS:
         QCOMPARE(m_app->prompt().problem, Problem::NoConnection);
     }
 
-    void unauthorized_data() { steps_data(); }
+    void unauthorized_data()
+    {
+        QTest::addColumn<QString>("step");
+        QTest::addColumn<int>("status");
+        for (const char *step : {"CreateSession", "uploadjson", "sign", "signingParams", "authorize", "download"})
+            QTest::newRow(step) << QString::fromLatin1(step) << 401;
+        QTest::newRow("signed in elsewhere before") << u"CreateSession"_s << 409;
+        QTest::newRow("signed in elsewhere meanwhile") << u"authorize"_s << 409;
+    }
     void unauthorized()
     {
         QFETCH(const QString, step);
+        QFETCH(const int, status);
         startApp();
-        configure(u"fail_once"_s, QJsonObject{{step, 401}});
+        configure(u"fail_once"_s, QJsonObject{{step, status}});
         ModuleClient client(pkcs1Request(m_key, "contract.pdf"));
         QTRY_VERIFY(m_app->asksForCode() || m_app->loginPhase() == LoginState::Phase::Idle);
         const quint64 firstPrompt = m_app->prompts.last().id;

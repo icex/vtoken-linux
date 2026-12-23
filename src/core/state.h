@@ -21,7 +21,7 @@ enum class Problem {
     SignInFailed,        ///< sign-in was refused, or nobody approved it in time
     NoCertificate,       ///< signed in, but the account has no usable certificate
     UpdateRequired,      ///< webSIGN refuses this protocol version (HTTP 427)
-    ServerError,         ///< any other unexpected answer
+    ServerError,         ///< any other unexpected answer, or webSIGN could not check the code
     WrongCode,           ///< webSIGN did not accept the code
     CodeAlreadyUsed,     ///< same code as the last accepted one: wait for a new one
     ResendFailed,        ///< a new code could not be sent
