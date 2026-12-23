@@ -27,10 +27,11 @@ This installs into `~/.local`, for you alone, and says which packages are missin
 if there are any. To install it for all users with pacman instead:
 
 ```sh
-cd packaging/arch && makepkg -si
+cd packaging/arch && makepkg -fsi
 ```
 
-To update, run `git pull` and then the same again.
+To update, run `git pull` and then the same again. The `f` in `-fsi` matters then:
+without it, makepkg installs the package of the last time once more.
 
 On other distributions `packaging/install.sh` works as well, once you have
 installed what it needs: Qt 6, KDE Frameworks 6.14, Poppler 26.09 with its Qt 6

@@ -26,15 +26,20 @@ if command -v pacman >/dev/null; then
     sudo pacman -Syu --needed ${missing[*]%%>=*}"
 fi
 
-cmake --log-level=NOTICE -S "$source_dir" -B "$build_dir" \
+# --fresh, because the clone can have been moved since the last time. -s leaves the
+# symbols out while linking: strip would write into the installed files, and browsers
+# that have the module loaded would crash.
+LDFLAGS="${LDFLAGS-} -s" cmake --fresh --log-level=NOTICE -S "$source_dir" -B "$build_dir" \
     -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_MESSAGE=NEVER \
     -DBUILD_TESTING=OFF -DVTOKEN_COMPONENTS="${VTOKEN_COMPONENTS-}" ||
     fail "vTOKEN cannot be built here; the reason is above. On Arch Linux it needs these packages:
     ${packages[*]}
 Other distributions have them under similar names, usually with -dev or -devel at the end."
-cmake --build "$build_dir" --parallel "$(nproc)" ||
+# --clean-first, because make does not notice that a library was replaced by one
+# that is older than the last build.
+cmake --build "$build_dir" --clean-first --parallel "$(nproc)" ||
     fail 'vTOKEN could not be built; the reason is above. Nothing was installed.'
-cmake --install "$build_dir" --strip >/dev/null ||
+cmake --install "$build_dir" >/dev/null ||
     fail "Not everything could be installed into $prefix; the reason is above. Solve that and run this again."
 
 mapfile -t files <"$build_dir/install_manifest.txt"

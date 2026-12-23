@@ -68,7 +68,9 @@ User data:
 | `$XDG_CONFIG_HOME/vtoken.notifyrc` | written by KDE when the user changes the notifications |
 
 `packaging/install.sh` also writes `share/vtoken/installed-files.txt`, the list
-by which `uninstall.sh` removes what was installed. It leaves the user data.
+by which `uninstall.sh` removes what was installed. It leaves the user data. An
+update replaces the installed files and does not write into them: a browser that
+has the module loaded would crash.
 
 `vtokenrc`:
 

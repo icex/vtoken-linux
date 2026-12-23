@@ -2,7 +2,8 @@
 #
 # What install.sh and uninstall.sh share. They source this file.
 
-prefix=$HOME/.local
+# HOME may end in a slash, but CMake's list of files has no double slashes.
+prefix=${HOME%/}/.local
 # The files of the installation, this one included, relative to the prefix.
 manifest=$prefix/share/vtoken/installed-files.txt
 

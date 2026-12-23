@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""install.sh and uninstall.sh in throwaway homes, and the desktop files they install."""
+"""install.sh, uninstall.sh and the PKGBUILD in throwaway homes, and the desktop files that they install."""
 
 import configparser
+import os
 import pathlib
+import re
 import shlex
 import shutil
-import tempfile
+import tarfile
 import unittest
 
 from throwaway_home import ThrowawayHome
 
-PACKAGING = pathlib.Path(__file__).resolve().parents[2] / "packaging"
+SOURCE = pathlib.Path(__file__).resolve().parents[2]
+PACKAGING = SOURCE / "packaging"
 LANGUAGES = ("fr", "ro", "sq")
 
 
@@ -22,21 +25,16 @@ def read_desktop_file(path):
     return parser
 
 
-def setUpModule():
-    # One build serves all tests, because only the prefix differs.
-    build = tempfile.TemporaryDirectory(prefix="vtoken-build-")
-    unittest.addModuleCleanup(build.cleanup)
-    Packaging.build = pathlib.Path(build.name)
-
-
 class Packaging(unittest.TestCase):
     def setUp(self):
         self.home = ThrowawayHome()
         self.addCleanup(self.home.cleanup)
+        self.build = self.home.path.parent / "build"
         # Everything but the big programs, which take long to build.
         self.home.env |= {"VTOKEN_BUILD_DIR": str(self.build),
                           "VTOKEN_COMPONENTS": "src/module;src/browser/host;src/setup;data"}
         self.prefix = self.home.path / ".local"
+        self.manifest = self.prefix / "share/vtoken/installed-files.txt"
         self.setup = self.prefix / "bin/vtoken-setup"
         self.shared_database = self.home.data / "pki/nssdb/pkcs11.txt"
 
@@ -44,6 +42,19 @@ class Packaging(unittest.TestCase):
         result = self.home.run(PACKAGING / name, timeout=300)
         self.assertEqual(result.returncode, expect, result.stdout + result.stderr)
         return result
+
+    def fake(self, program, script):
+        path = self.home.write(self.home.path / "fake" / program, f"#!/bin/sh\n{script}\n", mode=0o755)
+        self.home.env["PATH"] = f"{path.parent}:{self.home.env['PATH']}"
+
+    def clone(self, *components):
+        """A copy of the source tree with only these components, so that it is built quickly."""
+        clone = self.home.path / "clone"
+        shutil.copytree(PACKAGING, clone / "packaging", ignore=shutil.ignore_patterns("src", "pkg", "*.pkg.tar.*"))
+        for directory in ("cmake", "src/common", *components):
+            shutil.copytree(SOURCE / directory, clone / directory)
+        shutil.copy(SOURCE / "CMakeLists.txt", clone)
+        return clone
 
     def changes_since(self, snapshot):
         """Changed files as text relative to the home, without the caches that desktops keep."""
@@ -72,7 +83,7 @@ class InstallTest(Packaging):
         before = self.home.snapshot()
         output = self.run_script("install.sh").stdout
 
-        installed = (self.prefix / "share/vtoken/installed-files.txt").read_text().splitlines()
+        installed = self.manifest.read_text().splitlines()
         self.assertEqual({f".local/{file}" for file in installed}, self.changes_since(before))
         for file in ("bin/vtoken-setup", "lib/vtoken/libvtoken-pkcs11.so", "share/applications/vtoken.desktop",
                      "share/icons/hicolor/scalable/apps/vtoken.svg", "share/knotifications6/vtoken.notifyrc"):
@@ -82,17 +93,48 @@ class InstallTest(Packaging):
 
     def test_update_removes_what_the_new_version_does_not_have(self):
         self.run_script("install.sh")
-        manifest = self.prefix / "share/vtoken/installed-files.txt"
-        fresh = manifest.read_text()
-        manifest.write_text("share/vtoken/extension/old.js\n" + fresh)
+        fresh = self.manifest.read_text()
+        self.manifest.write_text("share/vtoken/extension/old.js\n" + fresh)
         old = self.home.write(self.prefix / "share/vtoken/extension/old.js", "")
         settings = self.home.write(self.home.data / "vtoken/certificates.json", "{}")
 
         self.assertIn("vTOKEN is updated", self.run_script("install.sh").stdout)
         self.assertFalse(old.exists())
-        self.assertEqual(manifest.read_text(), fresh)
+        self.assertEqual(self.manifest.read_text(), fresh)
         self.assertTrue(settings.exists())
         self.assertTrue(self.setup.exists())
+
+    def test_update_does_not_write_into_installed_files(self):
+        """A browser that has the module loaded goes on when it is replaced, but crashes when it changes."""
+        self.run_script("install.sh")
+        # The symbols are left out when linking, because strip would change the installed file.
+        self.assertEqual((self.prefix / "lib/vtoken/libvtoken-pkcs11.so").read_bytes(),
+                         (self.build / "src/module/libvtoken-pkcs11.so").read_bytes())
+
+        installed = [self.prefix / line for line in self.manifest.read_text().splitlines()]
+        installed.remove(self.manifest)
+        opened = [path.open("rb") for path in installed]
+        for file in opened:
+            self.addCleanup(file.close)
+        before = [os.fstat(file.fileno()).st_mtime_ns for file in opened]
+        self.run_script("install.sh")
+        self.assertEqual([os.fstat(file.fileno()).st_mtime_ns for file in opened], before)
+
+    def test_update_links_anew(self):
+        """make sees no reason to, although a library may have been replaced by one older than the last build."""
+        program = self.build / "src/setup/vtoken-setup"
+        self.run_script("install.sh")
+        linked = program.stat().st_mtime_ns
+        self.run_script("install.sh")
+        self.assertGreater(program.stat().st_mtime_ns, linked)
+
+    def test_update_after_the_clone_was_moved(self):
+        """The build directory moves along, and CMake has noted there where everything was."""
+        del self.home.env["VTOKEN_BUILD_DIR"]
+        clone = self.clone("src/module")
+        self.run_script(clone / "packaging/install.sh")
+        moved = clone.rename(self.home.path / "moved")
+        self.run_script(moved / "packaging/install.sh")
 
     @unittest.skipUnless(shutil.which("gtk-update-icon-cache"), "gtk-update-icon-cache is not installed")
     def test_existing_icon_cache_is_updated(self):
@@ -108,25 +150,21 @@ class InstallTest(Packaging):
         self.assertNotIn(b"vtoken", cache.read_bytes())
 
     def test_cache_that_cannot_be_updated_is_mentioned(self):
-        tool = self.home.write(self.home.path / "fake/update-desktop-database", "#!/bin/sh\necho no space\nexit 1\n",
-                               mode=0o755)
-        self.home.env["PATH"] = f"{tool.parent}:{self.home.env['PATH']}"
+        self.fake("update-desktop-database", "echo no space; exit 1")
         result = self.run_script("install.sh")
         self.assertIn("update-desktop-database failed", result.stderr)
         self.assertIn("no space", result.stderr)
         self.assertIn("vTOKEN is installed", result.stdout)
 
     def test_missing_packages_are_named(self):
-        pacman = self.home.write(self.home.path / "fake/pacman",
-                                 "#!/bin/sh\necho libmicrohttpd\necho 'poppler-qt6>=26.09'\nexit 127\n", mode=0o755)
-        self.home.env["PATH"] = f"{pacman.parent}:{self.home.env['PATH']}"
+        self.fake("pacman", "echo libmicrohttpd; echo 'poppler-qt6>=26.09'; exit 127")
         before = self.home.snapshot()
         problem = self.run_script("install.sh", expect=1).stderr
         self.assertIn("sudo pacman -Syu --needed libmicrohttpd poppler-qt6\n", problem)
         self.assertEqual(self.changes_since(before), set())
 
     def test_nothing_is_installed_if_it_cannot_be_built(self):
-        self.home.env |= {"VTOKEN_BUILD_DIR": str(self.home.path / "build"), "CXX": "false"}
+        self.home.env["CXX"] = "false"
         problem = self.run_script("install.sh", expect=1).stderr
         for package in ("gcc", "cmake", "qt6-base", "knotifications"):
             self.assertIn(package, problem)
@@ -165,13 +203,50 @@ class UninstallTest(Packaging):
         self.run_script("uninstall.sh")
         self.assertFalse(self.setup.exists())
 
+    def test_home_may_end_in_a_slash(self):
+        """CMake's list of the files has no double slashes."""
+        before = self.home.snapshot()
+        self.home.env["HOME"] += "/"
+        self.run_script("install.sh")
+        self.run_script("uninstall.sh")
+        self.assertEqual(self.changes_since(before), set())
+
     def test_says_so_if_there_is_nothing_to_remove(self):
         self.assertIn("is not installed", self.run_script("uninstall.sh", expect=1).stderr)
+
+
+@unittest.skipUnless(shutil.which("makepkg"), "makepkg is not installed")
+class PackageTest(Packaging):
+    def test_update_as_documented_packs_the_new_source(self):
+        """If the version is the same, makepkg is glad to install the package of the last time again."""
+        mentions = "".join(file.read_text() for file in (SOURCE / "README.md", PACKAGING / "arch/PKGBUILD"))
+        command, = set(re.findall("cd packaging/arch && .+", mentions))
+        installed = self.home.path / "installed.pkg.tar"
+        self.fake("pacman", f'[ "$1" != -U ] || cp "$2" "{installed}"')
+        self.home.env["MAKEPKG_CONF"] = str(self.home.write(self.home.path / "makepkg.conf", """
+            CARCH=x86_64 CHOST=x86_64-pc-linux-gnu PKGEXT=.pkg.tar SRCEXT=.src.tar
+            BUILDENV=() OPTIONS=() PACMAN_AUTH=(env)"""))
+        clone = self.clone("src/module", "data")
+
+        def install():
+            result = self.home.run("bash", "-c", f"cd {shlex.quote(str(clone))} && {command}", timeout=300)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        install()
+        changed = clone / "data/vtoken.notifyrc"
+        changed.write_text(changed.read_text() + "# new\n")
+        # make takes this for up to date.
+        (clone / "packaging/arch/src/build/src/module/libvtoken-pkcs11.so").write_text("old")
+        install()
+        with tarfile.open(installed) as package:
+            self.assertEqual(package.extractfile("usr/share/knotifications6/vtoken.notifyrc").read(), changed.read_bytes())
+            self.assertNotEqual(package.extractfile("usr/lib/vtoken/libvtoken-pkcs11.so").read(), b"old")
 
 
 class DesktopFilesTest(Packaging):
     def setUp(self):
         super().setUp()
+        self.home.env["VTOKEN_COMPONENTS"] = "data"
         self.run_script("install.sh")
 
     def install_elsewhere(self, prefix):

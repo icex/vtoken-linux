@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Packages the source tree that this file is in, as it is now:
-#   cd packaging/arch && makepkg -si
+#   cd packaging/arch && makepkg -fsi
+# Without -f, makepkg installs the package of the last time again as long as the
+# version is the same.
 
 pkgname=vtoken-linux
 pkgver=0.1.0
@@ -44,12 +46,13 @@ pkgver() {
 }
 
 build() {
-    cmake -S "$startdir/../.." -B build \
+    # makepkg keeps this directory, but nothing in it may be used again; see install.sh.
+    cmake --fresh -S "$startdir/../.." -B build \
         -DCMAKE_BUILD_TYPE=None \
         -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DBUILD_TESTING=OFF
-    cmake --build build
+    cmake --build build --clean-first
 }
 
 package() {
