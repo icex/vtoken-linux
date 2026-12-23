@@ -27,10 +27,16 @@ public:
         bool outdated = false;    ///< connected, but to another copy of vTOKEN
         QString folder;           ///< of the extension, to load it in the browser
     };
+    /// From Flatpak or Snap, so it cannot be connected.
+    struct SandboxedBrowser {
+        QString name;
+        QString system;
+    };
     struct Status {
         bool moduleExists = false;
         bool autostart = false;
         QList<Target> targets;
+        QList<SandboxedBrowser> sandboxed;
     };
     enum class Command { Status, Connect, Disconnect, Autostart };
 

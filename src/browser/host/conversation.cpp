@@ -121,6 +121,7 @@ std::optional<QJsonObject> Conversation::begin(const QJsonObject &message)
     transfer_ = std::make_unique<Transfer>();
     transfer_->name = safeName(message["name"_L1].toString());
     transfer_->size = size;
+    transfer_->isRefetched = message["refetched"_L1].toBool();
     if (size > kMaxPdfSize) {
         transfer_->problem = kTooLarge;
         return {};
@@ -169,7 +170,10 @@ QJsonObject Conversation::finish()
     if (!isPdf(file))
         return error(kNotAPdf);
 
-    const QJsonObject answer = openPage({u"--take"_s, u"--name"_s, transfer->name, file.fileName()});
+    QStringList arguments{u"--take"_s, u"--name"_s, transfer->name, file.fileName()};
+    if (transfer->isRefetched)
+        arguments.prepend(u"--refetched"_s);
+    const QJsonObject answer = openPage(arguments);
     if (answer["type"_L1] == "page"_L1)
         file.setAutoRemove(false);
     return answer;

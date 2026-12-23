@@ -24,6 +24,14 @@ struct Target {
 
 QList<Target> targets();
 
+/// A browser that has run here and cannot load our module, because it was
+/// installed with Flatpak or Snap.
+struct SandboxedBrowser {
+    QString name;
+    QString system; ///< "Flatpak" or "Snap"
+};
+QList<SandboxedBrowser> sandboxedBrowsers();
+
 /// The state of every path; NotConnected if they differ, as something is missing then.
 State state(const Target &target);
 

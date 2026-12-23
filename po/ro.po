@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vtoken\n"
 "Report-Msgid-Bugs-To: https://github.com/icex/certsign-linux/issues\n"
-"POT-Creation-Date: 2026-12-23 18:12+0200\n"
+"POT-Creation-Date: 2026-12-23 19:30+0200\n"
 "PO-Revision-Date: 2026-12-23 18:00+0200\n"
 "Last-Translator: The vtoken-linux authors\n"
 "Language-Team: Romanian\n"
@@ -50,8 +50,8 @@ msgctxt "@action:button opens a file"
 msgid "Log file"
 msgstr "Fișierul jurnal"
 
-#: src/app/aboutwindow.cpp:82 src/app/browsersdialog.cpp:217
-#: src/app/codewindow.cpp:418
+#: src/app/aboutwindow.cpp:82 src/app/browsersdialog.cpp:222
+#: src/app/codewindow.cpp:438
 #, kde-format
 msgctxt "@action:button"
 msgid "Close"
@@ -105,35 +105,41 @@ msgctxt "@action:button"
 msgid "Copy the folder's path"
 msgstr "Copiază calea dosarului"
 
-#: src/app/browsersdialog.cpp:211
+#: src/app/browsersdialog.cpp:216
 #, kde-format
 msgctxt "@title:window"
 msgid "Connect browsers"
 msgstr "Conectarea browserelor"
 
-#: src/app/browsersdialog.cpp:212
+#: src/app/browsersdialog.cpp:217
 #, kde-format
 msgctxt "@info"
 msgid "A connected browser can use your certificate, for example to log in to ANAF. You confirm each use with a code."
 msgstr "Un browser conectat vă poate folosi certificatul, de exemplu pentru autentificarea la ANAF. Confirmați fiecare utilizare cu un cod."
 
-#: src/app/browsersdialog.cpp:214
+#: src/app/browsersdialog.cpp:219
 #, kde-format
 msgctxt "@info:status"
 msgid "Looking for browsers…"
 msgstr "Se caută browsere…"
 
-#: src/app/browsersdialog.cpp:216
+#: src/app/browsersdialog.cpp:221
 #, kde-format
 msgctxt "@info"
 msgid "Restart a browser after you have connected or disconnected it."
 msgstr "Reporniți browserul după ce l-ați conectat sau deconectat."
 
-#: src/app/browsersdialog.cpp:227
+#: src/app/browsersdialog.cpp:232
 #, kde-format
 msgctxt "@info"
 msgid "A part of vTOKEN that browsers need is missing. Please install vTOKEN again."
 msgstr "Lipsește o parte din vTOKEN de care browserele au nevoie. Instalați din nou vTOKEN."
+
+#: src/app/browsersdialog.cpp:237
+#, kde-format
+msgctxt "@info %1 is a browser, %2 is Flatpak or Snap"
+msgid "%1 from %2 cannot be connected. Please install it from your distribution's packages instead."
+msgstr "%1 din %2 nu poate fi conectat. Instalați-l din pachetele distribuției."
 
 #: src/app/busyoverlay.cpp:140
 #, kde-format
@@ -159,7 +165,7 @@ msgctxt "@action:button"
 msgid "Cancel"
 msgstr "Renunță"
 
-#: src/app/busyoverlay.cpp:146 src/app/codewindow.cpp:392
+#: src/app/busyoverlay.cpp:146 src/app/codewindow.cpp:411
 #, kde-format
 msgctxt "@info accessible name of an animation"
 msgid "In progress"
@@ -189,109 +195,121 @@ msgstr[0] "Codul are cel puțin %1 cifră."
 msgstr[1] "Codul are cel puțin %1 cifre."
 msgstr[2] "Codul are cel puțin %1 de cifre."
 
-#: src/app/codewindow.cpp:45
+#: src/app/codewindow.cpp:47
 #, kde-format
 msgctxt "@info stands for the name of a program that could not be found out"
 msgid "A program"
 msgstr "Un program"
 
-#: src/app/codewindow.cpp:48
+#: src/app/codewindow.cpp:50
 #, kde-format
 msgctxt "@info %1 is a program, %2 a file name"
 msgid "%1 asks you to sign “%2”."
 msgstr "%1 vă cere să semnați „%2”."
 
-#: src/app/codewindow.cpp:50
+#: src/app/codewindow.cpp:52
 #, kde-format
 msgctxt "@info %1 is a browser"
 msgid "%1 asks for your certificate to log in to a website."
 msgstr "%1 vă cere certificatul pentru autentificarea pe un site."
 
-#: src/app/codewindow.cpp:51
+#: src/app/codewindow.cpp:53
 #, kde-format
 msgctxt "@info %1 is a program"
 msgid "%1 asks for a signature with your certificate."
 msgstr "%1 cere o semnătură cu certificatul dvs."
 
-#: src/app/codewindow.cpp:58
+#: src/app/codewindow.cpp:60
 #, kde-format
 msgctxt "@info"
 msgid "Enter the 6-digit code that your authenticator app shows now."
 msgstr "Introduceți codul de 6 cifre afișat acum de aplicația de autentificare."
 
-#: src/app/codewindow.cpp:60
+#: src/app/codewindow.cpp:62
 #, kde-format
 msgctxt "@info"
 msgid "Enter the code that you received by e-mail."
 msgstr "Introduceți codul primit prin e-mail."
 
-#: src/app/codewindow.cpp:63
+#: src/app/codewindow.cpp:65
 #, kde-format
 msgctxt "@info"
 msgid "Enter the code that you received by text message."
 msgstr "Introduceți codul primit prin SMS."
 
-#: src/app/codewindow.cpp:64
+#: src/app/codewindow.cpp:66
 #, kde-format
 msgctxt "@info %1 is a phone number, partly hidden"
 msgid "Enter the code that was sent to %1."
 msgstr "Introduceți codul trimis la %1."
 
-#: src/app/codewindow.cpp:67
+#: src/app/codewindow.cpp:69
 #, kde-format
 msgctxt "@info"
 msgid "Enter the code that you received."
 msgstr "Introduceți codul primit."
 
-#: src/app/codewindow.cpp:71
+#: src/app/codewindow.cpp:73
 #, kde-format
 msgctxt "@info"
 msgid "Enter the authorization code."
 msgstr "Introduceți codul de autorizare."
 
-#: src/app/codewindow.cpp:83 src/app/loginwindow.cpp:85
+#: src/app/codewindow.cpp:86
+#, kde-format
+msgctxt "@info %1 is a browser"
+msgid "%1 stands still until you enter the code or refuse."
+msgstr "%1 rămâne blocat până când introduceți codul sau refuzați."
+
+#: src/app/codewindow.cpp:90
+#, kde-format
+msgctxt "@info"
+msgid "Read the e-mail on your phone or in another program."
+msgstr "Citiți e-mailul pe telefon sau în alt program."
+
+#: src/app/codewindow.cpp:97 src/app/loginwindow.cpp:85
 #, kde-format
 msgctxt "@info %1 is webSIGN's own explanation of a problem"
 msgid "Message from webSIGN: %1"
 msgstr "Mesaj de la webSIGN: %1"
 
-#: src/app/codewindow.cpp:89 src/app/loginwindow.cpp:89
+#: src/app/codewindow.cpp:103 src/app/loginwindow.cpp:89
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN cannot be reached. Please check your internet connection."
 msgstr "webSIGN nu poate fi accesat. Verificați conexiunea la internet."
 
-#: src/app/codewindow.cpp:91
+#: src/app/codewindow.cpp:105
 #, kde-format
 msgctxt "@info"
 msgid "Your certificate cannot be used because the sign-in failed."
 msgstr "Certificatul nu poate fi folosit, deoarece autentificarea a eșuat."
 
-#: src/app/codewindow.cpp:93
+#: src/app/codewindow.cpp:107
 #, kde-format
 msgctxt "@info"
 msgid "Your webSIGN account no longer has this certificate. Please check your account on the webSIGN website."
 msgstr "Contul dvs. webSIGN nu mai conține acest certificat. Verificați contul pe site-ul webSIGN."
 
-#: src/app/codewindow.cpp:96 src/app/loginwindow.cpp:94
+#: src/app/codewindow.cpp:110 src/app/loginwindow.cpp:94
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN no longer accepts this version of vTOKEN. Please install a newer one."
 msgstr "webSIGN nu mai acceptă această versiune vTOKEN. Instalați una mai nouă."
 
-#: src/app/codewindow.cpp:99
+#: src/app/codewindow.cpp:113
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN could not check the code. Please try again."
 msgstr "webSIGN nu a putut verifica codul. Încercați din nou."
 
-#: src/app/codewindow.cpp:100 src/app/loginwindow.cpp:96
+#: src/app/codewindow.cpp:114 src/app/loginwindow.cpp:96
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN gave an unexpected answer. Please try again in a few minutes."
 msgstr "webSIGN a dat un răspuns neașteptat. Încercați din nou peste câteva minute."
 
-#: src/app/codewindow.cpp:103
+#: src/app/codewindow.cpp:117
 #, kde-format
 msgctxt "@info"
 msgid "Wrong code. You have one more try."
@@ -300,61 +318,61 @@ msgstr[0] "Cod greșit. Mai aveți o încercare."
 msgstr[1] "Cod greșit. Mai aveți %1 încercări."
 msgstr[2] "Cod greșit. Mai aveți %1 de încercări."
 
-#: src/app/codewindow.cpp:105
+#: src/app/codewindow.cpp:119
 #, kde-format
 msgctxt "@info"
 msgid "The code was wrong too many times."
 msgstr "Codul a fost greșit de prea multe ori."
 
-#: src/app/codewindow.cpp:107
+#: src/app/codewindow.cpp:121
 #, kde-format
 msgctxt "@info"
 msgid "This code has been used already. Please wait for the next one."
 msgstr "Acest cod a fost deja folosit. Așteptați codul următor."
 
-#: src/app/codewindow.cpp:109
+#: src/app/codewindow.cpp:123
 #, kde-format
 msgctxt "@info"
 msgid "A new code could not be sent. Please try again in a moment."
 msgstr "Nu s-a putut trimite un cod nou. Încercați din nou peste puțin timp."
 
-#: src/app/codewindow.cpp:111
+#: src/app/codewindow.cpp:125
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN signed with a different certificate, so the signature was not used. If you have more than one certificate, please choose the other one."
 msgstr "webSIGN a semnat cu alt certificat, așa că semnătura nu a fost folosită. Dacă aveți mai multe certificate, alegeți-l pe celălalt."
 
-#: src/app/codewindow.cpp:114
+#: src/app/codewindow.cpp:128
 #, kde-format
 msgctxt "@info"
 msgid "No code was entered in time."
 msgstr "Codul nu a fost introdus la timp."
 
-#: src/app/codewindow.cpp:125
+#: src/app/codewindow.cpp:139
 #, kde-format
 msgctxt "@info %1 is a browser"
 msgid "To try again, go back to %1 and reload the page."
 msgstr "Pentru a încerca din nou, reveniți în %1 și reîncărcați pagina."
 
-#: src/app/codewindow.cpp:126
+#: src/app/codewindow.cpp:140
 #, kde-format
 msgctxt "@info"
 msgid "To try again, repeat the last step in the program that asked."
 msgstr "Pentru a încerca din nou, repetați ultimul pas în programul care a făcut cererea."
 
-#: src/app/codewindow.cpp:375
+#: src/app/codewindow.cpp:395
 #, kde-format
 msgctxt "@title:window"
 msgid "Paperless vToken: authorization code"
 msgstr "Paperless vToken: cod de autorizare"
 
-#: src/app/codewindow.cpp:382
+#: src/app/codewindow.cpp:402
 #, kde-format
 msgctxt "@info %1 is the name of a certificate, usually that of a person"
 msgid "Certificate: %1"
 msgstr "Certificat: %1"
 
-#: src/app/codewindow.cpp:384
+#: src/app/codewindow.cpp:404
 #, kde-format
 msgctxt "@info"
 msgid "One more request is waiting."
@@ -363,65 +381,71 @@ msgstr[0] "Mai este o cerere în așteptare."
 msgstr[1] "Mai sunt %1 cereri în așteptare."
 msgstr[2] "Mai sunt %1 de cereri în așteptare."
 
-#: src/app/codewindow.cpp:388
-#, kde-format
-msgctxt "@info ANAF is the Romanian tax authority"
-msgid "3 minutes have passed, and ANAF's website does not wait longer than that. If the page shows an error, reload it and try again."
-msgstr "Au trecut 3 minute, iar site-ul ANAF nu așteaptă mai mult. Dacă pagina afișează o eroare, reîncărcați-o și încercați din nou."
-
-#: src/app/codewindow.cpp:391
+#: src/app/codewindow.cpp:410
 #, kde-format
 msgctxt "@info:status"
 msgid "Contacting webSIGN…"
 msgstr "Se contactează webSIGN…"
 
-#: src/app/codewindow.cpp:396
+#: src/app/codewindow.cpp:415
 #, kde-format
 msgctxt "@info accessible name of a clock"
 msgid "Time left"
 msgstr "Timp rămas"
 
-#: src/app/codewindow.cpp:397
+#: src/app/codewindow.cpp:416
 #, kde-format
 msgctxt "@label:textbox"
 msgid "Authorization code"
 msgstr "Cod de autorizare"
 
-#: src/app/codewindow.cpp:406
+#: src/app/codewindow.cpp:426
 #, kde-format
 msgctxt "@info:status"
 msgid "Checking the code"
 msgstr "Se verifică codul"
 
-#: src/app/codewindow.cpp:410
+#: src/app/codewindow.cpp:430
 #, kde-format
 msgctxt "@action:button"
 msgid "OK"
 msgstr "OK"
 
-#: src/app/codewindow.cpp:413
+#: src/app/codewindow.cpp:433
 #, kde-format
 msgctxt "@info accessible name of an icon"
 msgid "Error"
 msgstr "Eroare"
 
-#: src/app/codewindow.cpp:414
+#: src/app/codewindow.cpp:434
 #, kde-format
 msgctxt "@info"
 msgid "The request failed."
 msgstr "Cererea a eșuat."
 
-#: src/app/codewindow.cpp:420
+#: src/app/codewindow.cpp:440
 #, kde-format
 msgctxt "@action:button"
 msgid "Resend code"
 msgstr "Retrimite codul"
 
-#: src/app/codewindow.cpp:423
+#: src/app/codewindow.cpp:443
 #, kde-format
 msgctxt "@action:button refuse to sign"
 msgid "Refuse"
 msgstr "Refuză"
+
+#: src/app/codewindow.cpp:467
+#, kde-format
+msgctxt "@info ANAF is the Romanian tax authority"
+msgid "3 minutes have passed, and ANAF's website does not wait longer than that. If the page shows an error, reload it and try again."
+msgstr "Au trecut 3 minute, iar site-ul ANAF nu așteaptă mai mult. Dacă pagina afișează o eroare, reîncărcați-o și încercați din nou."
+
+#: src/app/codewindow.cpp:472
+#, kde-format
+msgctxt "@info"
+msgid "Many websites wait only 30 seconds. If the page shows an error, refuse here and open it again."
+msgstr "Multe site-uri așteaptă doar 30 de secunde. Dacă pagina afișează o eroare, refuzați aici și deschideți-o din nou."
 
 #: src/app/commandline.cpp:22
 #, kde-format

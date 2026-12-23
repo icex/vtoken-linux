@@ -49,6 +49,7 @@ private Q_SLOTS:
     void explainsTheExtension();
     void showsAProblemUntilTheNextTry();
     void warnsAboutAMissingModule();
+    void mentionsBrowsersThatCannotBeConnected();
     void staysAsLargeAsItsContent();
 
 private:
@@ -276,6 +277,20 @@ void TestBrowsers::warnsAboutAMissingModule()
     QVERIFY(problem()->isVisible());
     QVERIFY(problem()->text().contains(QStringLiteral("install vTOKEN again")));
     QVERIFY(!button(QStringLiteral("connect:chromium"))->isEnabled());
+}
+
+void TestBrowsers::mentionsBrowsersThatCannotBeConnected()
+{
+    openDialog();
+    const auto *text = m_dialog->findChild<QLabel *>(QStringLiteral("sandboxedText"));
+    QVERIFY(!text->isVisible());
+    m_installation->setStatus(R"({"moduleExists": true, "targets": [], "sandboxed": [
+        {"name": "Brave", "system": "Flatpak"}, {"name": "Firefox", "system": "Snap"}]})");
+    m_setup->refresh();
+    QTRY_VERIFY(!m_setup->isBusy());
+    QVERIFY(text->isVisible());
+    QVERIFY(text->text().startsWith(QStringLiteral("Brave from Flatpak cannot be connected.")));
+    QVERIFY(text->text().contains(QStringLiteral("\nFirefox from Snap cannot be connected.")));
 }
 
 /// On Wayland the desktop can answer with a size that is out of date.

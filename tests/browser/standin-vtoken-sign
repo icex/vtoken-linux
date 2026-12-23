@@ -48,6 +48,7 @@ def main():
     options = argparse.ArgumentParser()
     options.add_argument("--name")
     options.add_argument("--take", action="store_true")
+    options.add_argument("--refetched", action="store_true")
     options.add_argument("--print-url", action="store_true", required=True)
     options.add_argument("file", nargs="?")
     options = options.parse_args()

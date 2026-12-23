@@ -69,11 +69,15 @@ void printStatusAsJson()
             entry.insert(QStringLiteral("folder"), extensionFolder());
         list.append(entry);
     }
+    QJsonArray sandboxed;
+    for (const SandboxedBrowser &browser : sandboxedBrowsers())
+        sandboxed.append(QJsonObject{{QStringLiteral("name"), browser.name}, {QStringLiteral("system"), browser.system}});
     const QJsonObject status{
         {QStringLiteral("module"), paths::module()},
         {QStringLiteral("moduleExists"), QFile::exists(paths::module())},
         {QStringLiteral("autostart"), autostart::isOn()},
         {QStringLiteral("targets"), list},
+        {QStringLiteral("sandboxed"), sandboxed},
     };
     out << QJsonDocument(status).toJson();
 }
@@ -100,6 +104,10 @@ void printStatus()
         out << '\n' << target.id << '\n' << "    " << title(target) << ": " << describe(stateOrWarning(target)) << '\n';
         for (const QString &path : target.paths)
             out << "    " << path << '\n';
+    }
+    for (const SandboxedBrowser &browser : sandboxedBrowsers()) {
+        out << '\n' << browser.name << " from " << browser.system
+            << " cannot be connected. Install it from your distribution's packages instead.\n";
     }
 }
 

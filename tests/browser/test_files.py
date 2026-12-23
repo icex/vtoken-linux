@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Checks what in the extension's files has to fit together.
 
-    test_files.py PROJECT_VERSION [UNITTEST_ARGUMENT...]
+    test_files.py PROJECT_VERSION BUILT_EXTENSION [UNITTEST_ARGUMENT...]
 """
 
 import base64
@@ -18,7 +18,7 @@ from PIL import Image
 SOURCE = pathlib.Path(__file__).resolve().parents[2] / "src/browser"
 EXTENSION = SOURCE / "extension"
 MANIFEST = json.loads((EXTENSION / "manifest.json").read_text())
-PROJECT_VERSION = None  # from the command line
+PROJECT_VERSION = BUILT = None  # from the command line
 
 
 def texts(language):
@@ -36,6 +36,20 @@ class Files(unittest.TestCase):
         self.assertEqual(MANIFEST["version"], PROJECT_VERSION)
         # With another one, the extension would restart itself forever.
         self.assertIn(f"\nconst VERSION = '{PROJECT_VERSION}';\n", (EXTENSION / "worker.js").read_text())
+
+    def test_built_extension(self):
+        manifest = json.loads((BUILT / "manifest.json").read_text())
+        version = manifest["version"]
+        self.assertRegex(version, rf"^{re.escape(PROJECT_VERSION)}\.[1-9]\d{{0,4}}$")
+        self.assertLessEqual(int(version.rpartition(".")[2]), 65535)
+        self.assertEqual(manifest, MANIFEST | {"version": version, "version_name": PROJECT_VERSION})
+        worker = (EXTENSION / "worker.js").read_text()
+        self.assertEqual((BUILT / "worker.js").read_text(),
+                         worker.replace(f"VERSION = '{PROJECT_VERSION}'", f"VERSION = '{version}'"))
+        files = {path.relative_to(EXTENSION) for path in EXTENSION.rglob("*") if path.is_file()}
+        self.assertEqual({path.relative_to(BUILT) for path in BUILT.rglob("*") if path.is_file()}, files)
+        for file in files - {pathlib.Path("manifest.json"), pathlib.Path("worker.js")}:
+            self.assertEqual((BUILT / file).read_bytes(), (EXTENSION / file).read_bytes(), file)
 
     def test_languages(self):
         languages = sorted(path.name for path in (EXTENSION / "_locales").iterdir())
@@ -67,4 +81,5 @@ class Files(unittest.TestCase):
 
 if __name__ == "__main__":
     PROJECT_VERSION = sys.argv.pop(1)
+    BUILT = pathlib.Path(sys.argv.pop(1))
     unittest.main(verbosity=2)

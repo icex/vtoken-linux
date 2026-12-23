@@ -5,9 +5,10 @@
 // They are read by a script inside the page, not by a request from here. Only
 // there is the request the page's own: it has its cookies, also in private
 // windows, and the browser answers it from its cache. So a link that works only
-// once can still be read, and the user gets what is on the screen. If the site
-// forbids to cache the PDF, the browser asks it again, and what the site then
-// sends can differ. Nothing here could tell, but the signing page shows it.
+// once can still be read. Usually that is what is on the screen. It can be
+// another PDF if the site forbids to cache it, so that the browser asks again, or
+// if the same address has been opened once more since. Nothing here can compare
+// them, so the signing page tells the user to look again.
 //
 // A target is a document in the form that chrome.scripting takes. Once it has
 // been found, everything here rejects with the Problem "left" when the user has
@@ -95,8 +96,8 @@ export async function findFrame(tabId, frameId) {
 }
 
 /**
- * Ways to get the PDF in the tab, to be tried in turn. What the cache has,
- * however old, is what the user sees.
+ * Ways to get the PDF in the tab, to be tried in turn. From the cache whatever
+ * its age, because what the user sees can be old.
  */
 export const SHOWN = [{ cache: 'only-if-cached', mode: 'same-origin' }, { cache: 'no-store' }];
 
@@ -105,11 +106,12 @@ export const LINKED = [{ cache: 'default' }];
 
 /**
  * Loads the PDF at url into the memory of the target page, for readLoaded().
- * Undefined if none of the ways leads to a PDF.
+ * Undefined if none of the ways leads to a PDF. The result is refetched if it
+ * may differ from the one that the page shows.
  */
 export async function loadPdf(target, url, ways) {
   const loaded = await runIn(target, load, url, ways);
-  return loaded ? { size: loaded.size, name: fileName(loaded) } : undefined;
+  return loaded && { size: loaded.size, name: fileName(loaded), refetched: loaded.refetched };
 }
 
 /** A part of the loaded PDF, in base64. */
@@ -137,6 +139,11 @@ function inject(target, func, ...args) {
 
 /** Runs in the page. */
 async function load(url, ways) {
+  // When the server sent what the page shows. "Date" has whole seconds, and
+  // clocks differ a little. It is missing for blob: and data: addresses.
+  const shownAt = performance.timeOrigin + (performance.getEntriesByType('navigation')[0]?.responseStart ?? 0);
+  const isNewer = (response) => Date.parse(response.headers.get('date')) > shownAt + 2000;
+
   for (const way of ways) {
     try {
       const response = await fetch(url, way);
@@ -149,6 +156,7 @@ async function load(url, ways) {
           size: bytes.length,
           url: response.url,
           disposition: response.headers.get('content-disposition'),
+          refetched: way.cache === 'no-store' || (way.cache === 'only-if-cached' && isNewer(response)),
         };
       }
     } catch (error) {

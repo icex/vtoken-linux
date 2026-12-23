@@ -122,7 +122,7 @@ async function sendPdf(host, target, url, ways, otherwise) {
     if (pdf.size > MAX_SIZE) {
       throw new Problem('too-large');
     }
-    host.send({ type: 'begin', name: pdf.name, size: pdf.size });
+    host.send({ type: 'begin', name: pdf.name, size: pdf.size, refetched: pdf.refetched });
     for (let start = 0; start < pdf.size; start += CHUNK_SIZE) {
       host.send({ type: 'data', base64: await readLoaded(target, start, start + CHUNK_SIZE) });
     }

@@ -3,6 +3,7 @@
 """install.sh, uninstall.sh and the PKGBUILD in throwaway homes, and the desktop files that they install."""
 
 import configparser
+import json
 import os
 import pathlib
 import re
@@ -127,6 +128,22 @@ class InstallTest(Packaging):
         linked = program.stat().st_mtime_ns
         self.run_script("install.sh")
         self.assertGreater(program.stat().st_mtime_ns, linked)
+
+    def test_update_changes_the_version_of_the_extension(self):
+        """Or the browser would go on with its copies of the old files."""
+        def version():
+            return json.loads((self.prefix / "share/vtoken/extension/manifest.json").read_text())["version"]
+
+        self.home.env["VTOKEN_COMPONENTS"] = "src/browser/host"
+        clone = self.clone("src/browser")
+        self.run_script(clone / "packaging/install.sh")
+        first = version()
+        self.run_script(clone / "packaging/install.sh")
+        self.assertEqual(version(), first)
+        with open(clone / "src/browser/extension/pdf.js", "a") as file:
+            file.write("// changed\n")
+        self.run_script(clone / "packaging/install.sh")
+        self.assertNotEqual(version(), first)
 
     def test_update_after_the_clone_was_moved(self):
         """The build directory moves along, and CMake has noted there where everything was."""

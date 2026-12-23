@@ -82,6 +82,11 @@ describe. The other one is PAdES, the European standard.
 - **If you refuse a request, or something fails,** Brave shows an error page and
   Firefox keeps loading. Reload the page to try again, or close it: otherwise
   Firefox asks once more by itself when ANAF has given up waiting.
+- **Firefox stands still while a request waits.** If the code comes by e-mail, read
+  it on your phone or in another program. Answer or refuse the request before you
+  close Firefox, or it hangs for a minute and then crashes.
+- **Many other websites wait only 30 seconds.** If the page shows an error, refuse
+  the request and open the page again.
 - **Firefox needs you to be signed in before** it asks for a signature. If you are
   not, vTOKEN opens its window; sign in, then reload the page.
 - **A new Firefox profile** is not connected by itself. Open it once, then press

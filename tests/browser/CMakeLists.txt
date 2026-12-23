@@ -2,7 +2,8 @@
 
 set(host "$<TARGET_FILE:vtoken-browser-host>")
 add_test(NAME browser-files
-    COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_files.py" "${PROJECT_VERSION}")
+    COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_files.py" "${PROJECT_VERSION}"
+        "${CMAKE_BINARY_DIR}/src/browser/host/extension")
 add_test(NAME browser-host
     COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_host.py" "${host}")
 

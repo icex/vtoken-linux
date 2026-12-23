@@ -131,6 +131,11 @@ QString SetupTool::readStatus(const QByteArray &json)
             .folder = target.value(QLatin1StringView("folder")).toString(),
         });
     }
+    for (const QJsonValue &value : root.value(QLatin1StringView("sandboxed")).toArray()) {
+        const QJsonObject browser = value.toObject();
+        status.sandboxed.append({.name = browser.value(QLatin1StringView("name")).toString(),
+                                 .system = browser.value(QLatin1StringView("system")).toString()});
+    }
     m_status = status;
     return {};
 }

@@ -83,8 +83,18 @@ class SignOpenPdf(ExtensionTest):
         self.addCleanup(BRAVE.call, "Storage.clearCookies")
         # Not in the cache, so the browser has to ask with its cookies again.
         address = SITE.address("/act.pdf", login=1, cache="no-store")
-        self.assertSigned(BRAVE.open(address), SITE.pdf(address), "act.pdf")
+        page = self.assertSigned(BRAVE.open(address), SITE.pdf(address), "act.pdf")
+        self.assertIn("--refetched", page.arguments)
         self.assertEqual(SITE.requests[address.removeprefix(SITE.root)], 2)
+
+    def test_opened_again_since(self):
+        """The cache has only what came last."""
+        address = SITE.address("/current.pdf", slow=3)
+        tab = BRAVE.open(address)
+        self.assertNotIn("--refetched", self.assertSigned(tab, SITE.pdf(address)).arguments)
+        last = BRAVE.open(address)
+        self.assertNotIn("--refetched", self.assertSigned(last, SITE.pdf(address)).arguments)
+        self.assertIn("--refetched", self.assertSigned(tab, SITE.pdf(address)).arguments)
 
     def test_link_that_works_once(self):
         address = SITE.address("/once.pdf", once=1)
@@ -352,8 +362,9 @@ class OtherBrowsers(unittest.TestCase):
         version = json.loads((extension / "manifest.json").read_text())["version"]
         for name in ("manifest.json", "worker.js"):
             (extension / name).write_text((extension / name).read_text().replace(version, version + ".1"))
-        with open(extension / "worker.js", "a") as worker:
-            worker.write("self.isNew = true;")
+        # Not the worker itself, because the other files have to be new as well.
+        with open(extension / "pdf.js", "a") as module:
+            module.write("self.isNew = true;")
 
         with self.start(extension=None) as brave:
             wait_for(lambda: brave.worker() and brave.run(brave.worker(), "self.isNew"), "the new worker")

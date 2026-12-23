@@ -25,6 +25,7 @@ private:
     {
         QString name;
         qint64 size = 0;
+        bool isRefetched = false; ///< may differ from what the user has seen
         QTemporaryFile file;
         QLatin1StringView problem; ///< told once everything has arrived
     };

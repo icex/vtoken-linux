@@ -377,6 +377,29 @@ class SetupTest(unittest.TestCase):
         (self.home.path / ".mozilla").symlink_to(new.parent)
         self.assertEqual(self.targets()["firefox"]["paths"], [str(new / "a1.default-release")])
 
+    # Browsers from Flatpak and Snap
+
+    def test_only_a_sandboxed_browser(self):
+        self.assertEqual(self.status()["sandboxed"], [])
+        (self.home.path / ".var/app/com.brave.Browser").mkdir(parents=True)
+        (self.home.path / "snap/firefox").mkdir(parents=True)
+        self.assertEqual(self.status()["sandboxed"],
+                         [{"name": "Brave", "system": "Flatpak"}, {"name": "Firefox", "system": "Snap"}])
+        self.assertIn("Brave from Flatpak cannot be connected.", self.succeed("status"))
+        self.assertEqual(self.targets(), {})
+        self.succeed("connect", "--all")
+        self.assertFalse(self.current.exists())
+        self.fail_with("no browser with the ID chromium", "connect", "chromium")
+
+    def test_sandboxed_browser_besides_another(self):
+        self.succeed("connect", "chromium")
+        (self.home.path / ".var/app/com.brave.Browser").mkdir(parents=True)
+        self.assertState("chromium", connected=True)  # or nobody could disconnect it any more
+        self.succeed("disconnect", "chromium")
+        self.assertEqual(self.targets(), {})
+        (self.home.config / "chromium").mkdir()
+        self.assertEqual(self.targets()["chromium"]["name"], "Chromium")
+
     # The extension's native messaging host
 
     def test_extension(self):
@@ -496,7 +519,7 @@ class SetupTest(unittest.TestCase):
 
     def test_status_describes_the_installation(self):
         status = self.status()
-        self.assertEqual(status.keys(), {"module", "moduleExists", "autostart", "targets"})
+        self.assertEqual(status.keys(), {"module", "moduleExists", "autostart", "targets", "sandboxed"})
         self.assertEqual((status["module"], status["moduleExists"], status["autostart"]),
                          (str(self.module), True, False))
         self.assertEqual(status["targets"], [{

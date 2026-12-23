@@ -150,6 +150,7 @@ BrowsersDialog::BrowsersDialog(SetupTool &setup, QWidget *parent)
     , m_introduction(new QLabel)
     , m_searching(new SignalLabel(KColorScheme::InactiveText))
     , m_rowLayout(new QVBoxLayout)
+    , m_sandboxed(new QLabel)
     , m_problem(new Tile(Tile::Shape::Box, KColorScheme::NegativeBackground))
     , m_problemText(new QLabel)
     , m_note(new SignalLabel(KColorScheme::InactiveText))
@@ -157,11 +158,14 @@ BrowsersDialog::BrowsersDialog(SetupTool &setup, QWidget *parent)
 {
     setObjectName(QStringLiteral("browsersDialog"));
 
-    for (QLabel *label : {m_introduction, static_cast<QLabel *>(m_searching), m_problemText,
+    for (QLabel *label : {m_introduction, static_cast<QLabel *>(m_searching), m_sandboxed, m_problemText,
                           static_cast<QLabel *>(m_note)}) {
         setTextSize(label, 14);
         label->setWordWrap(true);
     }
+    m_sandboxed->setObjectName(QStringLiteral("sandboxedText"));
+    m_sandboxed->setTextFormat(Qt::PlainText);
+    m_sandboxed->hide();
     m_problemText->setObjectName(QStringLiteral("browsersProblem"));
     m_problemText->setTextFormat(Qt::PlainText);
     m_problemText->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -182,6 +186,7 @@ BrowsersDialog::BrowsersDialog(SetupTool &setup, QWidget *parent)
     column->addWidget(m_introduction);
     column->addWidget(m_searching);
     column->addLayout(m_rowLayout);
+    column->addWidget(m_sandboxed);
     column->addWidget(m_problem);
     column->addWidget(m_note);
     column->addWidget(m_close, 0, Qt::AlignRight);
@@ -225,6 +230,15 @@ void BrowsersDialog::updateRows()
     const SetupTool::Status &status = *m_setup.status();
     if (!status.moduleExists)
         showProblem(i18nc("@info", "A part of vTOKEN that browsers need is missing. Please install vTOKEN again."));
+
+    QStringList sandboxed;
+    for (const SetupTool::SandboxedBrowser &browser : status.sandboxed) {
+        sandboxed.append(i18nc("@info %1 is a browser, %2 is Flatpak or Snap",
+                               "%1 from %2 cannot be connected. Please install it from your distribution's packages "
+                               "instead.", browser.name, browser.system));
+    }
+    m_sandboxed->setText(sandboxed.join(QLatin1Char('\n')));
+    m_sandboxed->setVisible(!sandboxed.isEmpty());
 
     while (m_rows.size() > status.targets.size())
         delete m_rows.takeLast();

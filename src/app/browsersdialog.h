@@ -40,6 +40,7 @@ private:
     QLabel *m_introduction;
     SignalLabel *m_searching;
     QVBoxLayout *m_rowLayout;
+    QLabel *m_sandboxed; ///< browsers that cannot be connected
     Tile *m_problem;
     QLabel *m_problemText;
     SignalLabel *m_note;

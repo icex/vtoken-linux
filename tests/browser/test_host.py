@@ -166,6 +166,9 @@ class Pages(HostTest):
         self.start()
         arguments, document = self.given(self.ask(*transfer(PDF, "Declarație 112.pdf")))
         self.assertEqual(arguments[:-1], ["--print-url", "--take", "--name", "Declarație 112.pdf"])
+        begin, *rest = transfer(PDF)
+        arguments, _ = self.given(self.ask(begin | {"refetched": True}, *rest))
+        self.assertEqual(arguments[:-1], ["--print-url", "--refetched", "--take", "--name", "x.pdf"])
         self.assertEqual(pathlib.Path(arguments[-1]).parent, self.runtime / "vtoken")
         self.assertEqual(document, PDF)
         # Again, to see that nothing of the first is left.

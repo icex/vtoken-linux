@@ -11,6 +11,8 @@
 #include <QSet>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 namespace vtoken::setup {
 namespace {
 
@@ -39,6 +41,32 @@ QList<Browser> chromiumBrowsers()
         browser.directory = configHome() + QLatin1Char('/') + browser.directory;
     browsers.removeIf([](const Browser &browser) { return !QFileInfo(browser.directory).isDir(); });
     return browsers;
+}
+
+struct KnownSandbox {
+    const char *name;
+    const char *system;
+    const char *folder; ///< in the home directory
+    bool isChromium;
+};
+
+constexpr KnownSandbox knownSandboxes[] = {
+    {"Brave", "Flatpak", ".var/app/com.brave.Browser", true},
+    {"Chromium", "Flatpak", ".var/app/org.chromium.Chromium", true},
+    {"Google Chrome", "Flatpak", ".var/app/com.google.Chrome", true},
+    {"Vivaldi", "Flatpak", ".var/app/com.vivaldi.Vivaldi", true},
+    {"Microsoft Edge", "Flatpak", ".var/app/com.microsoft.Edge", true},
+    {"Opera", "Flatpak", ".var/app/com.opera.Opera", true},
+    {"Firefox", "Flatpak", ".var/app/org.mozilla.firefox", false},
+    {"Brave", "Snap", "snap/brave", true},
+    {"Chromium", "Snap", "snap/chromium", true},
+    {"Opera", "Snap", "snap/opera", true},
+    {"Firefox", "Snap", "snap/firefox", false},
+};
+
+bool hasRun(const KnownSandbox &sandbox)
+{
+    return QFileInfo(QDir::home(), QLatin1StringView(sandbox.folder)).isDir();
 }
 
 /// The databases all Chromium-based browsers share. They use the first one if
@@ -117,7 +145,15 @@ QList<Target> targets()
         names.append(browser.name);
     const QString allNames = names.isEmpty() ? QStringLiteral("Brave, Chromium") : names.join(QStringLiteral(", "));
 
-    QList<Target> targets{{QStringLiteral("chromium"), allNames, Target::Kind::Nss, sharedDatabases()}};
+    QList<Target> targets;
+    const Target chromium{QStringLiteral("chromium"), allNames, Target::Kind::Nss, sharedDatabases()};
+    // The user may connect first and start the browser later. But if all that has
+    // run is a browser that cannot be connected, this would look as if it could.
+    const bool isMisleading = browsers.isEmpty() && std::ranges::any_of(knownSandboxes, [](const auto &sandbox) {
+        return sandbox.isChromium && hasRun(sandbox);
+    });
+    if (!isMisleading || state(chromium) != State::NotConnected)
+        targets.append(chromium);
     if (const QStringList profiles = usedProfiles(); !profiles.isEmpty())
         targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), Target::Kind::Nss, profiles});
     if (!browsers.isEmpty()) {
@@ -129,6 +165,16 @@ QList<Target> targets()
         targets.append(extension);
     }
     return targets;
+}
+
+QList<SandboxedBrowser> sandboxedBrowsers()
+{
+    QList<SandboxedBrowser> browsers;
+    for (const KnownSandbox &sandbox : knownSandboxes) {
+        if (hasRun(sandbox))
+            browsers.append({QLatin1StringView(sandbox.name), QLatin1StringView(sandbox.system)});
+    }
+    return browsers;
 }
 
 State state(const Target &target)
