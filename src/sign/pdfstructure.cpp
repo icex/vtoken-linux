@@ -2,6 +2,7 @@
 #include "pdfstructure.h"
 
 #include <QScopeGuard>
+#include <QScopedValueRollback>
 #include <QStringDecoder>
 
 #include <algorithm>
@@ -18,7 +19,7 @@ namespace {
 
 // No real document comes close to any of these.
 constexpr int MostValues = 3'000'000;
-constexpr qsizetype MostInflated = 256 * 1024 * 1024;
+constexpr qsizetype MostUnpacked = 256 * 1024 * 1024;
 constexpr int DeepestNesting = 100;
 constexpr qint64 HighestObjectNumber = 8'388'607; // the limit in the PDF standard
 
@@ -247,7 +248,7 @@ QByteArray inflated(QByteArrayView data, qsizetype &sizeLeft)
         const auto size = qsizetype(piece.size() - stream.avail_out);
         sizeLeft -= size;
         if (sizeLeft < 0)
-            throw UnreadablePdf("too much to inflate");
+            throw UnreadablePdf("too much to unpack");
         result.append(piece.data(), size);
     }
     if (status != Z_STREAM_END)
@@ -259,7 +260,7 @@ QByteArray inflated(QByteArrayView data, qsizetype &sizeLeft)
 /// only has the differences from the bytes to its left and above it.
 QByteArray withoutPngFilter(const QByteArray &data, qsizetype rowSize)
 {
-    if (rowSize < 1 || data.size() % (rowSize + 1) != 0)
+    if (rowSize < 1 || rowSize >= data.size() || data.size() % (rowSize + 1) != 0)
         throw UnreadablePdf("a table of impossible size");
     QByteArray result;
     result.reserve(data.size());
@@ -396,7 +397,7 @@ QString PdfValue::toString() const
 }
 
 PdfStructure::PdfStructure(const QByteArray &pdf, Extent extent)
-    : m_pdf(pdf), m_valuesLeft(MostValues), m_inflatedLeft(MostInflated)
+    : m_pdf(pdf), m_valuesLeft(MostValues), m_unpackedLeft(MostUnpacked)
 {
     constexpr QByteArrayView start("startxref");
     const qsizetype found = m_pdf.lastIndexOf(start);
@@ -629,11 +630,16 @@ QByteArray PdfStructure::readStream(const Object &object) const
     const QByteArrayView data = QByteArrayView(m_pdf).sliced(object.data, length);
 
     const PdfValue filter = onlyOne(object.value["Filter"]);
-    if (filter.isNull())
+    if (filter.isNull()) {
+        // Many streams can share the same part of the file.
+        m_unpackedLeft -= data.size();
+        if (m_unpackedLeft < 0)
+            throw UnreadablePdf("too much to unpack");
         return data.toByteArray();
+    }
     if (!filter.isName("FlateDecode"))
         throw UnreadablePdf("a stream with an unknown filter");
-    const QByteArray content = inflated(data, m_inflatedLeft);
+    const QByteArray content = inflated(data, m_unpackedLeft);
 
     const PdfValue parameters = onlyOne(object.value["DecodeParms"]);
     const auto parameter = [&](const char *name, qint64 preset) {
@@ -660,6 +666,10 @@ const PdfStructure::ObjectStream &PdfStructure::objectStream(int number) const
     }
     if (isEncrypted())
         throw UnreadablePdf("an encrypted object stream");
+    // What describes a stream can be in another one, and so on.
+    const QScopedValueRollback nesting(m_openStreams, m_openStreams + 1);
+    if (m_openStreams > DeepestNesting)
+        throw UnreadablePdf("object streams that need too many others");
     if (number < 0 || size_t(number) >= m_entries.size() || m_entries[size_t(number)].kind != Entry::InFile)
         throw UnreadablePdf("an object stream that is not there");
     const Object object = readObject(m_entries[size_t(number)].position);

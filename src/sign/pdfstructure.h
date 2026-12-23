@@ -111,7 +111,8 @@ private:
 
     mutable std::map<int, ObjectStream> m_objectStreams;
     mutable int m_valuesLeft;
-    mutable qsizetype m_inflatedLeft;
+    mutable qsizetype m_unpackedLeft;
+    mutable int m_openStreams = 0; ///< that are being read right now
 };
 
 } // namespace vtoken::sign

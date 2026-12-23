@@ -8,6 +8,7 @@
 
 #include <QTest>
 
+#include <functional>
 #include <zlib.h>
 
 using namespace vtoken::sign;
@@ -73,6 +74,8 @@ private Q_SLOTS:
     void everyCutAndEveryFlippedByte();
     void updates();
     void formsInACircle();
+    void streamsThatShareTheirData();
+    void streamsThatNeedOneAnother();
 };
 
 void TestStructure::values()
@@ -154,6 +157,12 @@ void TestStructure::damagedDocuments_data()
                                             "abcdabcd");
     QTest::newRow("unknown filter") << stream("/Size 1 /W [1 2 1] /Filter /LZWDecode /Root 1 0 R", "abcd");
     QTest::newRow("damaged data") << stream("/Size 1 /W [1 2 1] /Filter /FlateDecode /Root 1 0 R", "abcd");
+    QTest::newRow("rows of nothing") << stream(
+        "/Size 0 /W [1 2 1] /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 4000000000000000000 >> /Root 1 0 R",
+        deflated({}));
+    QTest::newRow("the longest rows") << stream(
+        "/Size 1 /W [1 2 1] /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 9223372036854775807 >> /Root 1 0 R",
+        deflated("abcd"));
     QTest::newRow("a bomb") << stream("/Size 1 /W [1 2 1] /Filter /FlateDecode /Root 1 0 R",
                                       deflated(QByteArray(300 * 1024 * 1024, 0)));
 }
@@ -214,6 +223,76 @@ void TestStructure::formsInACircle()
         document({"<< /AcroForm << /Fields [2 0 R] >> >>", "<< /T (A) /Kids [3 0 R 2 0 R] >>",
                   "<< /T (B) /FT /Sig /Parent 2 0 R /Kids [2 0 R] >>"}));
     QCOMPARE(report.signatureFields, std::optional(QSet<QString>{u"A.B"_s}));
+}
+
+namespace {
+
+/// A document in which object 1 + count + i is packed into object 1 + i, for
+/// every i below the count.
+QByteArray withPackedObjects(int count, const std::function<QByteArray(int)> &stream)
+{
+    QByteArray pdf = "%PDF-1.7\n";
+    QByteArray entries;
+    const auto add = [&entries](char kind, qsizetype second) {
+        entries += kind;
+        for (int shift = 24; shift >= 0; shift -= 8)
+            entries += char(second >> shift);
+        entries += '\0';
+    };
+    for (int index = 0; index < count; ++index) {
+        add(1, pdf.size());
+        pdf += QByteArray::number(1 + index) + " 0 obj\n" + stream(index);
+    }
+    for (int index = 0; index < count; ++index)
+        add(2, 1 + index);
+    const QByteArray position = QByteArray::number(pdf.size());
+    return pdf + "\n1000000 0 obj\n<< /Type /XRef /W [1 4 1] /Index [1 " + QByteArray::number(2 * count) + "] /Length "
+        + QByteArray::number(entries.size()) + " >>\nstream\n" + entries + "\nendstream\nendobj\nstartxref\n" + position
+        + "\n%%EOF\n";
+}
+
+} // namespace
+
+/// Each stream reaches to the end of the last one. Together they would take
+/// hundreds of times the memory of the document.
+void TestStructure::streamsThatShareTheirData()
+{
+    constexpr int count = 300;
+    QByteArray pdf = withPackedObjects(count, [](int index) {
+        const QByteArray stream = "<< /Type /ObjStm /N 1 /First 8 /Length 000000000 >>\nstream\n"
+            + QByteArray::number(1 + count + index).rightJustified(5, '0') + " 0 7 ";
+        return index + 1 < count ? stream : stream + QByteArray(4'000'000, ' ') + "\nendstream\nendobj\n";
+    });
+    const qsizetype end = pdf.indexOf("\nendstream");
+    for (qsizetype at = 0; (at = pdf.indexOf("000000000", at)) >= 0 && at < end; ++at) {
+        const qsizetype data = pdf.indexOf("stream\n", at) + 7;
+        pdf.replace(at, 9, QByteArray::number(end - data).rightJustified(9, '0'));
+    }
+
+    const PdfStructure structure(pdf);
+    int read = 0;
+    try {
+        for (; read < count; ++read)
+            QCOMPARE(structure.object({1 + count + read, 0}).toInteger(), 7);
+    } catch (const UnreadablePdf &) {
+    }
+    QCOMPARE_GT(read, 10);
+    QCOMPARE_LT(read, 100);
+}
+
+/// The length of each stream is in the next one.
+void TestStructure::streamsThatNeedOneAnother()
+{
+    const auto chain = [](int count) {
+        return withPackedObjects(count, [count](int index) {
+            // All have the same length, which is what is packed into them.
+            const QByteArray data = QByteArray::number(1 + count + index).rightJustified(7, '0') + " 0 12";
+            const QByteArray length = index + 1 < count ? QByteArray::number(1 + count + index + 1) + " 0 R" : "12";
+            return "<< /Type /ObjStm /N 1 /First 10 /Length " + length + " >>\nstream\n" + data + "\nendstream\nendobj\n";
+        });
+    };
+    QCOMPARE(PdfStructure(chain(1)).object({2, 0}).toInteger(), 12);
+    QVERIFY_THROWS_EXCEPTION(UnreadablePdf, PdfStructure(chain(100'000)).object({100'001, 0}));
 }
 
 QTEST_GUILESS_MAIN(TestStructure)
