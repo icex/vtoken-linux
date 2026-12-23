@@ -121,4 +121,5 @@ browsers, certificates or windows, and never contact certSIGN or ANAF: there are
 stand-ins for both. [tests/e2e/README.md](tests/e2e/README.md) is about the tests
 with real browsers.
 
-The license is GPL-3.0-or-later.
+vTOKEN for Linux is free software under the GNU General Public License, version 3 or
+later; see [LICENSE](LICENSE).
