@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A catalogue for test_language.cpp, not a real translation.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+
+msgctxt "@action:button"
+msgid "Sign in"
+msgstr "fr: Sign in"
+
+msgctxt "@info"
+msgid "Enter the 6-digit code that your authenticator app shows now."
+msgstr "fr: Enter the 6-digit code that your authenticator app shows now."
+
+msgctxt "@title:window"
+msgid "Connect browsers"
+msgstr "fr: Connect browsers"
