@@ -121,7 +121,9 @@ void BrowsersDialog::Row::show(const SetupTool::Target &target, bool canChange)
     const bool isConnected = isInUse(target);
 
     m_icon->setIcon(targetIcon(target));
-    m_name->setText(target.name);
+    m_name->setText(target.isExtension
+                        ? i18nc("@label %1 is one or more browsers", "PDF signing button in %1", target.name)
+                        : target.name);
     m_state->setRole(isConnected ? KColorScheme::PositiveText
                      : target.outdated ? KColorScheme::NeutralText
                                        : KColorScheme::InactiveText);
@@ -131,7 +133,7 @@ void BrowsersDialog::Row::show(const SetupTool::Target &target, bool canChange)
     // Tests and screen readers find the button by what it does.
     m_button->setObjectName((isConnected ? QStringLiteral("disconnect:") : QStringLiteral("connect:")) + target.id);
     m_button->setText(isConnected ? i18nc("@action:button", "Disconnect") : i18nc("@action:button", "Connect"));
-    m_button->setAccessibleDescription(target.name);
+    m_button->setAccessibleDescription(m_name->text());
     m_button->setEnabled(canChange);
 
     m_nextStepText->setText(i18nc("@info the quoted words are from Chromium's extensions page",

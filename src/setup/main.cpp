@@ -33,6 +33,12 @@ QString extensionFolder()
     return paths::data(QStringLiteral("extension"));
 }
 
+QString title(const Target &target)
+{
+    return target.kind == Target::Kind::Extension ? QStringLiteral("PDF signing button in %1").arg(target.name)
+                                                  : target.name;
+}
+
 /// A browser cannot use a database that this user is not allowed to read, so
 /// "not connected" is the truth, but the user should know why.
 State stateOrWarning(const Target &target)
@@ -40,7 +46,7 @@ State stateOrWarning(const Target &target)
     try {
         return state(target);
     } catch (const Failure &failure) {
-        err << target.name << ": " << failure.what() << '\n';
+        err << title(target) << ": " << failure.what() << '\n';
         return State::NotConnected;
     }
 }
@@ -90,7 +96,7 @@ void printStatus()
     out << "Module: " << paths::module() << (QFile::exists(paths::module()) ? "" : " (missing)") << '\n'
         << "Start at login: " << (autostart::isOn() ? "on" : "off") << '\n';
     for (const Target &target : targets()) {
-        out << '\n' << target.id << '\n' << "    " << target.name << ": " << describe(stateOrWarning(target)) << '\n';
+        out << '\n' << target.id << '\n' << "    " << title(target) << ": " << describe(stateOrWarning(target)) << '\n';
         for (const QString &path : target.paths)
             out << "    " << path << '\n';
     }
@@ -119,12 +125,12 @@ ExitStatus changeConnections(const QStringList &ids, bool connected)
         try {
             setConnected(target, connected);
         } catch (const Failure &failure) {
-            err << target.name << ": " << failure.what() << '\n';
+            err << title(target) << ": " << failure.what() << '\n';
             result = Failed;
             continue;
         }
         changed = true;
-        out << target.name << ": " << (connected ? "connected" : "disconnected") << '\n';
+        out << title(target) << ": " << (connected ? "connected" : "disconnected") << '\n';
         if (connected && target.kind == Target::Kind::Extension) {
             out << "    To add the button, open chrome://extensions in the browser, turn on \"Developer mode\",\n"
                    "    click \"Load unpacked\" and choose this folder:\n"

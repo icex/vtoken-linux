@@ -22,7 +22,7 @@ QByteArray status(const char *chromium, const char *firefox, const char *extensi
         "targets": [
           {"id": "chromium", "name": "Brave, Chromium", "kind": "nss", "paths": [], %1},
           {"id": "firefox:a1b2c3d4.default-release", "name": "Firefox (default-release)", "kind": "nss", "paths": [], %2},
-          {"id": "extension", "name": "PDF signing button in Brave, Chromium", "kind": "extension", "paths": [], %3,
+          {"id": "extension", "name": "Brave, Chromium", "kind": "extension", "paths": [], %3,
            "folder": "/home/ion/.local/share/vtoken/extension"}]})json")
         .replace("%1", chromium)
         .replace("%2", firefox)

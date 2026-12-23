@@ -143,8 +143,7 @@ QList<Target> targets()
     QList<Target> targets{{QStringLiteral("chromium"), allNames, Target::Kind::Nss, sharedDatabases()}};
     targets += firefoxTargets();
     if (!browsers.isEmpty()) {
-        Target extension{QStringLiteral("extension"), QStringLiteral("PDF signing button in %1").arg(allNames),
-                         Target::Kind::Extension, {}};
+        Target extension{QStringLiteral("extension"), allNames, Target::Kind::Extension, {}};
         for (const Browser &browser : browsers) {
             extension.paths.append(browser.directory + QStringLiteral("/NativeMessagingHosts/")
                                    + hostmanifest::fileName());

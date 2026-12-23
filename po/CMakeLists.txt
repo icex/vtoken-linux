@@ -7,7 +7,7 @@
 file(GLOB catalogues CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.po")
 foreach(catalogue IN LISTS catalogues)
     get_filename_component(language "${catalogue}" NAME_WE)
-    # As in the installed tree, so that the app also finds them in the build directory.
+    # KI18n needs these directories; tests/app reads the files from here.
     set(compiled "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}/LC_MESSAGES/vtoken.mo")
     add_custom_command(OUTPUT "${compiled}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}/LC_MESSAGES"
@@ -17,3 +17,7 @@ foreach(catalogue IN LISTS catalogues)
     install(FILES "${compiled}" DESTINATION "${CMAKE_INSTALL_LOCALEDIR}/${language}/LC_MESSAGES")
 endforeach()
 add_custom_target(translations ALL DEPENDS ${all_compiled})
+
+if(BUILD_TESTING)
+    add_test(NAME translations-complete COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/extract-messages.sh" --check)
+endif()

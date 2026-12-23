@@ -1,0 +1,726 @@
+# Albanian translation of vTOKEN for Linux.
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: vtoken\n"
+"Report-Msgid-Bugs-To: https://github.com/icex/certsign-linux/issues\n"
+"POT-Creation-Date: 2026-12-23 17:26+0200\n"
+"PO-Revision-Date: 2026-12-23 18:00+0200\n"
+"Last-Translator: The vtoken-linux authors\n"
+"Language-Team: Albanian\n"
+"Language: sq\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/app/aboutwindow.cpp:75
+#, kde-format
+msgctxt "@title:window"
+msgid "About vTOKEN"
+msgstr "Rreth vTOKEN"
+
+#: src/app/aboutwindow.cpp:76
+#, kde-format
+msgctxt "@info"
+msgid "Version %1"
+msgstr "Versioni %1"
+
+#: src/app/aboutwindow.cpp:77
+#, kde-format
+msgctxt "@info"
+msgid "Lets you use a certSIGN Paperless vToken certificate on Linux, to log in to websites and to sign PDF files."
+msgstr "Ju lejon të përdorni në Linux një certifikatë certSIGN Paperless vToken, për t’u identifikuar në sajte dhe për të nënshkruar skedarë PDF."
+
+#: src/app/aboutwindow.cpp:79
+#, kde-format
+msgctxt "@info"
+msgid "This is an unofficial app. It is not made or endorsed by certSIGN."
+msgstr "Ky aplikacion është jozyrtar. Nuk është krijuar dhe as miratuar nga certSIGN."
+
+#: src/app/aboutwindow.cpp:80
+#, kde-format
+msgctxt "@info"
+msgid "Free software under the GNU General Public License, version 3 or later."
+msgstr "Softuer i lirë sipas Licencës së Përgjithshme Publike GNU, versioni 3 ose më i ri."
+
+#: src/app/aboutwindow.cpp:81
+#, kde-format
+msgctxt "@action:button opens a file"
+msgid "Log file"
+msgstr "Skedari i regjistrit"
+
+#: src/app/aboutwindow.cpp:82 src/app/browsersdialog.cpp:217
+#: src/app/codewindow.cpp:412
+#, kde-format
+msgctxt "@action:button"
+msgid "Close"
+msgstr "Mbyll"
+
+#: src/app/browsersdialog.cpp:125
+#, kde-format
+msgctxt "@label %1 is one or more browsers"
+msgid "PDF signing button in %1"
+msgstr "Butoni për nënshkrimin e PDF-ve në %1"
+
+#: src/app/browsersdialog.cpp:130
+#, kde-format
+msgctxt "@info:status of a browser"
+msgid "Connected"
+msgstr "I lidhur"
+
+#: src/app/browsersdialog.cpp:131
+#, kde-format
+msgctxt "@info:status of a browser"
+msgid "Connected to another copy of vTOKEN"
+msgstr "I lidhur me një instalim tjetër të vTOKEN"
+
+#: src/app/browsersdialog.cpp:132
+#, kde-format
+msgctxt "@info:status of a browser"
+msgid "Not connected"
+msgstr "I palidhur"
+
+#: src/app/browsersdialog.cpp:135
+#, kde-format
+msgctxt "@action:button"
+msgid "Disconnect"
+msgstr "Shkëput"
+
+#: src/app/browsersdialog.cpp:135
+#, kde-format
+msgctxt "@action:button"
+msgid "Connect"
+msgstr "Lidh"
+
+#: src/app/browsersdialog.cpp:140
+#, kde-format
+msgctxt "@info the quoted words are from Chromium's extensions page"
+msgid "One more step, in the browser: open the page “Extensions”, switch on “Developer mode”, press “Load unpacked” and choose this folder:"
+msgstr "Edhe një hap, në shfletues: hapni faqen “Shtesat”, aktivizoni “Modaliteti i zhvilluesit”, shtypni “Ngarko të papaketuar” dhe zgjidhni këtë dosje:"
+
+#: src/app/browsersdialog.cpp:143
+#, kde-format
+msgctxt "@action:button"
+msgid "Copy the folder's path"
+msgstr "Kopjo shtegun e dosjes"
+
+#: src/app/browsersdialog.cpp:211
+#, kde-format
+msgctxt "@title:window"
+msgid "Connect browsers"
+msgstr "Lidhja e shfletuesve"
+
+#: src/app/browsersdialog.cpp:212
+#, kde-format
+msgctxt "@info"
+msgid "A connected browser can use your certificate, for example to log in to ANAF. You confirm each use with a code."
+msgstr "Një shfletues i lidhur mund ta përdorë certifikatën tuaj, për shembull për t’u identifikuar në ANAF. Çdo përdorim e konfirmoni me një kod."
+
+#: src/app/browsersdialog.cpp:214
+#, kde-format
+msgctxt "@info:status"
+msgid "Looking for browsers…"
+msgstr "Po kërkohen shfletuesit…"
+
+#: src/app/browsersdialog.cpp:216
+#, kde-format
+msgctxt "@info"
+msgid "Restart a browser after you have connected or disconnected it."
+msgstr "Riniseni shfletuesin pasi ta keni lidhur ose shkëputur."
+
+#: src/app/browsersdialog.cpp:227
+#, kde-format
+msgctxt "@info"
+msgid "A part of vTOKEN that browsers need is missing. Please install vTOKEN again."
+msgstr "Mungon një pjesë e vTOKEN që u duhet shfletuesve. Instalojeni përsëri vTOKEN."
+
+#: src/app/busyoverlay.cpp:140
+#, kde-format
+msgctxt "@info"
+msgid "Approve the sign-in in your browser"
+msgstr "Miratoni identifikimin në shfletues"
+
+#: src/app/busyoverlay.cpp:141
+#, kde-format
+msgctxt "@info"
+msgid "A webSIGN page has opened there. Sign in, and allow access if the page shows this code:"
+msgstr "Atje është hapur një faqe e webSIGN. Identifikohuni dhe lejoni hyrjen nëse faqja shfaq këtë kod:"
+
+#: src/app/busyoverlay.cpp:143
+#, kde-format
+msgctxt "@action:button"
+msgid "Open the page again"
+msgstr "Hap përsëri faqen"
+
+#: src/app/busyoverlay.cpp:144 src/app/userinterface.cpp:143
+#, kde-format
+msgctxt "@action:button"
+msgid "Cancel"
+msgstr "Anulo"
+
+#: src/app/busyoverlay.cpp:146 src/app/codewindow.cpp:386
+#, kde-format
+msgctxt "@info accessible name of an animation"
+msgid "In progress"
+msgstr "Në punë e sipër"
+
+#: src/app/busyoverlay.cpp:153
+#, kde-format
+msgctxt "@info %1 is minutes and seconds, such as 04:59"
+msgid "You have %1 left to do this."
+msgstr "Keni edhe %1 për ta bërë këtë."
+
+#: src/app/codefield.cpp:76
+#, kde-format
+msgctxt "@info:tooltip"
+msgid "The code has %1 digit."
+msgid_plural "The code has %1 digits."
+msgstr[0] "Kodi ka %1 shifër."
+msgstr[1] "Kodi ka %1 shifra."
+
+#: src/app/codefield.cpp:78
+#, kde-format
+msgctxt "@info:tooltip"
+msgid "The code has at least %1 digit."
+msgid_plural "The code has at least %1 digits."
+msgstr[0] "Kodi ka të paktën %1 shifër."
+msgstr[1] "Kodi ka të paktën %1 shifra."
+
+#: src/app/codewindow.cpp:45
+#, kde-format
+msgctxt "@info stands for the name of a program that could not be found out"
+msgid "A program"
+msgstr "Një program"
+
+#: src/app/codewindow.cpp:48
+#, kde-format
+msgctxt "@info %1 is a program, %2 a file name"
+msgid "%1 asks you to sign “%2”."
+msgstr "%1 ju kërkon të nënshkruani “%2”."
+
+#: src/app/codewindow.cpp:50
+#, kde-format
+msgctxt "@info %1 is a browser"
+msgid "%1 asks for your certificate to log in to a website."
+msgstr "%1 kërkon certifikatën tuaj për t’u identifikuar në një sajt."
+
+#: src/app/codewindow.cpp:51
+#, kde-format
+msgctxt "@info %1 is a program"
+msgid "%1 asks for a signature with your certificate."
+msgstr "%1 kërkon një nënshkrim me certifikatën tuaj."
+
+#: src/app/codewindow.cpp:58
+#, kde-format
+msgctxt "@info"
+msgid "Enter the 6-digit code that your authenticator app shows now."
+msgstr "Shkruani kodin me 6 shifra që shfaq tani aplikacioni juaj i vërtetimit."
+
+#: src/app/codewindow.cpp:60
+#, kde-format
+msgctxt "@info"
+msgid "Enter the code that you received by e-mail."
+msgstr "Shkruani kodin që morët me e-mail."
+
+#: src/app/codewindow.cpp:63
+#, kde-format
+msgctxt "@info"
+msgid "Enter the code that you received by text message."
+msgstr "Shkruani kodin që morët me SMS."
+
+#: src/app/codewindow.cpp:64
+#, kde-format
+msgctxt "@info %1 is a phone number, partly hidden"
+msgid "Enter the code that was sent to %1."
+msgstr "Shkruani kodin që u dërgua te %1."
+
+#: src/app/codewindow.cpp:67
+#, kde-format
+msgctxt "@info"
+msgid "Enter the code that you received."
+msgstr "Shkruani kodin që morët."
+
+#: src/app/codewindow.cpp:71
+#, kde-format
+msgctxt "@info"
+msgid "Enter the authorization code."
+msgstr "Shkruani kodin e autorizimit."
+
+#: src/app/codewindow.cpp:86 src/app/loginwindow.cpp:86
+#, kde-format
+msgctxt "@info"
+msgid "webSIGN cannot be reached. Please check your internet connection."
+msgstr "webSIGN nuk mund të arrihet. Kontrolloni lidhjen me internetin."
+
+#: src/app/codewindow.cpp:88
+#, kde-format
+msgctxt "@info"
+msgid "Your certificate cannot be used because the sign-in failed."
+msgstr "Certifikata juaj nuk mund të përdoret, sepse identifikimi dështoi."
+
+#: src/app/codewindow.cpp:90
+#, kde-format
+msgctxt "@info"
+msgid "Your webSIGN account no longer has this certificate. Please check your account on the webSIGN website."
+msgstr "Llogaria juaj webSIGN nuk e ka më këtë certifikatë. Kontrolloni llogarinë në sajtin e webSIGN."
+
+#: src/app/codewindow.cpp:93 src/app/loginwindow.cpp:91
+#, kde-format
+msgctxt "@info"
+msgid "webSIGN no longer accepts this version of vTOKEN. Please install a newer one."
+msgstr "webSIGN nuk e pranon më këtë version të vTOKEN. Instaloni një më të ri."
+
+#: src/app/codewindow.cpp:96
+#, kde-format
+msgctxt "@info"
+msgid "webSIGN could not check the code. Please try again."
+msgstr "webSIGN nuk mundi ta kontrollonte kodin. Provoni përsëri."
+
+#: src/app/codewindow.cpp:97 src/app/loginwindow.cpp:93
+#, kde-format
+msgctxt "@info"
+msgid "webSIGN gave an unexpected answer. Please try again in a few minutes."
+msgstr "webSIGN dha një përgjigje të papritur. Provoni përsëri pas disa minutash."
+
+#: src/app/codewindow.cpp:100
+#, kde-format
+msgctxt "@info"
+msgid "Wrong code. You have one more try."
+msgid_plural "Wrong code. You have %1 more tries."
+msgstr[0] "Kod i gabuar. Keni edhe një provë."
+msgstr[1] "Kod i gabuar. Keni edhe %1 prova."
+
+#: src/app/codewindow.cpp:102
+#, kde-format
+msgctxt "@info"
+msgid "The code was wrong too many times."
+msgstr "Kodi ishte i gabuar shumë herë."
+
+#: src/app/codewindow.cpp:104
+#, kde-format
+msgctxt "@info"
+msgid "This code has been used already. Please wait for the next one."
+msgstr "Ky kod është përdorur tashmë. Prisni kodin tjetër."
+
+#: src/app/codewindow.cpp:106
+#, kde-format
+msgctxt "@info"
+msgid "A new code could not be sent. Please try again in a moment."
+msgstr "Kodi i ri nuk mund të dërgohej. Provoni përsëri pas pak."
+
+#: src/app/codewindow.cpp:108
+#, kde-format
+msgctxt "@info"
+msgid "webSIGN signed with a different certificate, so the signature was not used. If you have more than one certificate, please choose the other one."
+msgstr "webSIGN nënshkroi me një certifikatë tjetër, prandaj nënshkrimi nuk u përdor. Nëse keni më shumë se një certifikatë, zgjidhni tjetrën."
+
+#: src/app/codewindow.cpp:111
+#, kde-format
+msgctxt "@info"
+msgid "No code was entered in time."
+msgstr "Kodi nuk u shkrua në kohë."
+
+#: src/app/codewindow.cpp:122
+#, kde-format
+msgctxt "@info %1 is a browser"
+msgid "To try again, go back to %1 and reload the page."
+msgstr "Për të provuar përsëri, kthehuni te %1 dhe ringarkoni faqen."
+
+#: src/app/codewindow.cpp:123
+#, kde-format
+msgctxt "@info"
+msgid "To try again, repeat the last step in the program that asked."
+msgstr "Për të provuar përsëri, përsëritni hapin e fundit në programin që bëri kërkesën."
+
+#: src/app/codewindow.cpp:369
+#, kde-format
+msgctxt "@title:window"
+msgid "Paperless vToken: authorization code"
+msgstr "Paperless vToken: kodi i autorizimit"
+
+#: src/app/codewindow.cpp:376
+#, kde-format
+msgctxt "@info %1 is the name of a certificate, usually that of a person"
+msgid "Certificate: %1"
+msgstr "Certifikata: %1"
+
+#: src/app/codewindow.cpp:378
+#, kde-format
+msgctxt "@info"
+msgid "One more request is waiting."
+msgid_plural "%1 more requests are waiting."
+msgstr[0] "Pret edhe një kërkesë tjetër."
+msgstr[1] "Presin edhe %1 kërkesa të tjera."
+
+#: src/app/codewindow.cpp:382
+#, kde-format
+msgctxt "@info ANAF is the Romanian tax authority"
+msgid "3 minutes have passed, and ANAF's website does not wait longer than that. If the page shows an error, reload it and try again."
+msgstr "Kaluan 3 minuta dhe sajti i ANAF nuk pret më gjatë. Nëse faqja shfaq një gabim, ringarkojeni dhe provoni përsëri."
+
+#: src/app/codewindow.cpp:385
+#, kde-format
+msgctxt "@info:status"
+msgid "Contacting webSIGN…"
+msgstr "Po kontaktohet webSIGN…"
+
+#: src/app/codewindow.cpp:390
+#, kde-format
+msgctxt "@info accessible name of a clock"
+msgid "Time left"
+msgstr "Koha e mbetur"
+
+#: src/app/codewindow.cpp:391
+#, kde-format
+msgctxt "@label:textbox"
+msgid "Authorization code"
+msgstr "Kodi i autorizimit"
+
+#: src/app/codewindow.cpp:400
+#, kde-format
+msgctxt "@info:status"
+msgid "Checking the code"
+msgstr "Po kontrollohet kodi"
+
+#: src/app/codewindow.cpp:404
+#, kde-format
+msgctxt "@action:button"
+msgid "OK"
+msgstr "OK"
+
+#: src/app/codewindow.cpp:407
+#, kde-format
+msgctxt "@info accessible name of an icon"
+msgid "Error"
+msgstr "Gabim"
+
+#: src/app/codewindow.cpp:408
+#, kde-format
+msgctxt "@info"
+msgid "The request failed."
+msgstr "Kërkesa dështoi."
+
+#: src/app/codewindow.cpp:414
+#, kde-format
+msgctxt "@action:button"
+msgid "Resend code"
+msgstr "Ridërgo kodin"
+
+#: src/app/codewindow.cpp:417
+#, kde-format
+msgctxt "@action:button refuse to sign"
+msgid "Refuse"
+msgstr "Refuzo"
+
+#: src/app/commandline.cpp:22
+#, kde-format
+msgctxt "@info:shell"
+msgid "Lets you use a certSIGN Paperless vToken certificate on Linux. Unofficial."
+msgstr "Ju lejon të përdorni në Linux një certifikatë certSIGN Paperless vToken. Jozyrtar."
+
+#: src/app/commandline.cpp:26
+#, kde-format
+msgctxt "@info:shell"
+msgid "Show only the tray icon."
+msgstr "Shfaq vetëm ikonën në zonën e njoftimeve."
+
+#: src/app/commandline.cpp:27
+#, kde-format
+msgctxt "@info:shell"
+msgid "Sign in to webSIGN."
+msgstr "Identifikohu në webSIGN."
+
+#: src/app/commandline.cpp:28
+#, kde-format
+msgctxt "@info:shell"
+msgid "Sign a PDF: FILE, or one that you choose."
+msgstr "Nënshkruaj një PDF: FILE ose një që e zgjidhni ju."
+
+#: src/app/commandline.cpp:29
+#, kde-format
+msgctxt "@info:shell"
+msgid "Choose which browsers can use your certificate."
+msgstr "Zgjidhni shfletuesit që mund ta përdorin certifikatën tuaj."
+
+#: src/app/commandline.cpp:31
+#, kde-format
+msgctxt "@info:shell"
+msgid "The PDF for --sign-pdf."
+msgstr "PDF-ja për --sign-pdf."
+
+#: src/app/dialogs.cpp:18 src/app/main.cpp:50
+#, kde-format
+msgctxt "@title:window"
+msgid "vTOKEN: error"
+msgstr "vTOKEN: gabim"
+
+#: src/app/dialogs.cpp:28
+#, kde-format
+msgctxt "@info"
+msgid "This page could not be opened. Please open it yourself: %1"
+msgstr "Kjo faqe nuk mund të hapej. Hapeni vetë: %1"
+
+#: src/app/loginwindow.cpp:45
+#, kde-format
+msgctxt "@info %1 is a date"
+msgid "The certificate expired on %1."
+msgstr "Certifikata ka skaduar më %1."
+
+#: src/app/loginwindow.cpp:46
+#, kde-format
+msgctxt "@info %1 is a date"
+msgid "The certificate is valid until %1."
+msgstr "Certifikata vlen deri më %1."
+
+#: src/app/loginwindow.cpp:88
+#, kde-format
+msgctxt "@info"
+msgid "There is no usable certificate in your webSIGN account. Please check your account on the webSIGN website."
+msgstr "Në llogarinë tuaj webSIGN nuk ka asnjë certifikatë që mund të përdoret. Kontrolloni llogarinë në sajtin e webSIGN."
+
+#: src/app/loginwindow.cpp:103
+#, kde-format
+msgctxt "@info"
+msgid "Sign-in failed. Please try again."
+msgstr "Identifikimi dështoi. Provoni përsëri."
+
+#: src/app/loginwindow.cpp:245
+#, kde-format
+msgctxt "@info:tooltip"
+msgid "Language"
+msgstr "Gjuha"
+
+#: src/app/loginwindow.cpp:246
+#, kde-format
+msgctxt "@action:button opens a PDF"
+msgid "User manual"
+msgstr "Manuali i përdorimit"
+
+#: src/app/loginwindow.cpp:249 src/app/userinterface.cpp:199
+#, kde-format
+msgctxt "@action:button"
+msgid "Sign in"
+msgstr "Identifikohu"
+
+#: src/app/loginwindow.cpp:251
+#, kde-format
+msgctxt "@info"
+msgid "Use the same account as on the paperLESS webSIGN website."
+msgstr "Përdorni të njëjtën llogari si në sajtin paperLESS webSIGN."
+
+#: src/app/loginwindow.cpp:276
+#, kde-format
+msgctxt "@info %1 is a browser that could not wait for the sign-in"
+msgid "%1 needs your certificate. Please sign in here first. Then go back to %1 and reload the page."
+msgstr "%1 ka nevojë për certifikatën tuaj. Identifikohuni më parë këtu, pastaj kthehuni te %1 dhe ringarkoni faqen."
+
+#: src/app/loginwindow.cpp:279
+#, kde-format
+msgctxt "@info %1 is a program"
+msgid "%1 is waiting for your certificate. Please sign in to continue."
+msgstr "%1 po pret certifikatën tuaj. Identifikohuni për të vazhduar."
+
+#: src/app/loginwindow.cpp:286
+#, kde-format
+msgctxt "@info"
+msgid "Virtual token for your digital certificate in the cloud"
+msgstr "Token virtual për certifikatën tuaj dixhitale në cloud"
+
+#: src/app/loginwindow.cpp:288
+#, kde-format
+msgctxt "@info %1 is a person"
+msgid "The certificate of %1 is ready. Sign in when a program asks for it."
+msgstr "Certifikata e %1 është gati. Identifikohuni kur ta kërkojë një program."
+
+#: src/app/loginwindow.cpp:296
+#, kde-format
+msgctxt "@action:button"
+msgid "Sign out"
+msgstr "Dil nga llogaria"
+
+#: src/app/loginwindow.cpp:299
+#, kde-format
+msgctxt "@info"
+msgid "You are signed in"
+msgstr "Jeni identifikuar"
+
+#: src/app/loginwindow.cpp:303
+#, kde-format
+msgctxt "@info %1 is a person"
+msgid "Signed in as %1"
+msgstr "Jeni identifikuar si %1"
+
+#: src/app/loginwindow.cpp:314
+#, kde-format
+msgctxt "@info"
+msgid "No browser is connected to vTOKEN yet, so websites cannot ask for your certificate."
+msgstr "Ende nuk është lidhur asnjë shfletues me vTOKEN, prandaj sajtet nuk mund ta kërkojnë certifikatën tuaj."
+
+#: src/app/loginwindow.cpp:317
+#, kde-format
+msgctxt "@info"
+msgid "webSIGN requires a newer version of the app. Signing in may fail until you update vTOKEN."
+msgstr "webSIGN kërkon një version më të ri të aplikacionit. Identifikimi mund të dështojë derisa ta përditësoni vTOKEN."
+
+#: src/app/loginwindow.cpp:320
+#, kde-format
+msgctxt "@info %1 is a date"
+msgid "A new version of the app is available. Please update vTOKEN before %1."
+msgstr "Ka një version të ri të aplikacionit. Përditësojeni vTOKEN para datës %1."
+
+#: src/app/loginwindow.cpp:323
+#, kde-format
+msgctxt "@info"
+msgid "A new version of the app is available. Please update vTOKEN."
+msgstr "Ka një version të ri të aplikacionit. Përditësojeni vTOKEN."
+
+#: src/app/loginwindow.cpp:325
+#, kde-format
+msgctxt "@action:button opens the window for connecting browsers"
+msgid "Connect…"
+msgstr "Lidh…"
+
+#: src/app/main.cpp:47
+#, kde-format
+msgctxt "@info %1 is a file name"
+msgid "vTOKEN cannot start, so browsers cannot use your certificate. The reason is in the log file %1."
+msgstr "vTOKEN nuk mund të niset, prandaj shfletuesit nuk mund ta përdorin certifikatën tuaj. Arsyeja është në skedarin e regjistrit %1."
+
+#: src/app/setuptool.cpp:26
+#, kde-format
+msgctxt "@info"
+msgid "The program vtoken-setup cannot be started. Please install vTOKEN again. (%1: %2)"
+msgstr "Programi vtoken-setup nuk mund të niset. Instalojeni përsëri vTOKEN. (%1: %2)"
+
+#: src/app/setuptool.cpp:35
+#, kde-format
+msgctxt "@info"
+msgid "The program vtoken-setup has crashed."
+msgstr "Programi vtoken-setup u mbyll papritur."
+
+#: src/app/setuptool.cpp:37
+#, kde-format
+msgctxt "@info"
+msgid "The program vtoken-setup failed and gave no reason (exit status %1)."
+msgstr "Programi vtoken-setup dështoi pa dhënë arsye (kodi i daljes %1)."
+
+#: src/app/setuptool.cpp:116
+#, kde-format
+msgctxt "@info"
+msgid "The program vtoken-setup gave an answer that vTOKEN does not understand. Please install vTOKEN again."
+msgstr "Programi vtoken-setup dha një përgjigje që vTOKEN nuk e kupton. Instalojeni përsëri vTOKEN."
+
+#: src/app/trayicon.cpp:72
+#, kde-format
+msgctxt "@info:status"
+msgid "Not signed in"
+msgstr "Nuk jeni identifikuar"
+
+#: src/app/trayicon.cpp:74
+#, kde-format
+msgctxt "@info:status"
+msgid "Signed in"
+msgstr "Jeni identifikuar"
+
+#: src/app/trayicon.cpp:76
+#, kde-format
+msgctxt "@info:status %1 is a person"
+msgid "Signed in as %1"
+msgstr "Jeni identifikuar si %1"
+
+#: src/app/trayicon.cpp:85
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Sign in…"
+msgstr "Identifikohu…"
+
+#: src/app/trayicon.cpp:87
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Sign out"
+msgstr "Dil nga llogaria"
+
+#: src/app/trayicon.cpp:90
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Sign a PDF…"
+msgstr "Nënshkruaj një PDF…"
+
+#: src/app/trayicon.cpp:91
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Connect browsers…"
+msgstr "Lidh shfletuesit…"
+
+#: src/app/trayicon.cpp:92
+#, kde-format
+msgctxt "@option:check in the tray menu"
+msgid "Start at login"
+msgstr "Nis bashkë me kompjuterin"
+
+#: src/app/trayicon.cpp:94
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "User manual"
+msgstr "Manuali i përdorimit"
+
+#: src/app/trayicon.cpp:95
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "About"
+msgstr "Rreth programit"
+
+#: src/app/trayicon.cpp:96
+#, kde-format
+msgctxt "@action:inmenu"
+msgid "Exit"
+msgstr "Mbyll vTOKEN"
+
+#: src/app/userinterface.cpp:120
+#, kde-format
+msgctxt "@info %1 is the path of a program"
+msgid "The program for signing PDFs cannot be started. Please install vTOKEN again. (%1)"
+msgstr "Programi për nënshkrimin e PDF-ve nuk mund të niset. Instalojeni përsëri vTOKEN. (%1)"
+
+#: src/app/userinterface.cpp:134
+#, kde-format
+msgctxt "@info"
+msgid "Do you want to sign out of webSIGN before vTOKEN exits? If you do not, vTOKEN remembers your certificate for the next time."
+msgstr "Doni të dilni nga llogaria webSIGN para se të mbyllet vTOKEN? Nëse jo, vTOKEN e mban mend certifikatën tuaj për herën tjetër."
+
+#: src/app/userinterface.cpp:138
+#, kde-format
+msgctxt "@title:window"
+msgid "Exit vTOKEN"
+msgstr "Mbyllja e vTOKEN"
+
+#: src/app/userinterface.cpp:141
+#, kde-format
+msgctxt "@action:button"
+msgid "Sign out and exit"
+msgstr "Dil nga llogaria dhe mbyll"
+
+#: src/app/userinterface.cpp:142
+#, kde-format
+msgctxt "@action:button without signing out"
+msgid "Just exit"
+msgstr "Vetëm mbyll"
+
+#: src/app/userinterface.cpp:176
+#, kde-format
+msgctxt "@info notification"
+msgid "The virtual token was connected automatically."
+msgstr "Tokeni virtual u lidh automatikisht."
+
+#: src/app/userinterface.cpp:178
+#, kde-format
+msgctxt "@info notification, %1 is a browser"
+msgid "The virtual token is connected. Now go back to %1 and reload the page."
+msgstr "Tokeni virtual është lidhur. Tani kthehuni te %1 dhe ringarkoni faqen."
+
+#: src/app/userinterface.cpp:198
+#, kde-format
+msgctxt "@info notification, %1 is a program"
+msgid "%1 needs your certificate. Please sign in to webSIGN."
+msgstr "%1 ka nevojë për certifikatën tuaj. Identifikohuni në webSIGN."

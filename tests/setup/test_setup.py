@@ -338,11 +338,13 @@ class SetupTest(unittest.TestCase):
         foreign = self.home.write(browsers[0] / "NativeMessagingHosts/org.other.json", "{}")
         extension = self.targets()["extension"]
         self.assertEqual(extension, {
-            "id": "extension", "name": "PDF signing button in Brave, Vivaldi", "kind": "extension",
+            "id": "extension", "name": "Brave, Vivaldi", "kind": "extension",
             "paths": [str(browser / MANIFEST) for browser in browsers], "connected": False, "outdated": False,
             "folder": str(self.prefix / "share/vtoken/extension"),
         })
-        self.assertIn(extension["folder"], self.succeed("connect", "extension"))
+        answer = self.succeed("connect", "extension")
+        self.assertIn("PDF signing button in Brave, Vivaldi: connected", answer)
+        self.assertIn(extension["folder"], answer)
         self.assertState("extension", connected=True)
         for browser in browsers:
             self.assertEqual(json.loads((browser / MANIFEST).read_text()), {

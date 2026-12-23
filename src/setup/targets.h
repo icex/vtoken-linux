@@ -16,8 +16,8 @@ struct Target {
         Nss,       ///< paths are NSS databases
         Extension, ///< paths are native messaging manifests
     };
-    QString id; ///< for the command line
-    QString name;
+    QString id;   ///< for the command line
+    QString name; ///< of the browser, or of all the browsers that share the paths
     Kind kind;
     QStringList paths;
 };

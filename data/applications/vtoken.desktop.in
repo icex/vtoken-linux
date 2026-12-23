@@ -3,13 +3,13 @@
 Type=Application
 Name=vTOKEN
 GenericName=Virtual Token
-GenericName[fr]=Jeton virtuel
+GenericName[fr]=Token virtuel
 GenericName[ro]=Token virtual
 GenericName[sq]=Token virtual
 Comment=Unofficial app for certSIGN Paperless vToken cloud certificates
 Comment[fr]=Application non officielle pour les certificats dans le cloud certSIGN Paperless vToken
 Comment[ro]=Aplicație neoficială pentru certificatele în cloud certSIGN Paperless vToken
-Comment[sq]=Aplikacion jozyrtar për certifikatat në re certSIGN Paperless vToken
+Comment[sq]=Aplikacion jozyrtar për certifikatat në cloud certSIGN Paperless vToken
 Keywords=certificate;signature;sign;PDF;ANAF;webSIGN;smart card;
 Keywords[fr]=certificat;signature;signer;PDF;ANAF;webSIGN;carte à puce;
 Keywords[ro]=certificat;semnătură;semnare;PDF;ANAF;webSIGN;card inteligent;

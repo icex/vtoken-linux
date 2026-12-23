@@ -28,6 +28,9 @@ add_custom_command(OUTPUT "${french}/vtoken.mo"
 target_sources(app-language PRIVATE "${french}/vtoken.mo")
 target_compile_definitions(app-language PRIVATE TEST_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
 
+add_dependencies(app-layout translations)
+target_compile_definitions(app-layout PRIVATE TRANSLATIONS_DIR="${CMAKE_BINARY_DIR}/po/locale")
+
 # The real main(), without the real core.
 add_executable(vtoken-fake "${CMAKE_SOURCE_DIR}/src/app/main.cpp" fakecore.cpp)
 target_link_libraries(vtoken-fake PRIVATE vtokenui_testing Qt6::DBus KF6::DBusAddons KF6::WidgetsAddons)

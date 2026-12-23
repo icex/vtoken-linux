@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Looks at every window in every state (states.cpp) for texts that do not fit,
-// also when they are longer, as many translations are.
+// in every language, and also when they are much longer.
 #include "fakeagent.h"
 #include "fakeinstallation.h"
+#include "language.h"
 #include "sandbox.h"
 #include "setuptool.h"
 #include "states.h"
+
+#include <KLocalizedString>
 
 #include <QAccessible>
 #include <QAbstractButton>
 #include <QLabel>
 #include <QLineEdit>
 #include <QTest>
+
+#include <clocale>
 
 using namespace vtoken;
 
@@ -21,25 +26,40 @@ class TestLayout : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void initTestCase();
     void showsEverything_data();
     void showsEverything();
 };
 
+void TestLayout::initTestCase()
+{
+    KLocalizedString::setApplicationDomain("vtoken");
+    KLocalizedString::addDomainLocaleDir("vtoken", QStringLiteral(TRANSLATIONS_DIR));
+}
+
 void TestLayout::showsEverything_data()
 {
+    QTest::addColumn<QString>("code");
     QTest::addColumn<int>("textWidth"); // in percent
     QTest::addColumn<int>("state");
     for (int state = 0; state < uiStates().size(); ++state) {
         const QByteArray name = uiStates().at(state).name.toUtf8();
-        QTest::addRow("%s", name.constData()) << 100 << state;
-        QTest::addRow("%s, long texts", name.constData()) << 145 << state;
+        for (const language::Language &language : language::available())
+            QTest::addRow("%s, %s", name.constData(), qPrintable(language.code)) << language.code << 100 << state;
+        QTest::addRow("%s, long texts", name.constData()) << QStringLiteral("en") << 145 << state;
     }
 }
 
 void TestLayout::showsEverything()
 {
+    QFETCH(QString, code);
     QFETCH(int, textWidth);
     QFETCH(int, state);
+
+    if (code != QLatin1StringView("en") && !setlocale(LC_MESSAGES, "en_US.UTF-8"))
+        QSKIP("gettext does not translate in the C locale, and the locale en_US.UTF-8 is not installed");
+    language::choose(code);
+    QCOMPARE(i18nc("@action:button", "Cancel") == QStringLiteral("Cancel"), code == QStringLiteral("en"));
 
     // Wider letters need as much room as more letters.
     const QFont usualFont = QApplication::font();

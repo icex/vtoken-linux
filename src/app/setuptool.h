@@ -21,7 +21,7 @@ public:
     /// Something that can be connected: a browser, or the button in browsers.
     struct Target {
         QString id;
-        QString name;
+        QString name;             ///< of the browser or browsers
         bool isExtension = false; ///< the button for signing PDFs
         bool connected = false;
         bool outdated = false;    ///< connected, but to another copy of vTOKEN

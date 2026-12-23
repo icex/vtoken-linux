@@ -529,7 +529,7 @@ vtoken-setup autostart on | off
       "paths": ["/home/…/.pki/nssdb"], "connected": false, "outdated": false },
     { "id": "firefox:a1b2c3d4.default-release", "name": "Firefox (default-release)", "kind": "nss",
       "paths": ["…"], "connected": false, "outdated": false },
-    { "id": "extension", "name": "PDF signing button in Brave, Chromium", "kind": "extension",
+    { "id": "extension", "name": "Brave, Chromium", "kind": "extension",
       "paths": ["…/NativeMessagingHosts/local.vtoken.sign.json"], "connected": false, "outdated": false,
       "folder": "/home/…/share/vtoken/extension" }
   ] }
