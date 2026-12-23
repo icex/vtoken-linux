@@ -38,7 +38,8 @@ through the same popup.
 ## Installed files
 
 Relative to the prefix (`~/.local` or `/usr`). Programs find their prefix from
-`/proc/self/exe`, never from a compiled-in absolute path.
+`/proc/self/exe`, never from a compiled-in absolute path; `src/common/paths.h`
+does this for all of them.
 
 ```
 bin/vtoken  bin/vtoken-sign  bin/vtoken-setup
@@ -77,6 +78,9 @@ RootUrl=https://websign.ro
 CompatVersion=1.0.9581.20968   ; version of the original app we speak like
 CaFile=              ; extra PEM root for tests
 ```
+
+The interface between the core and the windows is `src/core/agent.h` and
+`src/core/state.h`, plus `src/core/startup.h` for `main()`.
 
 ## Behaviour of the app
 
@@ -482,6 +486,9 @@ vtoken-setup autostart on|off
 - `tests/e2e`: the installed tree in a throwaway home, inside a private D-Bus
   session and an invisible KWin, with the real Brave and Firefox. Tests must
   never touch the user's own profiles, NSS databases, session bus or display.
+
+`tests/tools/private-session.sh` runs a command in such a desktop, and
+`kwinshot` takes screenshots of it.
 
 Tests drive the windows through the accessibility bus, so these widgets keep
 their `objectName`:
