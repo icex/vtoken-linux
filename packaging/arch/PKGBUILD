@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Packages the source tree that this file is in, as it is now:
+#   cd packaging/arch && makepkg -si
+
+pkgname=vtoken-linux
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Use certSIGN Paperless vToken cloud certificates in browsers and to sign PDFs (unofficial)'
+arch=(x86_64)
+url='https://github.com/icex/certsign-linux'
+license=(GPL-3.0-or-later)
+depends=(
+    hicolor-icon-theme
+    kcolorscheme
+    kconfig
+    kdbusaddons
+    kguiaddons
+    ki18n
+    kiconthemes
+    knotifications
+    kstatusnotifieritem
+    kwidgetsaddons
+    kwindowsystem
+    libmicrohttpd
+    nspr
+    nss
+    openssl
+    poppler-qt6
+    qt6-base
+    xdg-utils
+)
+makedepends=(
+    cmake
+    gettext
+    kcoreaddons
+    libp11-kit
+)
+install=vtoken-linux.install
+
+pkgver() {
+    sed -n 's/^project(vtoken VERSION \([0-9.]*\).*/\1/p' "$startdir/../../CMakeLists.txt"
+}
+
+build() {
+    cmake -S "$startdir/../.." -B build \
+        -DCMAKE_BUILD_TYPE=None \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DBUILD_TESTING=OFF
+    cmake --build build
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+}

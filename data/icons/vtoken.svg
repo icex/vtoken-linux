@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- A USB token signed with a pen stroke. Edges lie on multiples of 3, which are whole pixels at 16, 32 and 48. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="3" x2="0" y2="15" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#dfe3e6"/>
+      <stop offset="1" stop-color="#a3abb1"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="15" x2="0" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1f93ff"/>
+      <stop offset="0.4" stop-color="#007fff"/>
+      <stop offset="1" stop-color="#006be0"/>
+    </linearGradient>
+    <linearGradient id="shadow" x1="22" y1="28" x2="37" y2="43" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00306e" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#00306e" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- connector and its contacts -->
+  <path fill="url(#metal)" d="M15 15V4.5A1.5 1.5 0 0 1 16.5 3h15A1.5 1.5 0 0 1 33 4.5V15z"/>
+  <path fill="#4d5a63" d="M18 6h3v4h-3zM27 6h3v4h-3z"/>
+
+  <!-- body, shadow of the stroke, lit upper edge, dark lower edge -->
+  <rect fill="url(#body)" x="9" y="15" width="30" height="30" rx="4.5"/>
+  <path fill="url(#shadow)" d="M36.3 19.2L39 21.9V40.5A4.5 4.5 0 0 1 34.5 45H28L22 39L24 34z"/>
+  <path fill="#fff" fill-opacity="0.3" d="M9 20.5v-1A4.5 4.5 0 0 1 13.5 15h21a4.5 4.5 0 0 1 4.5 4.5v1a4.5 4.5 0 0 0-4.5-4.5h-21A4.5 4.5 0 0 0 9 20.5z"/>
+  <path fill="#00438f" d="M9 39.5v1A4.5 4.5 0 0 0 13.5 45h21a4.5 4.5 0 0 0 4.5-4.5v-1a4.5 4.5 0 0 1-4.5 4.5h-21A4.5 4.5 0 0 1 9 39.5z"/>
+
+  <!-- signature line and stroke -->
+  <path fill="#fff" fill-opacity="0.45" d="M13.5 36.75h21v1.5h-21z"/>
+  <path fill="#fff" d="M15 27.3C17.9 28.5 20.2 30.7 21.7 33.3C25.2 27.2 30 22.5 36.3 19.2C31 24.9 27.2 31 24.1 38.6C23.6 39.9 21.7 40 21 38.7C19.2 35.2 16.9 32.4 13.7 30.2C12.3 29.2 13.4 26.7 15 27.3z"/>
+</svg>

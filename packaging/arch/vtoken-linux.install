@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+post_install() {
+    cat <<'END'
+Start vTOKEN from the application menu and choose "Connect browsers…" in the menu
+of its tray icon. Before you remove this package, every user who did that should run
+    vtoken-setup disconnect --all
+    vtoken-setup autostart off
+END
+}

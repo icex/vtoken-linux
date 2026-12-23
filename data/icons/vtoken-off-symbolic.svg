@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Tray icon: no certificate, an empty token. Plasma replaces the style sheet with the colours of the panel. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <defs>
+    <style type="text/css" id="current-color-scheme">
+      .ColorScheme-Text { color: #232629; }
+    </style>
+  </defs>
+  <path class="ColorScheme-Text" style="fill:currentColor" fill-rule="evenodd" d="
+    M7 3H15V7H7z M9 4V6H10V4z M12 4V6H13V4z
+    M6 8H16A2 2 0 0 1 18 10V17A2 2 0 0 1 16 19H6A2 2 0 0 1 4 17V10A2 2 0 0 1 6 8z
+    M6 9A1 1 0 0 0 5 10V17A1 1 0 0 0 6 18H16A1 1 0 0 0 17 17V10A1 1 0 0 0 16 9z"/>
+</svg>

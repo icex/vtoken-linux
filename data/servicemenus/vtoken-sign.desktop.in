@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Context menu of PDF files in Dolphin.
+[Desktop Entry]
+Type=Service
+MimeType=application/pdf;
+Actions=sign;
+X-KDE-Priority=TopLevel
+
+[Desktop Action sign]
+Name=Sign with vTOKEN
+Name[fr]=Signer avec vTOKEN
+Name[ro]=Semnează cu vTOKEN
+Name[sq]=Nënshkruaj me vTOKEN
+Icon=vtoken
+Exec=@VTOKEN_SIGN@ %f

@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Global]
+IconName=vtoken
+Name=vTOKEN
+Comment=vTOKEN
+DesktopEntry=vtoken
+
+[Event/ready]
+Name=Token Connected
+Name[fr]=Jeton connecté
+Name[ro]=Token conectat
+Name[sq]=Tokeni u lidh
+Comment=You are signed in and your certificate can be used
+Comment[fr]=Vous êtes connecté et votre certificat peut être utilisé
+Comment[ro]=Sunteți autentificat și certificatul poate fi folosit
+Comment[sq]=Jeni identifikuar dhe certifikata juaj mund të përdoret
+Action=Popup
+
+[Event/signInNeeded]
+Name=Sign-In Needed
+Name[fr]=Connexion nécessaire
+Name[ro]=Este necesară autentificarea
+Name[sq]=Nevojitet identifikimi
+Comment=A program wants to use your certificate, but you are not signed in
+Comment[fr]=Un programme veut utiliser votre certificat, mais vous n’êtes pas connecté
+Comment[ro]=Un program vrea să folosească certificatul, dar nu sunteți autentificat
+Comment[sq]=Një program dëshiron të përdorë certifikatën tuaj, por nuk jeni identifikuar
+Action=Popup
+Urgency=High
+
+[Event/problem]
+Name=Problem
+Name[fr]=Problème
+Name[ro]=Problemă
+Name[sq]=Problem
+Comment=Something went wrong, for example with a signature
+Comment[fr]=Quelque chose n’a pas fonctionné, par exemple une signature
+Comment[ro]=Ceva nu a funcționat, de exemplu o semnătură
+Comment[sq]=Diçka nuk funksionoi, për shembull një nënshkrim
+Action=Popup

@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// vtoken-setup: connects vTOKEN to browsers, and undoes it.
+#include "autostart.h"
+#include "files.h"
+#include "paths.h"
+#include "targets.h"
+
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTextStream>
+
+#include <algorithm>
+
+#include <sys/stat.h>
+
+using namespace vtoken;
+using namespace vtoken::setup;
+
+namespace {
+
+enum ExitStatus { Success = 0, Failed = 1, WrongUsage = 2 };
+
+const QString allTargets = QStringLiteral("--all");
+
+QTextStream out(stdout);
+QTextStream err(stderr);
+
+QString extensionFolder()
+{
+    return paths::data(QStringLiteral("extension"));
+}
+
+/// A browser cannot use a database that this user is not allowed to read, so
+/// "not connected" is the truth, but the user should know why.
+State stateOrWarning(const Target &target)
+{
+    try {
+        return state(target);
+    } catch (const Failure &failure) {
+        err << target.name << ": " << failure.what() << '\n';
+        return State::NotConnected;
+    }
+}
+
+void printStatusAsJson()
+{
+    QJsonArray list;
+    for (const Target &target : targets()) {
+        const State state = stateOrWarning(target);
+        QJsonObject entry{
+            {QStringLiteral("id"), target.id},
+            {QStringLiteral("name"), target.name},
+            {QStringLiteral("kind"),
+             target.kind == Target::Kind::Nss ? QStringLiteral("nss") : QStringLiteral("extension")},
+            {QStringLiteral("paths"), QJsonArray::fromStringList(target.paths)},
+            {QStringLiteral("connected"), state == State::Connected},
+            {QStringLiteral("outdated"), state == State::Outdated},
+        };
+        if (target.kind == Target::Kind::Extension)
+            entry.insert(QStringLiteral("folder"), extensionFolder());
+        list.append(entry);
+    }
+    const QJsonObject status{
+        {QStringLiteral("module"), paths::module()},
+        {QStringLiteral("moduleExists"), QFile::exists(paths::module())},
+        {QStringLiteral("autostart"), autostart::isOn()},
+        {QStringLiteral("targets"), list},
+    };
+    out << QJsonDocument(status).toJson();
+}
+
+QString describe(State state)
+{
+    switch (state) {
+    case State::Connected:
+        return QStringLiteral("connected");
+    case State::Outdated:
+        return QStringLiteral("connected to another installation of vTOKEN");
+    case State::NotConnected:
+        break;
+    }
+    return QStringLiteral("not connected");
+}
+
+void printStatus()
+{
+    out << "Module: " << paths::module() << (QFile::exists(paths::module()) ? "" : " (missing)") << '\n'
+        << "Start at login: " << (autostart::isOn() ? "on" : "off") << '\n';
+    for (const Target &target : targets()) {
+        out << '\n' << target.id << '\n' << "    " << target.name << ": " << describe(stateOrWarning(target)) << '\n';
+        for (const QString &path : target.paths)
+            out << "    " << path << '\n';
+    }
+}
+
+ExitStatus changeConnections(const QStringList &ids, bool connected)
+{
+    QList<Target> chosen = targets();
+    if (ids != QStringList{allTargets}) {
+        QStringList known;
+        for (const Target &target : std::as_const(chosen))
+            known.append(target.id);
+        for (const QString &id : ids) {
+            if (!known.contains(id)) {
+                err << "There is no browser with the ID " << id
+                    << ". Known IDs: " << known.join(QStringLiteral(", ")) << '\n';
+                return Failed;
+            }
+        }
+        chosen.removeIf([&](const Target &target) { return !ids.contains(target.id); });
+    }
+
+    ExitStatus result = Success;
+    bool changed = false;
+    for (const Target &target : std::as_const(chosen)) {
+        try {
+            setConnected(target, connected);
+        } catch (const Failure &failure) {
+            err << target.name << ": " << failure.what() << '\n';
+            result = Failed;
+            continue;
+        }
+        changed = true;
+        out << target.name << ": " << (connected ? "connected" : "disconnected") << '\n';
+        if (connected && target.kind == Target::Kind::Extension) {
+            out << "    To add the button, open chrome://extensions in the browser, turn on \"Developer mode\",\n"
+                   "    click \"Load unpacked\" and choose this folder:\n"
+                   "    "
+                << extensionFolder() << '\n';
+        }
+    }
+    if (changed)
+        out << "Browsers that are running notice this when they are restarted.\n";
+    return result;
+}
+
+constexpr char usage[] =
+    "Usage:\n"
+    "  vtoken-setup status [--json]            show what is connected, with the IDs\n"
+    "  vtoken-setup connect --all | ID...      let browsers use the certificate\n"
+    "  vtoken-setup disconnect --all | ID...   undo that\n"
+    "  vtoken-setup autostart on | off         start vTOKEN at login, or not\n";
+
+ExitStatus wrongUsage()
+{
+    err << usage;
+    return WrongUsage;
+}
+
+bool isOption(const QString &argument)
+{
+    return argument.startsWith(QLatin1Char('-'));
+}
+
+ExitStatus run(QStringList arguments)
+{
+    const QString command = arguments.isEmpty() ? QString() : arguments.takeFirst();
+
+    if (command == QLatin1StringView("--help")) {
+        out << usage;
+        return Success;
+    }
+    if (command == QLatin1StringView("status")) {
+        if (arguments.isEmpty())
+            printStatus();
+        else if (arguments == QStringList{QStringLiteral("--json")})
+            printStatusAsJson();
+        else
+            return wrongUsage();
+        return Success;
+    }
+    if (command == QLatin1StringView("connect") || command == QLatin1StringView("disconnect")) {
+        const bool all = arguments == QStringList{allTargets};
+        if (arguments.isEmpty() || (!all && std::ranges::any_of(arguments, isOption)))
+            return wrongUsage();
+        return changeConnections(arguments, command == QLatin1StringView("connect"));
+    }
+    if (command == QLatin1StringView("autostart")) {
+        if (arguments == QStringList{QStringLiteral("on")})
+            autostart::turnOn();
+        else if (arguments == QStringList{QStringLiteral("off")})
+            autostart::turnOff();
+        else
+            return wrongUsage();
+        return Success;
+    }
+    return wrongUsage();
+}
+
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    // Whatever this program creates is for this user only, as browsers do it.
+    umask(077);
+
+    const QCoreApplication app(argc, argv);
+    try {
+        return run(QCoreApplication::arguments().sliced(1));
+    } catch (const Failure &failure) {
+        err << failure.what() << '\n';
+        return Failed;
+    }
+}
