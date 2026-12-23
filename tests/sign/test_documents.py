@@ -10,7 +10,7 @@ from PIL import Image
 
 import pdfs
 from pdfs import Field, Page
-from signserver import SignTest
+from signserver import SignTest, wait_for
 
 LARGEST = 200 * 1024 * 1024
 # In fractions of the page as displayed, for a field at 100, 100, 300, 150 on a
@@ -75,7 +75,7 @@ class DocumentTest(SignTest):
                     server = self.open()
                     self.assertEqual(server.put_document(pdf).json, {
                         "id": 1, "name": "contract.pdf", "size": len(pdf), "canSaveNextToOriginal": False,
-                        "needsPassword": True})
+                        "refetched": False, "needsPassword": True})
                     self.assertEqual(server.page(0).error, (404, "no-document"))
                     self.assertEqual(server.sign().error, (404, "no-document"))
 
@@ -97,12 +97,71 @@ class DocumentTest(SignTest):
         document = self.open().put_document(pdfs.with_broken_index(pdfs.document())).json
         self.assertPageSizes(document, [Page()])
 
+    def test_pages_that_cannot_be_read(self):
+        server = self.open()
+        document = server.put_document(pdfs.document([None, Page(300, 200), None])).json
+        # Poppler moves them to the end.
+        self.assertEqual([page["damaged"] for page in document["pages"]], [False, True, True])
+        self.assertEqual((server.page(0).status, server.page(1).error), (200, (400, "damaged-page")))
+
+    def test_what_to_know_before_signing(self):
+        server = self.open()
+
+        def about(pdf):
+            document = server.put_document(pdf).json
+            return document["changesForbidden"], document["xfa"], document["attachments"]
+
+        self.assertEqual(about(pdfs.document()), (False, False, []))
+        self.assertEqual(about(pdfs.document(attachments=["D112.xml", "a\\nb.txt"])),
+                         (False, False, ["D112.xml", "a b.txt"]))
+        self.assertEqual(about(pdfs.document(fields=[Field("Name", kind="Tx")], form_extra="/XFA [(a) 3 0 R]")),
+                         (False, True, []))
+
+    def test_changes_that_are_forbidden(self):
+        server = self.open()
+        for index in pdfs.INDEXES:
+            for field, forbidden in ((pdfs.signed_field("A"), False), (pdfs.signed_field("A", "DocMDP", 1), True),
+                                     (pdfs.signed_field("A", "DocMDP", 2), False),
+                                     (pdfs.signed_field("A", "FieldMDP", 1), True),
+                                     (pdfs.signed_field("A", lock=1), True), (pdfs.signed_field("A", lock=3), False)):
+                with self.subTest(index=index, field=field):
+                    pdf = pdfs.document(fields=[Field("Client"), field], index=index)
+                    self.assertEqual(server.put_document(pdf).json["changesForbidden"], forbidden)
+                    if forbidden:
+                        self.assertEqual(server.sign().error, (409, "changes-forbidden"))
+
+    def test_fields_that_the_form_does_not_list(self):
+        """Nobody would find a signature there."""
+        pdf = pdfs.document(fields=[Field("Client"), Field("Bank", rect=(100, 300, 300, 350))])
+        listed, = {part for part in pdf.split(b"/Fields ")[1:]}
+        numbers = listed[:listed.index(b"]") + 1]
+        shorter = pdf.replace(numbers, numbers.split(b" 0 R")[0] + b" 0 R]" + b" " * 6)
+        self.assertEqual(len(shorter), len(pdf))
+        self.assertEqual([one["name"] for one in self.open().put_document(shorter).json["fields"]], ["Client"])
+
+    def test_the_same_signed_document_many_times(self):
+        """NSS shares certificates between documents, and Poppler lends it their memory."""
+        server = self.open()
+        server.put_document(pdfs.document())
+        for _ in range(2):
+            server.sign()
+            self.assertEqual(server.outcome()["state"], "done")
+            pdf = server.result()
+            server.put_document(pdf)
+        # Now they are signatures of somebody else.
+        self.app("certificates", "other", "ca")
+        wait_for(lambda: [one["name"] for one in server.state["certificates"]] == ["Ioana Popescu: Test"], "a new holder")
+        for _ in range(4):
+            self.assertEqual([one["status"] for one in server.put_document(pdf).json["signatures"]], ["valid"] * 2)
+
     def test_what_is_not_a_document_leaves_the_former_one(self):
         server = self.open()
         server.put_document(pdfs.document(), "first.pdf")
-        for content in (b"", b"text", b"%PDF-1.7\n", pdfs.document([]), pdfs.document()[:300], b"\0" * 5000):
+        for content, code in ((b"", "not-a-pdf"), (b"text", "not-a-pdf"), (b"\0" * 5000, "not-a-pdf"),
+                              (b"%PDF-1.7\n", "damaged"), (pdfs.document([]), "damaged"),
+                              (pdfs.document([None, None]), "damaged"), (pdfs.document()[:300], "damaged")):
             with self.subTest(content[:20], size=len(content)):
-                self.assertEqual(server.put_document(content).error, (415, "not-a-pdf"))
+                self.assertEqual(server.put_document(content).error, (415, code))
         self.assertEqual(server.state["document"]["name"], "first.pdf")
 
     def test_size_limit(self):

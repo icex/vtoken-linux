@@ -52,6 +52,8 @@ QString toCode(SigningProblem problem)
         return u"certificate-gone"_s;
     case SigningProblem::Refused:
         return u"refused"_s;
+    case SigningProblem::UnsupportedForm:
+        return u"unsupported-form"_s;
     case SigningProblem::WriteFailed:
         return u"write-failed"_s;
     case SigningProblem::Internal:
@@ -109,6 +111,8 @@ Appearance readAppearance(const QJsonValue &value, const Document &document, boo
         appearance.page = int(page);
         if (appearance.page != page)
             throw errors::badRequest;
+        if (document.content->pages[appearance.page].isDamaged)
+            throw errors::damagedPage;
         appearance.rect = readRect(value[u"rect"]);
     }
     return appearance;
@@ -132,11 +136,16 @@ QJsonObject toJson(const Document &document)
                        {u"name"_s, document.name},
                        {u"size"_s, document.pdf.size()},
                        {u"canSaveNextToOriginal"_s, !document.savingPath.isEmpty()},
+                       {u"refetched"_s, document.wasRefetched},
                        {u"needsPassword"_s, !document.content}};
     if (!document.content)
         return object;
-    object[u"pages"_s] = toArray<QSizeF>(document.content->pages, [](const QSizeF &size) {
-        return QJsonObject{{u"width"_s, size.width()}, {u"height"_s, size.height()}};
+    object[u"changesForbidden"_s] = document.content->forbidsChanges;
+    object[u"xfa"_s] = document.content->isXfaForm;
+    object[u"attachments"_s] = QJsonArray::fromStringList(document.content->attachments);
+    object[u"pages"_s] = toArray<PageLayout>(document.content->pages, [](const PageLayout &page) {
+        return QJsonObject{
+            {u"width"_s, page.size.width()}, {u"height"_s, page.size.height()}, {u"damaged"_s, page.isDamaged}};
     });
     object[u"signatures"_s] = toArray<Signature>(document.content->signatures, &toJson);
     object[u"fields"_s] = toArray<EmptyField>(document.content->emptyFields, [](const EmptyField &field) {
@@ -189,6 +198,8 @@ SigningJob readSignRequest(const QJsonObject &request, const DocumentPtr &docume
         throw errors::badRequest;
     if (request[u"document"] != document->id)
         throw errors::otherDocument;
+    if (document->content->forbidsChanges)
+        throw errors::changesForbidden;
 
     SigningJob job;
     job.document = document;

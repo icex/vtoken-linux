@@ -4,6 +4,7 @@
 import dataclasses
 import hashlib
 import os
+import zlib
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
@@ -34,9 +35,19 @@ class Field:
     extra: str = ""
 
 
-def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes256"):
+# How a document can say where its objects are: in a table, in a compressed
+# stream, or in a stream with most objects packed together in another one.
+INDEXES = ("table", "stream", "packed")
+# Where the list of fields can be: in the form or an object of its own, and the
+# form in the catalog or an object of its own.
+FORMS = ("direct", "own list", "own form", "own form and list")
+
+
+def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes256", index="table", form="direct",
+             form_extra="", catalog_extra="", attachments=()):
     """The bytes of a PDF. With a password it is encrypted; `cipher` is "aes256"
-    or "rc4", which is what old programs write."""
+    or "rc4", which is what old programs write. A page can be None: then it is
+    missing. `attachments` are names of files."""
     objects = [b"", b"", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
 
     def add(body):
@@ -47,15 +58,29 @@ def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes2
     page_numbers = [len(objects) + 1 + index for index in range(len(pages))]
     objects += [b""] * len(pages)
     widgets = [add(_widget(field, page_numbers[field.page])) for field in fields]
-    for index, page in enumerate(pages):
-        contents = add(_stream(_picture(page, index)))
-        annotations = " ".join(f"{number} 0 R" for number, field in zip(widgets, fields) if field.page == index)
+    for number, page in enumerate(pages):
+        if page is None:
+            objects[page_numbers[number] - 1] = b"null"
+            continue
+        contents = add(_stream(_picture(page, number)))
+        annotations = " ".join(f"{widget} 0 R" for widget, field in zip(widgets, fields) if field.page == number)
         crop = f"/CropBox [{' '.join(map(str, page.crop))}]" if page.crop else ""
-        objects[page_numbers[index] - 1] = (
+        objects[page_numbers[number] - 1] = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page.width} {page.height}] {crop} /Rotate {page.rotate} "
             f"/Contents {contents} 0 R /Resources << /Font << /F1 3 0 R >> >> /Annots [{annotations}] >>").encode()
-    form = f"/AcroForm << /Fields [{' '.join(f'{n} 0 R' for n in widgets)}] >>" if fields else ""
-    objects[0] = f"<< /Type /Catalog /Pages 2 0 R {form} >>".encode()
+    if fields:
+        listed = f"[{' '.join(f'{n} 0 R' for n in widgets)}]"
+        if "list" in form:
+            listed = f"{add(listed.encode())} 0 R"
+        whole = f"<< /Fields {listed} {form_extra} >>"
+        if "own form" in form:
+            whole = f"{add(whole.encode())} 0 R"
+        catalog_extra += f"/AcroForm {whole}"
+    if attachments:
+        files = [f"({name}) << /Type /Filespec /F ({name}) /EF << /F {add(_stream(b'content'))} 0 R >> >>"
+                 for name in attachments]
+        catalog_extra += f"/Names << /EmbeddedFiles << /Names [{' '.join(files)}] >> >>"
+    objects[0] = f"<< /Type /Catalog /Pages 2 0 R {catalog_extra} >>".encode()
     kids = " ".join(f"{number} 0 R" for number in page_numbers)
     objects[1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode()
 
@@ -65,7 +90,16 @@ def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes2
         objects = [encryption.apply(number, body) for number, body in enumerate(objects, 1)]
         trailer = b"/Encrypt %d 0 R /ID [<%s> <%s>]" % (add(encryption.dictionary), _ID.hex().encode(),
                                                         _ID.hex().encode())
-    return _assemble(objects, trailer)
+    return _assemble(objects, trailer) if index == "table" else _with_index_stream(objects, trailer, index == "packed")
+
+
+def signed_field(name, transform=None, permission=1, lock=None):
+    """A field with a signature that is not valid, but can say what may still be changed."""
+    parameters = f"/TransformMethod /{transform} /TransformParams << /P {permission} >>" if transform else ""
+    return Field(name, rect=(0, 0, 0, 0), extra=(
+        f"/V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 1 2 3] /Contents <00> "
+        f"/Reference [<< /Type /SigRef {parameters} >>] >>"
+        + (f"/Lock << /Type /SigFieldLock /Action /All /P {lock} >>" if lock else "")))
 
 
 def with_broken_index(pdf):
@@ -84,6 +118,36 @@ def _assemble(objects, trailer):
     data += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
     data += b"trailer\n<< /Size %d /Root 1 0 R %s >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, trailer, start)
     return data
+
+
+def _with_index_stream(objects, trailer, packed):
+    data, entries = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", {0: (0, 0, 65535)}
+    if packed:
+        inside = {n: body for n, body in enumerate(objects, 1) if b"\nstream\n" not in body}
+        holder = len(objects) + 1
+        head, rest = b"", b""
+        for place, (number, body) in enumerate(inside.items()):
+            entries[number] = (2, holder, place)
+            head += b"%d %d " % (number, len(rest))
+            rest += body + b"\n"
+        packet = zlib.compress(head + rest)
+        objects = [*objects, b"<< /Type /ObjStm /N %d /First %d /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream"
+                   % (len(inside), len(head), len(packet), packet)]
+    for number, body in enumerate(objects, 1):
+        if number not in entries:
+            entries[number] = (1, len(data), 0)
+            data += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    own = len(objects) + 1
+    entries[own] = (1, len(data), 0)
+    rows = [bytes([kind]) + a.to_bytes(4) + b.to_bytes(2) for _, (kind, a, b) in sorted(entries.items())]
+    # Every row as its difference from the one above, as most programs do it.
+    above = [bytes(7), *rows]
+    table = zlib.compress(b"".join(b"\2" + bytes((x - y) % 256 for x, y in zip(row, before))
+                                   for row, before in zip(rows, above)))
+    data += (b"%d 0 obj\n<< /Type /XRef /Size %d /Root 1 0 R /W [1 4 2] /Filter /FlateDecode "
+             b"/DecodeParms << /Predictor 12 /Columns 7 >> /Length %d %s >>\nstream\n%s\nendstream\nendobj\n"
+             % (own, own + 1, len(table), trailer, table))
+    return data + b"startxref\n%d\n%%%%EOF\n" % entries[own][1]
 
 
 def _stream(content):

@@ -63,7 +63,7 @@ User data:
 | `$XDG_CONFIG_HOME/vtoken/sign.json` | preferences of the signing page |
 | `$XDG_DATA_HOME/vtoken/certificates.json` | public certificates from the last sign-in, mode 0600 |
 | `$XDG_CACHE_HOME/vtoken/issuers/<sha256>.der` | issuer certificates |
-| `$XDG_STATE_HOME/vtoken/vtoken.log` | log, 0600, rotated at 1 MiB to `.1` |
+| `$XDG_STATE_HOME/vtoken/vtoken.log` | log of `vtoken` and `vtoken-sign`, 0600, rotated at 1 MiB to `.1` |
 | `$XDG_RUNTIME_DIR/vtoken/` | mode 0700: `agent.sock` (0600), PDFs on their way to the signing page |
 | `$XDG_CONFIG_HOME/vtoken.notifyrc` | written by KDE when the user changes the notifications |
 
@@ -384,7 +384,7 @@ instructions there.
 
 ### `vtoken-sign`
 
-`vtoken-sign [--name NAME] [--take] [--print-url] [FILE]`
+`vtoken-sign [--name NAME] [--take] [--refetched] [--print-url] [FILE]`
 
 - Listens on 127.0.0.1, random port. Opens
   `http://127.0.0.1:<port>/#<launch code>` in the default browser.
@@ -393,6 +393,8 @@ instructions there.
 - `--name`: name to show and to derive the result's name from.
 - `--take`: FILE is a private temporary copy; delete it once loaded, and do not
   offer to save next to it.
+- `--refetched`: the page says that a web site has sent the PDF again, so that
+  it may differ from what the user has seen there.
 - Starts `vtoken --background` if the app is not running.
 - Exits 15 s after the page said goodbye, or after 10 minutes without a request,
   but not while a signature is under way.
@@ -417,6 +419,24 @@ Poppler writes along the paper, even if the page is turned. New signature fields
 do not turn with their page, so their text is upright. For existing fields the
 same is done, but only while the document has no signatures, which such a change
 could invalidate. Otherwise the text is turned, and the preview shows that.
+
+Three things need more than Poppler (checked with 26.12):
+
+- If the list of form fields is an object of its own, Poppler adds the new field
+  to a copy that it never writes, and nobody else finds the signature. So before
+  signing, `withFormForSigning()` appends a revision with the list in the form.
+  For existing fields it sets `SigFlags`, which Poppler forgets. Afterwards the
+  form must list the field, or the result is discarded (`unsupported-form`).
+- Poppler does not tell whether an earlier signature forbids all changes (`P` is
+  1 in DocMDP, FieldMDP or the field's lock). `examineForm()` finds out. Not
+  examined: other restrictions, such as locks of single fields, usage rights
+  (UR3), and encrypted documents with object streams.
+- NSS keeps one object per certificate, and Poppler lends it the memory of the
+  document. A second open document with the same certificate would be left with
+  a dangling pointer, so `readSignatures()` has a short-lived document of its own.
+
+`pdfstructure.cpp` is the small reader for this. It repairs nothing and has
+limits for time and memory; if it cannot read a document, Poppler alone decides.
 
 ### Loopback protections
 
@@ -445,11 +465,11 @@ Errors are `{"error":"<code>"}` with a 4xx or 5xx status.
 |---|---|
 | `POST /api/session` `{"code":"…"}` | → `{"key":"…"}`; 403 `bad-code` |
 | `GET /api/state` | → State, below. The page calls it at least once a minute; that is the sign of life. |
-| `PUT /api/document?name=…` | body: the PDF, at most 200 MiB → Document; 413 `too-large`, 415 `not-a-pdf`, 409 `busy` |
+| `PUT /api/document?name=…` | body: the PDF, at most 200 MiB → Document; 413 `too-large`, 415 `not-a-pdf`, `damaged`, 409 `busy` |
 | `POST /api/document/password` `{"password":"…"}` | → Document; 403 `wrong-password`, 409 `busy` |
 | `DELETE /api/document` | → 204; 409 `busy` |
-| `GET /api/pages/<index>?document=<id>&width=<50…3000>` | → PNG of the page, index from 0; 409 `other-document` |
-| `POST /api/sign` | body: SignRequest → 202; 409 `busy`, `other-document`; 400 `bad-request`; 404 `unknown-certificate` |
+| `GET /api/pages/<index>?document=<id>&width=<50…3000>` | → PNG of the page, index from 0; 400 `damaged-page`, 409 `other-document` |
+| `POST /api/sign` | body: SignRequest → 202; 409 `busy`, `other-document`, `changes-forbidden`; 400 `bad-request`, `damaged-page`; 404 `unknown-certificate` |
 | `GET /api/sign` | → SignStatus |
 | `DELETE /api/sign` | cancel → 204 |
 | `GET /api/result` | the signed PDF as an attachment; 404 `no-result` |
@@ -478,8 +498,13 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
 // Document
 { "id": 1,                                // another one for every document that is opened
   "name": "contract.pdf", "size": 48213, "canSaveNextToOriginal": true,
+  "refetched": false,
   "needsPassword": false,                 // true: nothing below is present
-  "pages": [{ "width": 595.3, "height": 841.9 }],          // points, as displayed
+  "changesForbidden": false,              // by an earlier signature
+  "xfa": false,                           // a form whose real content may not be on the pages
+  "attachments": ["…"],                   // names of files in the document
+  "pages": [{ "width": 595.3, "height": 841.9,             // points, as displayed
+              "damaged": false }],        // cannot be read; the size is a guess
   "signatures": [{ "field": "…", "signer": "…", "time": "…Z", "reason": "", "location": "",
                    "status": "valid",     // "invalid", "unknown"
                    "coversWholeDocument": true }],
@@ -500,7 +525,8 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
 // SignStatus
 { "state": "idle",                        // "working", "done", "failed"
   "error": null,                          // failed: "cancelled", "sign-in-required", "not-running",
-                                          // "certificate-gone", "refused", "write-failed", "internal"
+                                          // "certificate-gone", "refused", "unsupported-form",
+                                          // "write-failed", "internal"
   "result": { "name": "contract-semnat.pdf", "size": 61022, "savedTo": null,
               "signature": { … } } }      // done: like an entry of signatures
 ```
@@ -583,7 +609,8 @@ vtoken-setup autostart on | off
   `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump` from getting one.
 - The log has methods, paths, status codes, timing, error texts from the server
   and our decisions. Tokens, codes, account ids and certificate contents are
-  left out; personal names appear in the UI, not in the log.
+  left out; personal names appear in the UI, not in the log. The same goes for
+  names of documents. Only warnings go to stderr or the journal as well.
 - The original writes the 2FA code to its log. We do not.
 - The socket, runtime files and stored certificates are readable by the user only.
 - The module runs inside the browser: it must not crash, block other threads

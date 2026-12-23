@@ -29,6 +29,7 @@ depends=(
     'poppler-qt6>=26.09'
     qt6-base
     xdg-utils
+    zlib
 )
 makedepends=(
     cmake

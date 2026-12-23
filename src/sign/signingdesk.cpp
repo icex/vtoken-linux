@@ -2,6 +2,7 @@
 #include "signingdesk.h"
 
 #include "http.h"
+#include "logging.h"
 
 namespace vtoken::sign {
 
@@ -56,16 +57,22 @@ void SigningDesk::start(const SigningJob &job, const QString &resultName)
 
 void SigningDesk::sign(const SigningJob &job, const QString &resultName)
 {
+    SigningStatus status{SigningStatus::State::Failed, SigningProblem::Internal, {}};
     m_token.setDocument(job.document->name.toUtf8().constData());
-    const auto outcome = signPdf(job);
-    m_token.setDocument(nullptr);
-
-    if (const auto *copy = std::get_if<SignedPdf>(&outcome)) {
-        finish({SigningStatus::State::Done, {},
-                std::make_shared<Result>(Result{job.document, resultName, copy->pdf, copy->signature, {}})});
-        return;
+    try {
+        const auto outcome = signPdf(job);
+        if (const auto *copy = std::get_if<SignedPdf>(&outcome)) {
+            const Result result{job.document, resultName, copy->pdf, copy->signature, {}};
+            status = {SigningStatus::State::Done, {}, std::make_shared<Result>(result)};
+        } else {
+            status.problem = std::get<SigningProblem>(outcome);
+        }
+    } catch (const std::exception &error) {
+        // Such as a lack of memory. Without this the page would wait for ever.
+        qCCritical(signLog, "Signing failed: %s", error.what());
     }
-    finish({SigningStatus::State::Failed, std::get<SigningProblem>(outcome), {}});
+    m_token.setDocument(nullptr);
+    finish(status);
 }
 
 void SigningDesk::finish(const SigningStatus &status)

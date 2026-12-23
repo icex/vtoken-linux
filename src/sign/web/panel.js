@@ -11,6 +11,23 @@ const radios = name => [...document.getElementsByName(name)];
 const chosen = name => radios(name).find(radio => radio.checked)?.value;
 const typed = id => $(id).value.trim();
 
+/** Of the files inside of the document. The rest becomes "…". */
+const NAMES_SHOWN = 5;
+
+/** What to know about a Document of the API before signing it. */
+function remarks({ changesForbidden, refetched, xfa, attachments }) {
+  if (changesForbidden)
+    return [t('changesForbidden')];
+  const names = attachments.slice(0, NAMES_SHOWN).map(name => name || '…');
+  if (attachments.length > NAMES_SHOWN)
+    names.push('…');
+  return [
+    ...(refetched ? [t('refetched')] : []),
+    ...(xfa ? [t('xfa')] : []),
+    ...(names.length ? [t('attachments', { names: names.join(', ') })] : []),
+  ];
+}
+
 /** Sends "change" whenever something else was chosen. */
 export class Panel extends EventTarget {
   #viewer;
@@ -61,12 +78,19 @@ export class Panel extends EventTarget {
     $('options').open = Boolean(saved.reason || saved.location || format === 'pades');
     this.#preferredCertificate = saved.certificate;
 
+    $('remarks').replaceChildren(...remarks(pdf).map(text => {
+      const remark = document.createElement('p');
+      remark.textContent = text;
+      return remark;
+    }));
     $('signatures').hidden = !pdf.signatures.length;
     $('signature-list').replaceChildren(...pdf.signatures.map(signatureItem));
+    $('choices').hidden = $('copy-note').hidden = pdf.changesForbidden;
     $('field-option').hidden = !pdf.fields.length;
     $('field').replaceChildren(...pdf.fields.map(({ name, page }, index) =>
       new Option(t('fieldChoice', { name, page: page + 1 }), index)));
-    this.#placement.open(pdf.fields, saved);
+    if (!pdf.changesForbidden)
+      this.#placement.open(pdf.fields, saved);
     this.#showCertificates();
   }
 
@@ -182,7 +206,7 @@ export class Panel extends EventTarget {
 /** A list item about a Signature of the API. */
 export function signatureItem({ signer, time, reason, location, status, coversWholeDocument }) {
   const item = $('signature-item').content.cloneNode(true).firstElementChild;
-  const verdict = ['valid', 'invalid'].includes(status) ? status : 'unknown';
+  const verdict = { valid: coversWholeDocument ? 'valid' : 'earlier', invalid: 'invalid' }[status] ?? 'unknown';
   item.classList.add(verdict);
   item.querySelector('use').setAttribute('href', `#icon-${verdict}`);
   const say = (name, text) => {
@@ -194,6 +218,5 @@ export function signatureItem({ signer, time, reason, location, status, coversWh
   say('reason', reason ? t('stampReason', { reason }) : '');
   say('location', location ? t('stampLocation', { location }) : '');
   say('verdict', t(verdict));
-  say('later', coversWholeDocument ? '' : t('extendedLater'));
   return item;
 }

@@ -168,6 +168,7 @@ input[type="radio"] {
 }
 
 .problem:empty,
+#remarks:empty,
 #notice:empty,
 #save-result:empty {
   display: none;
@@ -506,6 +507,10 @@ legend {
   padding: 18px 20px 4px;
 }
 
+#choices {
+  display: contents;
+}
+
 #toggle-details {
   display: none;
 }
@@ -548,6 +553,7 @@ ul {
 }
 
 .valid :is(.icon, .verdict) { color: var(--valid); }
+.earlier :is(.icon, .verdict) { color: var(--text); }
 .invalid :is(.icon, .verdict) { color: var(--invalid); }
 .unknown :is(.icon, .verdict) { color: var(--unknown); }
 
@@ -629,6 +635,17 @@ summary {
 
 #action .primary {
   padding-inline: 8px;
+}
+
+#remarks {
+  display: grid;
+  gap: 8px;
+}
+
+#remarks p {
+  padding-left: 10px;
+  border-left: 3px solid var(--unknown);
+  overflow-wrap: anywhere;
 }
 
 #waiting,

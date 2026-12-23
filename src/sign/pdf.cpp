@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pdf.h"
 
+#include "certificatename.h"
+#include "displaytext.h"
 #include "logging.h"
+#include "pdfform.h"
 
 #include <QBuffer>
 #include <QImage>
 
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <stdexcept>
 
 #include <nss.h>
@@ -51,7 +55,7 @@ Signature readSignature(const FormFieldSignature &field)
     const auto info = field.validateAsync(FormFieldSignature::ValidateWithoutOCSPRevocationCheck).first;
     return {
         .field = field.fullyQualifiedName(),
-        .signer = info.signerName(),
+        .signer = withoutEscapes(info.signerName()),
         .signerCertificate = info.certificateInfo().certificateData(),
         .time = info.signingTime() > 0 ? QDateTime::fromSecsSinceEpoch(info.signingTime()) : QDateTime(),
         .reason = info.reason(),
@@ -111,30 +115,68 @@ std::unique_ptr<Poppler::Document> openPdf(const QByteArray &pdf, const QByteArr
     // Either of the two passwords opens a document, and the user need not know
     // which one it is.
     auto document = Poppler::Document::loadFromData(pdf, password, password);
-    if (!document || (!document->isLocked() && document->numPages() < 1))
+    if (!document || (!document->isLocked() && firstReadablePage(*document) < 0))
         return nullptr;
     document->setRenderHint(Poppler::Document::Antialiasing);
     document->setRenderHint(Poppler::Document::TextAntialiasing);
     return document;
 }
 
-PdfContent readContent(const Poppler::Document &document)
+int firstReadablePage(const Poppler::Document &document)
 {
-    // Takes the place of a page that is too damaged to be read.
+    for (int index = 0; index < document.numPages(); ++index) {
+        if (document.page(index))
+            return index;
+    }
+    return -1;
+}
+
+QList<Signature> readSignatures(const QByteArray &pdf, const QByteArray &password)
+{
+    // NSS keeps only one object for a certificate, even if several documents
+    // contain it. With Poppler, a part of that object is the memory of the
+    // first of these documents. So that one must be closed, and the object with
+    // it, before the next one is read.
+    static std::mutex oneAtATime;
+    const std::lock_guard lock(oneAtATime);
+
+    QList<Signature> signatures;
+    const auto document = openPdf(pdf, password);
+    if (!document || document->isLocked())
+        return signatures;
+    for (const auto &field : document->signatures()) {
+        if (!isEmpty(*field))
+            signatures.append(readSignature(*field));
+    }
+    return signatures;
+}
+
+PdfContent readContent(const Poppler::Document &document, const QByteArray &pdf, const QByteArray &password)
+{
     constexpr QSizeF a4(595, 842);
 
     PdfContent content;
-    const bool hasForm = document.formType() != Poppler::Document::NoForm;
+    for (const Poppler::EmbeddedFile *file : document.embeddedFiles())
+        content.attachments.append(displayText(file->name()));
+    const auto form = document.formType();
+    content.isXfaForm = form == Poppler::Document::XfaForm;
+    const bool hasForm = form != Poppler::Document::NoForm;
     for (int index = 0; index < document.numPages(); ++index) {
         const std::unique_ptr<Poppler::Page> page = document.page(index);
-        content.pages.append(page ? page->pageSizeF() : a4);
+        content.pages.append(page ? PageLayout{page->pageSizeF()} : PageLayout{a4, true});
         if (page && hasForm)
             content.emptyFields.append(readEmptyFields(*page));
     }
-    for (const auto &field : document.signatures()) {
-        if (!isEmpty(*field))
-            content.signatures.append(readSignature(*field));
-    }
+    if (!hasForm)
+        return content;
+
+    content.signatures = readSignatures(pdf, password);
+    const FormReport report = examineForm(pdf);
+    content.forbidsChanges = report.forbidsChanges;
+    // Nobody would find a signature in a field that the form does not list.
+    if (report.signatureFields)
+        content.emptyFields.removeIf(
+            [&](const EmptyField &field) { return !report.signatureFields->contains(field.name); });
     // Poppler writes along the paper, even if the page is turned. signPdf()
     // prevents that with a change that could invalidate other signatures.
     if (content.signatures.isEmpty()) {

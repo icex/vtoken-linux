@@ -39,17 +39,21 @@ export class Viewer extends EventTarget {
     this.#watchPixelRatio();
   }
 
-  /** Shows a document from its first page; `sizes` are in points. */
-  open(sizes) {
+  /** Shows a document from its first page. Takes the pages as the API describes them. */
+  open(pages) {
     this.close();
-    this.#pages = sizes.map(({ width, height }, index) => {
+    this.#pages = pages.map(({ width, height, damaged }, index) => {
       const element = document.createElement('div');
       element.className = 'page';
       element.role = 'group';
       element.dataset.index = index;
       element.ariaLabel = t('pageNumber', { page: index + 1 });
-      return { index, width, height, element, near: false, imageWidth: 0, request: null, failed: false };
+      return { index, width, height, damaged, element, near: false, imageWidth: 0, request: null, failed: false };
     });
+    for (const page of this.#pages) {
+      if (page.damaged)
+        this.#showFailure(page);
+    }
     this.#scroller.replaceChildren(...this.#pages.map(page => page.element));
     this.#layOut();
     this.#scroller.scrollTo(0, 0);
@@ -216,6 +220,10 @@ export class Viewer extends EventTarget {
     page.failed = true;
     const message = document.createElement('p');
     message.className = 'page-failure';
+    message.append(t('pageFailed'));
+    page.element.prepend(message);
+    if (page.damaged)
+      return; // There is nothing else to be had, however often one asks.
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.textContent = t('tryAgain');
@@ -224,8 +232,7 @@ export class Viewer extends EventTarget {
       page.failed = false;
       this.#loadImages();
     });
-    message.append(t('pageFailed'), retry);
-    page.element.prepend(message);
+    message.append(retry);
   }
 
   /** The window can move to a screen with another resolution. */

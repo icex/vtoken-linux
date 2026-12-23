@@ -12,9 +12,12 @@
 #include "httpserver.h"
 #include "launch.h"
 #include "lifetime.h"
+#include "logfile.h"
+#include "logging.h"
 #include "paths.h"
 #include "signingdesk.h"
 #include "token.h"
+#include "vtoken_config.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -30,6 +33,9 @@
 #include <stdexcept>
 #include <system_error>
 #include <unistd.h>
+
+#include <nss.h>
+#include <poppler-version.h>
 
 using namespace vtoken;
 using namespace vtoken::sign;
@@ -81,13 +87,17 @@ std::optional<FileProblem> openFile(const CommandLine &commandLine, DocumentStor
     if (commandLine.take)
         file.remove();
 
+    const auto refused = [&name](const char *code) {
+        qCInfo(signLog, "The file cannot be opened: %s", code);
+        return FileProblem{name, code};
+    };
     if (!readable || !complete)
-        return FileProblem{name, "unreadable"};
+        return refused("unreadable");
     if (tooLarge)
-        return FileProblem{name, errors::tooLarge.code};
+        return refused(errors::tooLarge.code);
     const bool mayAddFiles = !commandLine.take && QFileInfo(QFileInfo(commandLine.file).path()).isWritable();
     try {
-        store.open(pdf, name, mayAddFiles ? commandLine.file : QString());
+        store.open(pdf, name, mayAddFiles ? commandLine.file : QString(), commandLine.refetched);
     } catch (const HttpError &error) {
         return FileProblem{name, error.code};
     }
@@ -115,6 +125,7 @@ void openInBrowser(const QString &address)
 int main(int argc, char **argv)
 {
     const CommandLine commandLine = parseCommandLine(argc, argv);
+    startLog();
     try {
         std::optional<Background> background;
         if (commandLine.printUrl)
@@ -124,6 +135,8 @@ int main(int argc, char **argv)
         quitOnSignals(application);
 
         initialisePoppler();
+        qCInfo(signLog, "vtoken-sign %s, Qt %s, Poppler %s, NSS %s", VTOKEN_VERSION, qVersion(),
+               qPrintable(Poppler::Version::string()), NSS_GetVersion());
         SigningDesk desk(loadToken(paths::module()));
         DocumentStore store;
         const std::optional<FileProblem> fileProblem = openFile(commandLine, store);
@@ -159,6 +172,7 @@ int main(int argc, char **argv)
         return status;
     } catch (const std::exception &error) {
         std::fprintf(stderr, "vtoken-sign: %s\n", error.what());
+        qCInfo(signLog, "Failed: %s", error.what()); // for the log file only
         return 1;
     }
 }

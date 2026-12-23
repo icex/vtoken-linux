@@ -34,7 +34,7 @@ To update, run `git pull` and then the same again.
 
 On other distributions `packaging/install.sh` works as well, once you have
 installed what it needs: Qt 6, KDE Frameworks 6.14, Poppler 26.09 with its Qt 6
-library, NSS, OpenSSL and libmicrohttpd, or later versions of them.
+library, NSS, OpenSSL, libmicrohttpd and zlib, or later versions of them.
 
 ## Using it
 

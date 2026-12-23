@@ -135,6 +135,7 @@ class Signing(PageTest):
         await self.open("contract.pdf")
         for code, notice, button in (
                 ("refused", "the vTOKEN window says why", "Sign"),
+                ("unsupported-form", "Print the document to a new PDF, then sign that one.", "Sign"),
                 ("write-failed", "Check that there is free disk space", "Sign"),
                 ("internal", "Something went wrong", "Sign"),
                 ("certificate-gone", "Check the name above, then press Sign again", "Sign")):
@@ -297,6 +298,49 @@ class Signing(PageTest):
         await self.page.until_text("#delivery", "has started")
         await self.page.click("#save")
         await self.page.until_text("#save-result", "Saved as")
+
+    async def test_the_copy_can_be_had_even_if_the_server_is_gone(self):
+        self.requests_may_fail = True
+        await self.open("contract.pdf")
+        await self.sign()
+        await self.page.until_text("#delivery", "has started")
+        await self.downloaded("contract-semnat.pdf")
+        await self.fake.stop()
+        await self.page.click("#save")
+        await self.page.until_text("#save-result", "could not be saved next to the original")
+        await self.page.click("#download")
+        await self.downloaded("contract-semnat.pdf")
+
+    async def test_the_copy_is_gone(self):
+        """Another tab has closed or replaced the document as soon as it was signed."""
+        self.requests_may_fail = True
+
+        def replaced():
+            self.fake.load("other.pdf", samples.contract())
+
+        def replaced_before_the_download():
+            self.fake.finish("done")
+            signing = self.fake.signing
+            replaced()
+            self.fake.signing = signing
+
+        def closed():
+            self.fake.document = None
+            self.fake.signing = {"state": "idle", "error": None, "result": None}
+
+        await self.open("contract.pdf")
+        for happens in (replaced, replaced_before_the_download, closed):
+            with self.subTest(happens.__name__):
+                name = await self.page.text("#name")
+                await self.sign_until_the_code_is_asked_for()
+                await self.page.appears("#waiting")
+                happens()
+                await self.page.until("document.querySelector('#waiting').hidden && "
+                                      "document.querySelector('#done').hidden")
+                await self.page.until_text("#start-problem" if happens is closed else "#notice",
+                                           f"“{name}” was closed or replaced in another tab before the signed copy "
+                                           "arrived here. Open it and sign it again.")
+                self.assertNotEqual(await self.page.text("#name"), "contract.pdf")
 
     async def test_preferences_cannot_be_saved(self):
         self.requests_may_fail = True

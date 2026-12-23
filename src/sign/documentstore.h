@@ -19,7 +19,8 @@ struct Document {
     /// may look at one document and sign another.
     int id;
     QString name;
-    QString savingPath; ///< the original's path, if the result may be saved next to it
+    QString savingPath;      ///< the original's path, if the result may be saved next to it
+    bool wasRefetched = false; ///< a web site has sent it again, and it may be another one than before
     QByteArray pdf;
     QByteArray password;
     /// Missing until the password is known.
@@ -40,14 +41,17 @@ public:
     /// Null if there is none.
     DocumentPtr current() const;
 
-    /// Replaces the document. Throws errors::notAPdf and then keeps the old one.
-    DocumentPtr open(const QByteArray &file, const QString &name, const QString &savingPath = {});
+    /// Replaces the document. The parameters are explained above. Throws
+    /// errors::notAPdf or errors::damaged, and then keeps the old one.
+    DocumentPtr open(const QByteArray &file, const QString &name, const QString &savingPath = {},
+                     bool wasRefetched = false);
     /// Throws errors::wrongPassword and errors::noDocument.
     DocumentPtr unlock(const QString &password);
     void close();
 
     /// A PNG. Throws errors::otherDocument if this is not the current one any
-    /// more, errors::notFound if there is no such page.
+    /// more, errors::notFound if there is no such page, and
+    /// errors::damagedPage.
     QByteArray renderPage(int documentId, int index, int width);
 
 private:

@@ -3,6 +3,7 @@
 // What cannot be reached from outside in reasonable time: rules that depend on
 // the clock, and saving files when something is in the way.
 #include "accessguard.h"
+#include "certificatename.h"
 #include "filenames.h"
 #include "http.h"
 #include "lifetime.h"
@@ -88,6 +89,7 @@ private:
 private Q_SLOTS:
     void launchCodeExpires();
     void ownersOfConnections();
+    void namesFromCertificates();
     void serverOutlivesAnIdlePageByTenMinutes();
     void serverEndsSoonAfterTheGoodbye();
     void aReloadIsNoGoodbye_data();
@@ -113,6 +115,14 @@ void TestParts::launchCodeExpires()
     QVERIFY_THROWS_EXCEPTION(HttpError, guard.openSession(code));
     now -= 1ms;
     QVERIFY(!guard.openSession(code).isEmpty());
+}
+
+void TestParts::namesFromCertificates()
+{
+    QCOMPARE(withoutEscapes(u"Ștefan Țăranu"_s), u"Ștefan Țăranu"_s);
+    QCOMPARE(withoutEscapes(u"SC \\\"Casa\\\" SRL"_s), u"SC \"Casa\" SRL"_s);
+    QCOMPARE(withoutEscapes(u"a\\\\\\\"b"_s), u"a\\\"b"_s);
+    QCOMPARE(withoutEscapes(u"a\\,b\\"_s), u"a\\,b\\"_s);
 }
 
 void TestParts::ownersOfConnections()

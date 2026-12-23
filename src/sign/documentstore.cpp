@@ -2,6 +2,7 @@
 #include "documentstore.h"
 
 #include "http.h"
+#include "logging.h"
 
 #include <algorithm>
 
@@ -9,13 +10,30 @@ namespace vtoken::sign {
 
 namespace {
 
-/// Leaves out what some servers send in front of a document, empty lines for
-/// example. Poppler puts up with it, but does not copy it when it signs.
-QByteArray withoutPreamble(const QByteArray &pdf)
+/// Where the document starts in the file, or a negative number if it does not
+/// look like a PDF.
+qsizetype startOfPdf(const QByteArray &file)
 {
     constexpr qsizetype SearchedByPoppler = 1024;
-    const qsizetype start = pdf.first(std::min(pdf.size(), SearchedByPoppler)).indexOf("%PDF-");
-    return start > 0 ? pdf.sliced(start) : pdf;
+    return file.first(std::min(file.size(), SearchedByPoppler)).indexOf("%PDF-");
+}
+
+/// What can matter for the signature, without anything of the content.
+void log(const Document &document)
+{
+    if (!document.content) {
+        qCInfo(signLog, "Document %d: %lld bytes, needs a password", document.id, qint64(document.pdf.size()));
+        return;
+    }
+    const PdfContent &content = *document.content;
+    const auto damagedPages = std::ranges::count_if(content.pages, &PageLayout::isDamaged);
+    qCInfo(signLog,
+           "Document %d: %lld bytes, %lld pages, %lld of them damaged, %lld signatures, %lld empty signature fields, "
+           "%lld attached files%s%s%s",
+           document.id, qint64(document.pdf.size()), qint64(content.pages.size()), qint64(damagedPages),
+           qint64(content.signatures.size()), qint64(content.emptyFields.size()), qint64(content.attachments.size()),
+           document.password.isEmpty() ? "" : ", opened with a password", content.isXfaForm ? ", XFA form" : "",
+           content.forbidsChanges ? ", no changes allowed" : "");
 }
 
 } // namespace
@@ -31,16 +49,23 @@ DocumentPtr DocumentStore::current() const
     return m_current;
 }
 
-DocumentPtr DocumentStore::open(const QByteArray &file, const QString &name, const QString &savingPath)
+DocumentPtr DocumentStore::open(const QByteArray &file, const QString &name, const QString &savingPath,
+                                bool wasRefetched)
 {
     return m_worker.post([&] {
-        const QByteArray pdf = withoutPreamble(file);
+        // Some servers send something in front of a document, empty lines for
+        // example. Poppler puts up with it, but does not copy it when it signs.
+        const qsizetype start = startOfPdf(file);
+        const QByteArray pdf = file.sliced(std::max<qsizetype>(start, 0));
         auto poppler = openPdf(pdf, {});
-        if (!poppler)
-            throw errors::notAPdf;
-        auto document = std::make_shared<Document>(Document{++m_lastId, name, savingPath, pdf, {}, {}});
+        if (!poppler) {
+            const HttpError reason = start < 0 ? errors::notAPdf : errors::damaged;
+            qCInfo(signLog, "A file with %lld bytes cannot be opened: %s", qint64(file.size()), reason.code);
+            throw reason;
+        }
+        auto document = std::make_shared<Document>(Document{++m_lastId, name, savingPath, wasRefetched, pdf, {}, {}});
         if (!poppler->isLocked())
-            document->content = readContent(*poppler);
+            document->content = readContent(*poppler, pdf, {});
         replace(document, std::move(poppler));
         return current();
     }).get();
@@ -60,7 +85,7 @@ DocumentPtr DocumentStore::unlock(const QString &password)
                 continue;
             auto document = std::make_shared<Document>(*locked);
             document->password = encoded;
-            document->content = readContent(*poppler);
+            document->content = readContent(*poppler, document->pdf, encoded);
             replace(document, std::move(poppler));
             return current();
         }
@@ -83,6 +108,8 @@ QByteArray DocumentStore::renderPage(int documentId, int index, int width)
             throw errors::otherDocument;
         if (index < 0 || index >= document->content->pages.size())
             throw errors::notFound;
+        if (document->content->pages[index].isDamaged)
+            throw errors::damagedPage;
         const QByteArray png = vtoken::sign::renderPage(*m_poppler, index, width);
         if (png.isEmpty())
             throw errors::internal;
@@ -92,6 +119,8 @@ QByteArray DocumentStore::renderPage(int documentId, int index, int width)
 
 void DocumentStore::replace(const DocumentPtr &document, std::unique_ptr<Poppler::Document> poppler)
 {
+    if (document)
+        log(*document);
     m_poppler = std::move(poppler);
     const std::lock_guard lock(m_mutex);
     m_current = document;

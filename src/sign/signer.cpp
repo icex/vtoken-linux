@@ -3,6 +3,7 @@
 
 #include "app.h"
 #include "logging.h"
+#include "pdfform.h"
 
 #include <QColor>
 #include <QCryptographicHash>
@@ -77,7 +78,7 @@ QString newFieldName(const Poppler::Document &document)
     }
 }
 
-void describe(const SigningJob &job, PDFConverter::NewSignatureData &data)
+void describe(const SigningJob &job, const Poppler::Document &document, PDFConverter::NewSignatureData &data)
 {
     data.setCertNickname(job.certificate.nickname);
     data.setRequestedSignatureType(job.format == SignatureFormat::Pades
@@ -100,7 +101,8 @@ void describe(const SigningJob &job, PDFConverter::NewSignatureData &data)
     } else {
         data.setBorderWidth(0);
         data.setBorderColor(QColor());
-        data.setPage(0);
+        // Even a signature that cannot be seen belongs to a page.
+        data.setPage(firstReadablePage(document));
         data.setBoundingRectangle(QRectF());
         // Poppler insists on a text, even if there is no room for it.
         data.setSignatureText(QStringLiteral(" "));
@@ -130,6 +132,8 @@ std::optional<PopplerFailure> failureOf(const Signer &signer, typename Signer::S
 std::optional<PopplerFailure> signNewField(const Poppler::Document &document,
                                            const PDFConverter::NewSignatureData &data, const QString &output)
 {
+    if (!document.page(data.page()))
+        return PopplerFailure{PopplerFailure::Other, 0, QStringLiteral("no such page")};
     const std::unique_ptr<PDFConverter> converter = document.pdfConverter();
     converter->setOutputFileName(output);
     converter->sign(data);
@@ -227,10 +231,7 @@ std::optional<Signature> checkedSignature(const QByteArray &pdf, const QString &
 {
     if (!pdf.startsWith(job.document->pdf))
         return {};
-    const auto document = openPdf(pdf, job.document->password);
-    if (!document || document->isLocked())
-        return {};
-    const QList<Signature> signatures = readContent(*document).signatures;
+    const QList<Signature> signatures = readSignatures(pdf, job.document->password);
     const auto made = std::ranges::find(signatures, field, &Signature::field);
     if (made == signatures.end() || signatures.size() != job.document->content->signatures.size() + 1
         || made->status != Signature::Status::Valid || !made->coversWholeDocument
@@ -239,17 +240,38 @@ std::optional<Signature> checkedSignature(const QByteArray &pdf, const QString &
     return *made;
 }
 
+/// Whether programs that go by the form find the signature. Poppler finds it in
+/// other ways, too.
+bool isListedInForm(const QByteArray &pdf, const SigningJob &job)
+{
+    const FormReport report = examineForm(pdf);
+    if (report.listsLastSignature || report.signatureFields)
+        return report.listsLastSignature;
+    // The document is damaged or encrypted. Then this is at least known of
+    // fields that are new.
+    return job.field || listsNewField(pdf);
+}
+
 } // namespace
 
 std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
 {
-    const auto document = openPdf(job.document->pdf, job.document->password);
-    if (!document || document->isLocked())
+    qCInfo(signLog, "Signing document %d: %s, %s", job.document->id,
+           job.field            ? "in an existing field"
+               : job.appearance ? "in a new field"
+                                : "invisibly",
+           job.format == SignatureFormat::Pades ? "PAdES" : "PKCS #7");
+    const QByteArray original =
+        withFormForSigning(job.document->pdf, job.field ? SignedField::Existing : SignedField::New);
+    const auto document = openPdf(original, job.document->password);
+    if (!document || document->isLocked()) {
+        qCWarning(signLog, "The document can no longer be opened");
         return SigningProblem::Internal;
+    }
 
     const MemoryFile output;
     PDFConverter::NewSignatureData data;
-    describe(job, data);
+    describe(job, *document, data);
 
     const QString fieldName = job.field ? job.field->name : newFieldName(*document);
     data.setFieldPartialName(fieldName);
@@ -265,7 +287,7 @@ std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
     }
 
     const QByteArray pdf = output.content();
-    if (isCutShort(pdf, job.document->pdf)) {
+    if (isCutShort(pdf, original)) {
         qCWarning(signLog, "The signed document could not be written completely");
         return SigningProblem::WriteFailed;
     }
@@ -277,6 +299,11 @@ std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
         qCWarning(signLog, "The signed document is not as it should be; it is discarded");
         return SigningProblem::Internal;
     }
+    if (!isListedInForm(pdf, job)) {
+        qCWarning(signLog, "The document's form does not list the signature; the signed document is discarded");
+        return SigningProblem::UnsupportedForm;
+    }
+    qCInfo(signLog, "Signed: %lld bytes", qint64(pdf.size()));
     return SignedPdf{pdf, *signature};
 }
 

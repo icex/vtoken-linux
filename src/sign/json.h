@@ -19,7 +19,8 @@ QJsonObject toJson(const SigningStatus &status);
 QJsonObject parseObject(const QByteArray &json);
 
 /// A SignRequest for this document. Throws errors::badRequest if it does not
-/// make sense, errors::otherDocument if it was made for another document, and
+/// make sense, errors::otherDocument if it was made for another document,
+/// errors::changesForbidden, errors::damagedPage, and
 /// errors::unknownCertificate if the certificate is not there.
 SigningJob readSignRequest(const QJsonObject &request, const DocumentPtr &document,
                            const QList<Certificate> &certificates);

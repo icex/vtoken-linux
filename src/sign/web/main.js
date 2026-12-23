@@ -136,7 +136,12 @@ window.addEventListener('pageshow', ({ persisted }) => {
 
 // ------------------------------------------------------------- The document
 
-const fileProblems = { 'not-a-pdf': 'notPdf', 'too-large': 'tooLarge', unreadable: 'unreadable' };
+const fileProblems = {
+  'not-a-pdf': 'notPdf',
+  'too-large': 'tooLarge',
+  unreadable: 'unreadable',
+  busy: 'busyElsewhere',
+};
 const describeFileProblem = ({ name, error }) => t(fileProblems[error] ?? 'cannotOpen', { name });
 
 async function openFile(file) {
@@ -222,14 +227,19 @@ async function explainMissingPage(error) {
 async function isReplaced({ code }) {
   if (code !== 'other-document' && code !== 'no-document')
     return false;
+  await catchUp(() => t(state.document ? 'documentReplaced' : 'documentClosed'));
+  return true;
+}
+
+/** Shows the document that the server has now, and what `explain` returns then. */
+async function catchUp(explain) {
   try {
     receive(await api.getState());
     showDocument(state.document);
-    showFileProblem(t(state.document ? 'documentReplaced' : 'documentClosed'));
+    showFileProblem(explain());
   } catch (error) {
     await isOver(error);
   }
-  return true;
 }
 
 /** The choices for the document on display, from before the page was reloaded. */
@@ -344,6 +354,8 @@ async function refresh() {
 
 /** The button below the details: what it does, and what to say above it. */
 function nextStep() {
+  if (pdf?.changesForbidden)
+    return { button: 'sign' };
   const signIn = { button: 'signInButton', action: openSignInWindow };
   if (state.certificates.length && !panel.certificate) {
     const latest = state.certificates.map(({ notAfter }) => notAfter).sort().at(-1);
@@ -397,6 +409,7 @@ const failures = {
   busy: 'busy',
   unreachable: 'interrupted',
   'not-running': 'appStopped',
+  'unsupported-form': 'unsupportedForm',
   'write-failed': 'writeFailed',
 };
 
@@ -459,9 +472,17 @@ async function finishSigning() {
   if (signing?.state === 'done') {
     showCopy(signing.result, 'downloadStarted');
     await download();
+  } else if (signing?.state === 'failed') {
+    await signingFailed(signing.error);
   } else if (signing) {
-    await signingFailed(signing.error ?? 'cancelled');
+    await copyIsGone();
   }
+}
+
+/** For when another tab has closed or replaced the document too early. */
+async function copyIsGone() {
+  const { name } = pdf;
+  await catchUp(() => t('copyGone', { name }));
 }
 
 /** Resolves with the final SignStatus, or with null if the server is gone. */
@@ -510,6 +531,8 @@ function signingNews(code) {
       return NO_NEWS;
     return { text: t(panel.certificates.length > 1 ? 'chooseCertificate' : 'certificateChanged'), failed: true };
   }
+  if (code === 'damaged-page')
+    return { text: t('damagedPage', { page: placement.page + 1 }), failed: true };
   return { text: t(failures[code] ?? 'internal'), failed: true };
 }
 
@@ -533,7 +556,11 @@ async function download() {
   try {
     wanted.url ??= URL.createObjectURL(await api.getResult());
   } catch (error) {
-    if (copy === wanted && !await isOver(error))
+    if (copy !== wanted || await isOver(error))
+      return;
+    if (error.code === 'no-result')
+      await copyIsGone();
+    else
       say('delivery', t('downloadFailed', copy));
     return;
   }
@@ -555,7 +582,8 @@ $('save').addEventListener('click', async () => {
     $('save').hidden = true;
     $('save-result').textContent = t('savedTo', { path });
   } catch (error) {
-    if (!await isOver(error))
+    // Without the server, the copy that was fetched can still be downloaded.
+    if (copy.url || !await isOver(error))
       $('save-result').textContent = t('saveFailed');
   }
 });

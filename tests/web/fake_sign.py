@@ -42,6 +42,7 @@ HEADERS = {
 }
 LARGEST = 200 * 1024 * 1024
 NOTHING = {"state": "idle", "error": None, "result": None}
+ORDINARY = {"refetched": False, "changesForbidden": False, "xfa": False, "attachments": [], "signatures": []}
 
 STEFAN = {"id": "a1" * 32, "label": "Ștefan Țăranu-Test", "name": "Ștefan Țăranu-Test",
           "issuer": "vTOKEN Test Qualified CA", "notAfter": "2027-12-20T10:00:00Z", "expired": False}
@@ -77,7 +78,7 @@ class FakeSign:
         self.certificates = [STEFAN]
         self.prefs = {}
         self.file_problem = None  # {"name": …, "error": …} of a file that could not be opened at the start
-        self.about = {}           # by document name: password, signatures, fields
+        self.about = {}           # by document name: password, damagedPages, fields, and what is in ORDINARY
         # How things go.
         self.outcome = "done"  # of signing: "done", an error code, or None to wait for finish()
         self.refusals = {}     # "PUT /api/document": (status, code), for the next such request only
@@ -142,11 +143,13 @@ class FakeSign:
         pages = [{"width": float(w), "height": float(h)} if turn in ("0", "180") else
                  {"width": float(h), "height": float(w)} for (w, h), turn in zip(sizes, turns, strict=True)]
         about = self.about.get(name, {})
+        for index, page in enumerate(pages):
+            page["damaged"] = index in about.get("damagedPages", [])
         self._documents += 1
-        self.document = {"id": self._documents, "path": path, "name": name, "size": len(data), "onDisk": on_disk, "pages": pages,
-                         "turned": [turn in ("90", "270") for turn in turns],
-                         "password": about.get("password"), "signatures": about.get("signatures", []),
-                         "fields": [{"rotation": 0} | field for field in about.get("fields", [])]}
+        self.document = ORDINARY | about | {
+            "id": self._documents, "path": path, "name": name, "size": len(data), "onDisk": on_disk, "pages": pages,
+            "turned": [turn in ("90", "270") for turn in turns], "password": about.get("password"),
+            "fields": [{"rotation": 0} | field for field in about.get("fields", [])]}
         self.signing = dict(NOTHING)
         self._result = None
 
@@ -247,9 +250,11 @@ class FakeSign:
             return None
         document = self.document
         answer = {"id": document["id"], "name": document["name"], "size": document["size"],
-                  "canSaveNextToOriginal": document["onDisk"], "needsPassword": bool(document["password"])}
+                  "canSaveNextToOriginal": document["onDisk"], "refetched": document["refetched"],
+                  "needsPassword": bool(document["password"])}
         if not document["password"]:
-            answer |= {part: document[part] for part in ("pages", "signatures", "fields")}
+            answer |= {part: document[part] for part in (
+                "changesForbidden", "xfa", "attachments", "pages", "signatures", "fields")}
         return answer
 
     async def _put_document(self, request):
@@ -285,7 +290,7 @@ class FakeSign:
     async def _page(self, request):
         document = self._current(int(request.query["document"]))
         index, width = int(request.match_info["index"]), int(request.query["width"])
-        if not 50 <= width <= 3000 or not 0 <= index < len(document["pages"]):
+        if not 50 <= width <= 3000 or not 0 <= index < len(document["pages"]) or document["pages"][index]["damaged"]:
             self._wrong(f"page {index} at width {width}")
         async with self._artist:  # Like the real one, which has one thread for this.
             await asyncio.sleep(self.page_time)
@@ -312,7 +317,8 @@ class FakeSign:
 
     def _check(self, body):
         """The SignRequest has to be exactly what docs/design.md describes."""
-        self._current(body.get("document"))
+        if self._current(body.get("document"))["changesForbidden"]:
+            self._wrong("a signature that is not allowed")
         if set(body) != {"document", "certificate", "format", "reason", "location", "field", "appearance"}:
             self._wrong(f"SignRequest with {sorted(body)}")
         if body["format"] not in ("pkcs7", "pades") or not isinstance(body["reason"], str) \
@@ -333,6 +339,8 @@ class FakeSign:
         if appearance["page"] not in range(len(self.document["pages"])) or not appearance["text"].strip() \
                 or not 1 <= appearance["fontSize"] <= 72:
             self._wrong(f"appearance {appearance}")
+        if self.document["pages"][appearance["page"]]["damaged"]:
+            raise Refusal(400, "damaged-page")
 
     async def _sign_status(self, request):
         return web.json_response(self.signing)

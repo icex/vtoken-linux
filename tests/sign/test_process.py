@@ -70,9 +70,32 @@ class StartTest(SignTest):
         self.assertEqual(result.returncode, 1)
         self.assertIn("cannot open a browser", result.stderr)
 
+    def test_log(self):
+        """What happened is in the file of the app, but not whose documents these are."""
+        del self.home.env["QT_FORCE_STDERR_LOGGING"]
+        server = self.open(self.home.document(pdfs.document(), "Contract secret.pdf"), "--refetched")
+        self.assertTrue(server.state["document"]["refetched"])
+        server.sign(reason="Motiv ascuns")
+        self.assertEqual(server.outcome()["state"], "done")
+        server.put_document(b"text", "Alt secret.pdf")
+        self.assertFalse(server.put_document(pdfs.document()).json["refetched"])
+        (self.home.path / "lib/vtoken" / MODULE.name).unlink()
+        result = self.run_program()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("vtoken-sign: cannot load", result.stderr)  # also without a terminal
+
+        path = self.home.path / ".local/state/vtoken/vtoken.log"
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        log = path.read_text()
+        for words in ("Poppler 2", "Document 1: ", "1 pages", "Signing document 1: ", "Signed: ", "opened: not-a-pdf",
+                      "Failed: cannot load"):
+            self.assertIn(words, log)
+        for secret in ("ecret", "Motiv", "ranu", server.code):
+            self.assertNotIn(secret, log)
+
     def test_usage(self):
         for arguments, status in ((["--help"], 0), (["--version"], 0), (["--nothing"], 2), (["a.pdf", "b.pdf"], 2),
-                                  (["--take"], 2), (["--name", "x.pdf"], 2), (["--name"], 2)):
+                                  (["--take"], 2), (["--refetched"], 2), (["--name", "x.pdf"], 2), (["--name"], 2)):
             with self.subTest(arguments):
                 result = self.run_program(*arguments)
                 self.assertEqual(result.returncode, status)
@@ -113,7 +136,7 @@ class EndTest(SignTest):
     def test_nothing_is_left_behind(self):
         def files():
             return {path: path.is_file() and path.read_bytes() for path in self.home.path.rglob("*")
-                    if path != self.home.opened}
+                    if path != self.home.opened and not path.is_relative_to(self.home.path / ".local")}
         before = files()
         server = Server(self.home).open_session()
         self.addCleanup(server.process.wait)
@@ -123,6 +146,8 @@ class EndTest(SignTest):
         self.assertEqual(server.outcome()["state"], "done")
         # Not even while it runs, so it does not matter how it ends.
         self.assertEqual(files(), before)
+        kept = [path for path in (self.home.path / ".local").rglob("*") if path.is_file()]
+        self.assertEqual(kept, [self.home.path / ".local/state/vtoken/vtoken.log"])
 
 
 class CertificateStoreTest(SignTest):

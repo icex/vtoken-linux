@@ -179,6 +179,36 @@ class SignatureTest(SignTest):
         self.sign(server)
         self.assertEqual(server.get("/api/sign")["result"]["signature"]["field"], "Signature3")
 
+    def test_every_kind_of_form(self):
+        """Other programs find the signature only if the form in the catalog lists its field."""
+        fields = [Field("Client", rect=(100, 300, 300, 350)), Field("Name", kind="Tx")]
+        for index in pdfs.INDEXES:
+            for form in pdfs.FORMS:
+                original = pdfs.document(fields=fields, index=index, form=form)
+                server = self.open()
+                for name in (None, "Client"):
+                    with self.subTest(index=index, form=form, field=name):
+                        server.put_document(original)
+                        pdf = self.sign(server, field=name, appearance=APPEARANCE)
+                        self.assertTrue(pdf.startswith(original))
+                        self.assertEqual(judge.signature_in_form(pdf), name or "Signature1")
+                        self.assertRegex(pdf[len(original):], rb"/SigFlags 3")
+                        self.assertMadeBy(judge.signatures(pdf)[0], "user")
+
+    def test_encrypted_form(self):
+        original = pdfs.document(fields=[Field("Name", kind="Tx")], form="own list", password="", owner="x")
+        server = self.open()
+        server.put_document(original)
+        self.assertMadeBy(judge.signatures(self.sign(server))[0], "user")
+
+    def test_damaged_pages(self):
+        server = self.open()
+        server.put_document(pdfs.document([Page(), None]))
+        self.assertEqual(server.sign(appearance=APPEARANCE | {"page": 1}).error, (400, "damaged-page"))
+        for appearance in (None, APPEARANCE):
+            with self.subTest(appearance):
+                self.assertMadeBy(judge.signatures(self.sign(server, appearance=appearance))[0], "user")
+
     def test_documents_that_need_care(self):
         for name, original, password in (
                 ("damaged", pdfs.with_broken_index(pdfs.document()), None),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "token.h"
 
+#include "certificatename.h"
 #include "vtoken_ipc.h"
 
 #include <QCryptographicHash>
@@ -64,8 +65,8 @@ QList<Certificate> listCertificates()
             .id = QCryptographicHash::hash(info.certificateData(), QCryptographicHash::Sha256),
             .nickname = info.nickName(),
             .label = info.nickName().sliced(info.nickName().indexOf(QLatin1Char(':')) + 1),
-            .name = info.subjectInfo(Poppler::CertificateInfo::CommonName),
-            .issuer = info.issuerInfo(Poppler::CertificateInfo::CommonName),
+            .name = withoutEscapes(info.subjectInfo(Poppler::CertificateInfo::CommonName)),
+            .issuer = withoutEscapes(info.issuerInfo(Poppler::CertificateInfo::CommonName)),
             .notAfter = info.validityEnd(),
         });
     }

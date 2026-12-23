@@ -70,6 +70,7 @@ class Opening(PageTest):
                 (huge, None, "is larger than 200 MB"),
                 (forbidden, None, "cannot be read"),
                 (fine, (413, "too-large"), "is larger than 200 MB"),
+                (fine, (415, "damaged"), "could not be opened. The file may be damaged"),
                 (fine, (500, "internal"), "could not be opened")):
             with self.subTest(path=path.name, refusal=refusal):
                 if refusal:
@@ -78,6 +79,62 @@ class Opening(PageTest):
                 await self.page.until_text("#notice", f"“{path.name}” {words}")
                 # The document from before is still there.
                 self.assertEqual(await self.page.text("#name"), "contract.pdf")
+
+    async def test_while_another_tab_waits_for_the_code(self):
+        self.requests_may_fail = True
+        await self.open("contract.pdf")
+        self.fake.refusals["PUT /api/document"] = (409, "busy")
+        await self.page.drop_files(self.file("next.pdf", samples.contract()))
+        await self.page.until_text("#notice", "Another signature is still being made. Finish it or cancel it in the "
+                                              "vTOKEN window, then open “next.pdf” again.")
+
+    async def test_what_to_know_before_signing(self):
+        names = ["D112.xml", "", "<b>.xml", "a & b.xml", "5.xml", "6.xml"]
+        self.fake.about = {
+            "again.pdf": {"refetched": True},
+            "form.pdf": {"xfa": True, "attachments": names[:3]},
+            "many.pdf": {"attachments": names}}
+        remarks = "[...document.querySelectorAll('#remarks p')].map(remark => remark.textContent)"
+        await self.open("contract.pdf", width=400, height=800)
+        self.assertEqual(await self.page.run(remarks), [])
+        for name, *expected in (
+                ("again.pdf", "The website has sent this PDF again. Check that it is still the one you want to sign."),
+                ("form.pdf", "This is an interactive form (XFA). You may be signing more than what is shown here, so "
+                             "check the form first in the program in which it was filled in.",
+                 "Files attached to this document: D112.xml, …, <b>.xml. They are signed along with it."),
+                ("many.pdf", "Files attached to this document: D112.xml, …, <b>.xml, a & b.xml, 5.xml, …. They are "
+                             "signed along with it.")):
+            with self.subTest(name):
+                self.fake.load(name, samples.contract())
+                await self.page.reload()
+                await self.page.until_text("#name", name)
+                self.assertEqual(await self.page.run(remarks), expected)
+                # Also in narrow windows, where the details are closed.
+                x, y, width, height = await self.page.box("#remarks")
+                self.assertTrue(0 <= y < y + height <= 800, (y, height))
+        await self.sign()
+
+    async def test_changes_are_forbidden(self):
+        signature = {"field": "Signature1", "signer": "Ioana Popescu", "time": None, "reason": "", "location": "",
+                     "status": "valid", "coversWholeDocument": True}
+        self.fake.about["final.pdf"] = {"changesForbidden": True, "xfa": True, "attachments": ["a.xml"],
+                                        "signatures": [signature]}
+        await self.open("final.pdf")
+        self.assertEqual(await self.page.text("#remarks"),
+                         "An earlier signature forbids any change to this document, so another signature would make it "
+                         "invalid. Ask whoever signed it for a version that can still be signed.")
+        self.assertIn("Ioana Popescu", await self.page.text("#signatures"))
+        self.assertTrue(await self.page.run("document.querySelector('#next-step').disabled"))
+        for element in ("#identity", "#place", "#options", "#copy-note", "#notice"):
+            self.assertEqual(await self.page.text(element), "", element)
+        self.assertFalse(await self.page.run("document.querySelector('#signature').checkVisibility()"))
+        # Scrolling, zooming and the clock do not mind that there is no signature to be placed.
+        await self.page.click("#next-page")
+        await self.page.click("#zoom-in")
+        await self.page.drop_files(self.file("contract.pdf", samples.contract()))
+        await self.page.until_text("#name", "contract.pdf")
+        self.assertEqual(await self.page.text("#remarks"), "")
+        await self.sign()
 
     async def test_not_a_pdf_at_the_start(self):
         self.requests_may_fail = True

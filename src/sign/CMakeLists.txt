@@ -6,6 +6,7 @@ add_library(vtoken-sign-parts STATIC
     api.cpp
     app.cpp
     background.cpp
+    certificatename.cpp
     commandline.cpp
     documentstore.cpp
     filenames.cpp
@@ -15,6 +16,8 @@ add_library(vtoken-sign-parts STATIC
     lifetime.cpp
     logging.cpp
     pdf.cpp
+    pdfform.cpp
+    pdfstructure.cpp
     peer.cpp
     settings.cpp
     signer.cpp
@@ -25,7 +28,8 @@ add_library(vtoken-sign-parts STATIC
 )
 target_include_directories(vtoken-sign-parts PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(vtoken-sign-parts PUBLIC
-    Qt6::Core Qt6::Gui PkgConfig::POPPLER_QT6 PkgConfig::NSS PkgConfig::MICROHTTPD Threads::Threads)
+    vtokenlog Qt6::Core Qt6::Gui PkgConfig::POPPLER_QT6 PkgConfig::NSS PkgConfig::MICROHTTPD Threads::Threads
+    ZLIB::ZLIB)
 
 add_executable(vtoken-sign main.cpp web/web.qrc)
 target_link_libraries(vtoken-sign PRIVATE vtoken-sign-parts)

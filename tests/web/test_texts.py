@@ -52,7 +52,9 @@ class Texts(PageTest):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.fake.certificates = [STEFAN, IOANA]
-        self.fake.about["Contract.pdf"] = {"signatures": [SIGNATURE], "fields": [FIELD]}
+        self.fake.about["Contract.pdf"] = {
+            "signatures": [SIGNATURE], "fields": [FIELD], "refetched": True, "xfa": True,
+            "attachments": ["Declaratie_unica_privind_contributiile_sociale_2026_12_varianta_finala.xml", "b.xml"]}
 
     async def every_view(self):
         """Goes through the steps of the page and stops at each."""

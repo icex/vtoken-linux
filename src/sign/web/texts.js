@@ -74,6 +74,12 @@ export const texts = {
     fr: '« {name} » n’a pas pu être ouvert. Le fichier est peut-être endommagé ; essayez avec une autre copie.',
     sq: '“{name}” nuk mund të hapej. Skedari mund të jetë i dëmtuar; provoni me një kopje tjetër.',
   },
+  busyElsewhere: {
+    en: 'Another signature is still being made. Finish it or cancel it in the vTOKEN window, then open “{name}” again.',
+    ro: 'O altă semnătură este în curs. Terminați-o sau renunțați la ea în fereastra vTOKEN, apoi deschideți din nou „{name}”.',
+    fr: 'Une autre signature est en cours. Terminez-la ou annulez-la dans la fenêtre vTOKEN, puis rouvrez « {name} ».',
+    sq: 'Një nënshkrim tjetër është ende në vazhdim. Përfundojeni ose anulojeni në dritaren e vTOKEN, pastaj hapeni përsëri “{name}”.',
+  },
   severalFiles: {
     en: 'Documents are signed one at a time. Drop a single PDF.',
     ro: 'Documentele se semnează pe rând. Trageți un singur PDF.',
@@ -130,6 +136,32 @@ export const texts = {
   },
   tryAgain: { en: 'Try again', ro: 'Încearcă din nou', fr: 'Réessayer', sq: 'Provo përsëri' },
 
+  // What to know before signing
+  changesForbidden: {
+    en: 'An earlier signature forbids any change to this document, so another signature would make it invalid. Ask whoever signed it for a version that can still be signed.',
+    ro: 'O semnătură anterioară interzice orice modificare a documentului, așa că o nouă semnătură ar face-o nevalidă. Cereți semnatarului o versiune care mai poate fi semnată.',
+    fr: 'Une signature antérieure interdit toute modification de ce document : une nouvelle signature la rendrait non valide. Demandez au signataire une version qui peut encore être signée.',
+    sq: 'Një nënshkrim i mëparshëm ndalon çdo ndryshim të dokumentit, prandaj një nënshkrim i ri do ta bënte të pavlefshëm. Kërkojini nënshkruesit një version që mund të nënshkruhet ende.',
+  },
+  refetched: {
+    en: 'The website has sent this PDF again. Check that it is still the one you want to sign.',
+    ro: 'Site-ul a trimis din nou acest PDF. Verificați dacă este în continuare cel pe care vreți să-l semnați.',
+    fr: 'Le site a renvoyé ce PDF. Vérifiez qu’il s’agit toujours de celui que vous voulez signer.',
+    sq: 'Faqja e internetit e dërgoi përsëri këtë PDF. Kontrolloni që është ende ai që doni të nënshkruani.',
+  },
+  xfa: {
+    en: 'This is an interactive form (XFA). You may be signing more than what is shown here, so check the form first in the program in which it was filled in.',
+    ro: 'Acesta este un formular interactiv (XFA). Este posibil să semnați mai mult decât se vede aici, așa că verificați-l întâi în programul în care a fost completat.',
+    fr: 'Ceci est un formulaire interactif (XFA). Vous signez peut-être plus que ce qui est affiché ici : vérifiez-le d’abord dans le programme où il a été rempli.',
+    sq: 'Ky është një formular interaktiv (XFA). Mund të nënshkruani më shumë sesa shfaqet këtu, prandaj kontrollojeni më parë në programin ku është plotësuar.',
+  },
+  attachments: {
+    en: 'Files attached to this document: {names}. They are signed along with it.',
+    ro: 'Fișiere atașate documentului: {names}. Se semnează odată cu el.',
+    fr: 'Fichiers joints à ce document : {names}. Ils sont signés avec lui.',
+    sq: 'Skedarë bashkëngjitur dokumentit: {names}. Nënshkruhen bashkë me të.',
+  },
+
   // Signatures that are already there
   signedBy: { en: 'Already signed by', ro: 'Semnat deja de', fr: 'Déjà signé par', sq: 'Nënshkruar tashmë nga' },
   unknownSigner: {
@@ -139,6 +171,12 @@ export const texts = {
     sq: 'Nënshkrues i panjohur',
   },
   valid: { en: 'Valid signature', ro: 'Semnătură validă', fr: 'Signature valide', sq: 'Nënshkrim i vlefshëm' },
+  earlier: {
+    en: 'Valid for an earlier version of this document. What was added or changed since then is not covered.',
+    ro: 'Validă pentru o versiune anterioară a documentului. Ce s-a adăugat sau s-a modificat de atunci nu este acoperit.',
+    fr: 'Valable pour une version antérieure de ce document. Ce qui a été ajouté ou modifié depuis n’est pas couvert.',
+    sq: 'I vlefshëm për një version të mëparshëm të dokumentit. Ajo që është shtuar ose ndryshuar që atëherë nuk mbulohet.',
+  },
   invalid: {
     en: 'Not valid: what was signed has been changed or damaged',
     ro: 'Nu este validă: conținutul semnat a fost modificat sau deteriorat',
@@ -146,22 +184,16 @@ export const texts = {
     sq: 'I pavlefshëm: përmbajtja e nënshkruar është ndryshuar ose dëmtuar',
   },
   checkNote: {
-    en: 'This is only about whether the content has changed, not about who issued the certificate.',
-    ro: 'Se verifică doar dacă s-a schimbat conținutul, nu și cine a emis certificatul.',
-    fr: 'Seule l’intégrité du contenu est vérifiée, pas l’émetteur du certificat.',
-    sq: 'Kontrollohet vetëm nëse ka ndryshuar përmbajtja, jo kush e ka lëshuar certifikatën.',
+    en: 'Only the signed content is checked here, not who issued the certificate.',
+    ro: 'Se verifică doar conținutul semnat, nu și cine a emis certificatul.',
+    fr: 'Seul le contenu signé est vérifié, pas l’émetteur du certificat.',
+    sq: 'Kontrollohet vetëm përmbajtja e nënshkruar, jo kush e ka lëshuar certifikatën.',
   },
   unknown: {
     en: 'This signature could not be checked',
     ro: 'Semnătura nu a putut fi verificată',
     fr: 'Cette signature n’a pas pu être vérifiée',
     sq: 'Ky nënshkrim nuk mund të verifikohej',
-  },
-  extendedLater: {
-    en: 'Something was added to the document afterwards, such as another signature.',
-    ro: 'Ulterior s-a mai adăugat ceva în document, de exemplu altă semnătură.',
-    fr: 'Le document a été complété par la suite, par exemple par une autre signature.',
-    sq: 'Dokumentit i është shtuar diçka më pas, për shembull një nënshkrim tjetër.',
   },
 
   // Who signs
@@ -377,6 +409,18 @@ export const texts = {
     fr: 'La signature n’a pas pu être créée ; la fenêtre vTOKEN dit pourquoi. Le code était peut-être faux, ou webSIGN injoignable. Appuyez sur Signer pour réessayer.',
     sq: 'Nënshkrimi nuk mund të krijohej; dritarja e vTOKEN tregon arsyen. Ndoshta kodi ishte i gabuar ose webSIGN nuk mund të arrihej. Shtypni Nënshkruaj për të provuar përsëri.',
   },
+  damagedPage: {
+    en: 'Page {page} is damaged, so the signature cannot be placed there. Move it to another page.',
+    ro: 'Pagina {page} este deteriorată, așa că semnătura nu poate fi pusă acolo. Mutați-o pe altă pagină.',
+    fr: 'La page {page} est endommagée : la signature ne peut pas y être placée. Déplacez-la sur une autre page.',
+    sq: 'Faqja {page} është e dëmtuar, prandaj nënshkrimi nuk mund të vendoset aty. Zhvendoseni në një faqe tjetër.',
+  },
+  unsupportedForm: {
+    en: 'The form in this document is built in a way that vTOKEN cannot sign. Print the document to a new PDF, then sign that one.',
+    ro: 'Formularul din acest document este construit într-un mod pe care vTOKEN nu îl poate semna. Tipăriți documentul într-un PDF nou, apoi semnați-l pe acela.',
+    fr: 'Le formulaire de ce document est construit d’une manière que vTOKEN ne peut pas signer. Imprimez le document dans un nouveau PDF, puis signez celui-ci.',
+    sq: 'Formulari i këtij dokumenti është ndërtuar në një mënyrë që vTOKEN nuk mund ta nënshkruajë. Printojeni dokumentin në një PDF të ri, pastaj nënshkruani atë.',
+  },
   writeFailed: {
     en: 'The signed copy could not be written. Check that there is free disk space, then press Sign again.',
     ro: 'Copia semnată nu a putut fi scrisă. Verificați dacă mai este loc pe disc, apoi apăsați din nou Semnează.',
@@ -406,6 +450,12 @@ export const texts = {
     ro: 'Între timp documentul a fost închis. Alegeți-l din nou pentru a-l semna.',
     fr: 'Le document a été fermé entre-temps. Choisissez-le de nouveau pour le signer.',
     sq: 'Ndërkohë dokumenti është mbyllur. Zgjidheni përsëri për ta nënshkruar.',
+  },
+  copyGone: {
+    en: '“{name}” was closed or replaced in another tab before the signed copy arrived here. Open it and sign it again.',
+    ro: '„{name}” a fost închis sau înlocuit în altă filă înainte ca aici să ajungă copia semnată. Deschideți-l și semnați-l din nou.',
+    fr: '« {name} » a été fermé ou remplacé dans un autre onglet avant que la copie signée n’arrive ici. Rouvrez-le et signez-le de nouveau.',
+    sq: '“{name}” u mbyll ose u zëvendësua në një skedë tjetër para se kopja e nënshkruar të mbërrinte këtu. Hapeni dhe nënshkruajeni përsëri.',
   },
   appNotOpened: {
     en: 'vTOKEN could not be opened from here. Start it from the application menu.',

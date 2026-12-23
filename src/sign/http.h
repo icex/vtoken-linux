@@ -32,6 +32,7 @@ struct HttpError {
 
 namespace errors {
 inline constexpr HttpError badRequest{400, "bad-request"};
+inline constexpr HttpError damagedPage{400, "damaged-page"};
 inline constexpr HttpError forbidden{403, "forbidden"};
 inline constexpr HttpError badCode{403, "bad-code"};
 inline constexpr HttpError wrongPassword{403, "wrong-password"};
@@ -41,10 +42,12 @@ inline constexpr HttpError noResult{404, "no-result"};
 inline constexpr HttpError unknownCertificate{404, "unknown-certificate"};
 inline constexpr HttpError wrongMethod{405, "wrong-method"};
 inline constexpr HttpError busy{409, "busy"};
+inline constexpr HttpError changesForbidden{409, "changes-forbidden"};
 inline constexpr HttpError otherDocument{409, "other-document"};
 inline constexpr HttpError noPath{409, "no-path"};
 inline constexpr HttpError tooLarge{413, "too-large"};
 inline constexpr HttpError notAPdf{415, "not-a-pdf"};
+inline constexpr HttpError damaged{415, "damaged"};
 inline constexpr HttpError internal{500, "internal"};
 inline constexpr HttpError writeFailed{500, "write-failed"};
 } // namespace errors

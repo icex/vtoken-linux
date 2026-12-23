@@ -17,8 +17,8 @@
 //   {"event":"delivered","requester":PROGRAM,"document":TEXT}
 //
 // PHASE, PROBLEM and METHOD are called as in src/core/state.h. Codes are never
-// printed. The log goes to the usual file and to stderr. SIGTERM and SIGINT end
-// it like Exit in the app's menu.
+// printed. The log goes to the usual file, and warnings to stderr as well. SIGTERM
+// and SIGINT end it like Exit in the app's menu.
 #include "coreagent.h"
 #include "log.h"
 #include "paths.h"

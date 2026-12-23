@@ -172,6 +172,25 @@ async def earlier_signatures(stage):
 
 
 @state
+async def remarks(stage):
+    stage.fake.about[CONTRACT] = {"refetched": True, "xfa": True, "attachments": ["D112_12_2026.xml", "Anexa 1.pdf"]}
+    await stage.contract()
+
+
+@state
+async def changes_forbidden(stage):
+    stage.fake.about[CONTRACT] = {"changesForbidden": True, "signatures": SIGNATURES[:1]}
+    await stage.contract()
+    await stage.details()
+
+
+@state
+async def damaged_page(stage):
+    stage.fake.about[CONTRACT] = {"damagedPages": [0]}
+    await stage.contract()
+
+
+@state
 async def fields(stage):
     stage.fake.about[CONTRACT] = {"fields": FIELDS}
     await stage.at_the_signature()

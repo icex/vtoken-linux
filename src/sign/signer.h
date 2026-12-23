@@ -47,6 +47,7 @@ enum class SigningProblem {
     NotRunning,
     CertificateGone,
     Refused, ///< the app could not get the signature, or not in time
+    UnsupportedForm, ///< the signature was made, but other programs would not find it in the document
     WriteFailed,
     Internal,
 };

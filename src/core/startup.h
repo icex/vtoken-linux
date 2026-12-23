@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <QString>
+#include "logfile.h"
 
 namespace vtoken {
 
-/// Call first thing in main(). Turns off core dumps, which could contain the
-/// access token, and starts the log file.
+/// Call first thing in main().
 void prepareProcess();
-
-QString logFilePath();
 
 } // namespace vtoken

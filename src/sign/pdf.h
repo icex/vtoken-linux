@@ -10,6 +10,7 @@
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
+#include <QStringList>
 
 #include <memory>
 
@@ -41,21 +42,36 @@ struct EmptyField {
     int rotation = 0; ///< how far text in it will be turned as displayed: clockwise, in degrees
 };
 
+struct PageLayout {
+    QSizeF size;            ///< in points, as displayed: cropped and rotated
+    bool isDamaged = false; ///< it cannot be read, and its size is a guess
+};
+
 struct PdfContent {
-    QList<QSizeF> pages; ///< in points, as displayed: cropped and rotated
+    QList<PageLayout> pages;
     QList<Signature> signatures;
     QList<EmptyField> emptyFields;
+    QStringList attachments;     ///< the names of files inside of the document
+    bool isXfaForm = false;      ///< the pages may be only a substitute for its real content
+    bool forbidsChanges = false; ///< another signature would invalidate an earlier one
 };
 
 /// Prepares Poppler, and NSS for it. Call this first, before there are threads.
 /// Throws std::runtime_error.
 void initialisePoppler();
 
-/// Null if this is not a PDF, or is damaged beyond repair. If the password is
-/// missing or wrong, the document is returned locked.
+/// Null if this is not a PDF, or so damaged that not a single page can be read.
+/// If the password is missing or wrong, the document is returned locked.
 std::unique_ptr<Poppler::Document> openPdf(const QByteArray &pdf, const QByteArray &password);
 
-PdfContent readContent(const Poppler::Document &document);
+/// Of a document that is not locked. Negative if there is none.
+int firstReadablePage(const Poppler::Document &document);
+
+/// All signatures, checked. Empty if the document cannot be opened.
+QList<Signature> readSignatures(const QByteArray &pdf, const QByteArray &password);
+
+/// `document` is what openPdf() has returned for the others.
+PdfContent readContent(const Poppler::Document &document, const QByteArray &pdf, const QByteArray &password);
 
 /// The page as a PNG. Pages of extreme proportions come out narrower than
 /// asked for. Empty if the page cannot be drawn.

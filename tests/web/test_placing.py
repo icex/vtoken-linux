@@ -225,6 +225,23 @@ class Placing(PageTest):
         await self.assert_place(0, 1 - 208 / width, 1 - 72 / height, 180 / width, 44 / height)
         self.assertEqual(await self.page.text("#move-here"), "")
 
+    async def test_damaged_pages(self):
+        self.requests_may_fail = True
+        self.fake.about["contract.pdf"] = {"damagedPages": [0, 2]}
+        await self.open("contract.pdf")
+        # Nothing to click there: asking again would not help.
+        self.assertEqual(await self.page.text(".page:nth-child(1)"), "This page could not be displayed.")
+        await self.show()
+        width, height = A4
+        await self.assert_place(1, 1 - 208 / width, 1 - 72 / height, 180 / width, 44 / height)
+        await self.focus()
+        await self.page.press("PageDown")
+        await self.page.click("#next-step")
+        await self.page.until_text("#notice", "Page 3 is damaged, so the signature cannot be placed there.")
+        await self.focus()
+        await self.page.press("PageUp")
+        await self.assert_signed_there()
+
     async def test_rotated_pages(self):
         await self.open_at_the_signature("rotated.pdf", samples.rotated())
         await self.page.resize(1280, 1300)

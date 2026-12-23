@@ -7,6 +7,7 @@ import pathlib
 import re
 import subprocess
 import tempfile
+import zlib
 
 _SIGNATURE = re.compile(rb"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]")
 
@@ -32,6 +33,39 @@ def signatures(pdf):
         end = start2 + length2
         found.append(Signature(kind.decode(), end, pdf[:length] + pdf[start2:end], bytes.fromhex(between[1:-1].decode())))
     return found
+
+
+def signature_in_form(pdf):
+    """Name of the field with the last signature, looked up from the catalog as
+    most programs do it. None if the form does not lead there. Can read what
+    Poppler and pdfs.py write."""
+    objects = b""
+    for stream in re.finditer(rb"/Type /ObjStm /N \d+ /First (\d+).*?stream\n", pdf, re.S):
+        packed, first = zlib.decompressobj().decompress(pdf[stream.end():]), int(stream[1])
+        numbers = list(map(int, packed[:first].split()))
+        ends = [*numbers[3::2], len(packed) - first]
+        for number, position, end in zip(numbers[::2], numbers[1::2], ends):
+            objects += b"\n%d 0 obj\n%s\nendobj\n" % (number, packed[first + position:first + end])
+    objects += pdf
+
+    def last(number):
+        return re.findall(rb"(?:^|\n)%d 0 obj(.*?)endobj" % number, objects, re.S)[-1]
+
+    def value(dictionary, key):
+        """An array or a dictionary, wherever it is."""
+        text = dictionary[dictionary.index(key) + len(key):]
+        reference = re.match(rb"\s*(\d+) 0 R", text)
+        return last(int(reference[1])) if reference else text
+
+    catalog = last(int(re.findall(rb"/Root (\d+) 0 R", pdf)[-1]))
+    listed = re.match(rb"\s*\[([^]]*)\]", value(value(catalog, b"/AcroForm"), b"/Fields"))[1]
+    for number in map(int, re.findall(rb"(\d+) 0 R", listed)):
+        field = last(number)
+        signature = re.search(rb"/V (\d+) 0 R", field)
+        if signature and (found := _SIGNATURE.search(last(int(signature[1])))):
+            if int(found[3]) + int(found[4]) == len(pdf):
+                return re.search(rb"/T \(([^)]*)\)", field)[1].decode("latin-1")
+    return None
 
 
 def signer(signature, root):
