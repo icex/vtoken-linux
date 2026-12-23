@@ -1,0 +1,17 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<RCC>
+    <qresource prefix="/web">
+        <file>alive.js</file>
+        <file>api.js</file>
+        <file>icon.svg</file>
+        <file>index.html</file>
+        <file>main.js</file>
+        <file>panel.js</file>
+        <file>placement.js</file>
+        <file>stamp.js</file>
+        <file>style.css</file>
+        <file>texts.js</file>
+        <file>toolbar.js</file>
+        <file>viewer.js</file>
+    </qresource>
+</RCC>

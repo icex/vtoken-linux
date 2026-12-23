@@ -1,0 +1,726 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Colours and proportions follow KDE's Breeze, light and dark; the accent is
+ * the one of the app. The motif of the page is a sheet of paper with a blue
+ * mark at the bottom right: where the document goes, and the signature on it.
+ */
+
+:root {
+  color-scheme: light dark;
+  --accent: #007fff;
+  --accent-pressed: #003fbf;
+  --link: light-dark(#005fc4, #6db5ff);
+  --window: light-dark(#eff0f1, #202326);
+  --raised: light-dark(#fcfcfc, #292c30);
+  --field: light-dark(#ffffff, #141618);
+  --desk: light-dark(#d5d8da, #141618);
+  --text: light-dark(#232629, #fcfcfc);
+  --quiet: light-dark(#535b62, #b3bac1);
+  --line: light-dark(#c3c7ca, #45494d);
+  --edge: light-dark(#80878c, #757b81);
+  --valid: light-dark(#1a7a40, #54d186);
+  --invalid: light-dark(#b3242f, #ff8d94);
+  --unknown: light-dark(#8a4f00, #f7ae5e);
+
+  font: 15px/1.45 system-ui, "Noto Sans", sans-serif;
+  color: var(--text);
+  background: var(--window);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body,
+h1,
+h2,
+p,
+ul,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+/* Titles only take the focus to be read aloud. */
+h1:focus,
+h2:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* Controls */
+
+button,
+select,
+input[type="text"],
+input[type="password"] {
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  min-height: 34px;
+  padding: 4px 10px;
+}
+
+input[type="text"],
+input[type="password"] {
+  background: var(--field);
+}
+
+select {
+  text-overflow: ellipsis;
+}
+
+button:hover:enabled,
+select:hover:enabled {
+  border-color: var(--link);
+}
+
+button:active:enabled {
+  background: color-mix(in srgb, var(--accent) 20%, var(--raised));
+}
+
+button:disabled,
+select:disabled {
+  opacity: 0.55;
+}
+
+.primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: transparent;
+  font-size: 19px;
+  font-weight: 700;
+  min-height: 48px;
+  padding: 8px 24px;
+}
+
+.primary:hover:enabled,
+.primary:active:enabled {
+  background: var(--accent-pressed);
+  border-color: transparent;
+}
+
+.primary:disabled {
+  color: light-dark(#fff, #9a9c9e);
+  background: light-dark(#bfbfbf, #46494c);
+  opacity: 1;
+}
+
+.link {
+  color: var(--link);
+  background: none;
+  border: 0;
+  min-height: 0;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link:active:enabled {
+  background: none;
+}
+
+input[type="radio"] {
+  accent-color: var(--accent);
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 3px 8px 0 0;
+  flex: none;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dots {
+  width: 36px;
+  height: 36px;
+  fill: var(--accent);
+  animation: turn 1.6s steps(8) infinite;
+}
+
+@keyframes turn {
+  to { rotate: 1turn; }
+}
+
+.quiet {
+  color: var(--quiet);
+  font-size: 13.5px;
+}
+
+.problem:empty,
+#notice:empty,
+#save-result:empty {
+  display: none;
+}
+
+.problem {
+  color: var(--invalid);
+}
+
+/* Without a document: one sheet on the desk */
+
+.desk {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px 16px;
+  background: var(--desk);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 25rem);
+  min-height: min(33rem, 100dvh - 48px);
+  padding: 40px 36px 36px;
+  background: light-dark(#fff, #292c30);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.sheet h1 {
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.sheet .primary {
+  align-self: end;
+}
+
+.sheet > .primary,
+.sheet > .buttons {
+  margin-top: auto;
+}
+
+.awaiting {
+  border: 2px dashed var(--edge);
+}
+
+.promise {
+  display: flex;
+  gap: 10px;
+  color: var(--quiet);
+  font-size: 13.5px;
+}
+
+.promise .icon {
+  margin-top: 2px;
+}
+
+#opening .sheet,
+#drop .sheet {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+#password-form label {
+  margin-bottom: -12px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+#drop {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: color-mix(in srgb, var(--desk) 80%, transparent);
+  /* If it became the target of the drag, the browser would forget that the
+     drop was welcome. */
+  pointer-events: none;
+}
+
+#drop .sheet {
+  border-color: var(--accent);
+  border-style: solid;
+  font-size: 20px;
+}
+
+/* With a document: tools above, choices to the right */
+
+#workspace {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 21rem;
+  height: 100dvh;
+}
+
+header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px 20px;
+  padding: 6px 12px 6px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+#name {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+}
+
+#open-another {
+  flex: none;
+  margin-right: auto;
+}
+
+.tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tools button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  padding: 0;
+}
+
+#page-count {
+  white-space: nowrap;
+}
+
+#page {
+  width: 3.4em;
+  padding-inline: 7px;
+  text-align: right;
+}
+
+#pages {
+  position: relative;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  display: grid;
+  grid-auto-rows: max-content;
+  justify-content: safe center;
+  gap: 16px;
+  padding: 16px;
+  background: var(--desk);
+}
+
+#pages:focus-visible {
+  outline-offset: -2px;
+}
+
+.page {
+  position: relative;
+  justify-self: center;
+  background: #fff;
+  color: #232629;
+  color-scheme: light;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.page img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.page-failure {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+}
+
+.page-failure button {
+  background: #fcfcfc;
+  color: #232629;
+}
+
+/* The signature on the page */
+
+.signature,
+.field {
+  position: absolute;
+  background: rgb(0 127 255 / 10%);
+  color: #000;
+  outline: 1.5px solid var(--accent);
+}
+
+.signature:focus-visible,
+.field:focus-visible {
+  outline: 3px solid var(--accent);
+}
+
+.signature {
+  scroll-margin: 20px; /* so that the handles are visible as well */
+  cursor: move;
+  touch-action: none;
+}
+
+.signature svg,
+.field svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible; /* or at some sizes an edge of the frame would be missing */
+  pointer-events: none;
+}
+
+.signature text,
+.field text {
+  font-family: Helvetica, Arial, sans-serif;
+  font-kerning: none;
+  white-space: pre;
+  clip-path: view-box; /* What does not fit is not in the file either. */
+}
+
+.signature rect,
+.field rect {
+  fill: none;
+  stroke: #7f8c8d;
+}
+
+.handle {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+}
+
+.handle::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+}
+
+/* A little outside, or they would cover the text when the page is small. */
+.handle[data-corner="nw"] { left: -4px; top: -4px; cursor: nwse-resize; }
+.handle[data-corner="ne"] { left: calc(100% + 4px); top: -4px; cursor: nesw-resize; }
+.handle[data-corner="sw"] { left: -4px; top: calc(100% + 4px); cursor: nesw-resize; }
+.handle[data-corner="se"] { left: calc(100% + 4px); top: calc(100% + 4px); cursor: nwse-resize; }
+
+/* From now on it looks as it will in the file. */
+.locked {
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
+.locked .handle {
+  display: none;
+}
+
+.field {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline-style: dashed;
+  color: #005fc4;
+}
+
+.field:hover:enabled {
+  background: rgb(0 127 255 / 22%);
+}
+
+.field:disabled {
+  opacity: 1;
+}
+
+.field[aria-pressed="true"] {
+  outline-style: solid;
+}
+
+.field[aria-pressed="true"]:disabled {
+  background: none;
+  outline: none;
+}
+
+.field span {
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  font-size: min(1em, 65cqh);
+}
+
+.field[aria-pressed="true"] span {
+  display: none;
+}
+
+/* The choices */
+
+aside {
+  overflow: auto;
+  border-left: 1px solid var(--line);
+}
+
+aside h2,
+legend {
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--quiet);
+}
+
+#details {
+  display: grid;
+  gap: 22px;
+  padding: 18px 20px 4px;
+}
+
+#toggle-details {
+  display: none;
+}
+
+#certificate-name {
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#certificate,
+#field {
+  width: 100%;
+  margin-top: 4px;
+}
+
+ul {
+  list-style: none;
+}
+
+.signer {
+  position: relative;
+  padding: 4px 0 4px 26px;
+  font-size: 13.5px;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.signer .icon {
+  position: absolute;
+  left: 0;
+  top: 7px;
+}
+
+.signer .who {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  unicode-bidi: isolate;
+}
+
+.valid :is(.icon, .verdict) { color: var(--valid); }
+.invalid :is(.icon, .verdict) { color: var(--invalid); }
+.unknown :is(.icon, .verdict) { color: var(--unknown); }
+
+fieldset label {
+  display: flex;
+  align-items: start;
+  padding: 3px 0;
+}
+
+legend {
+  margin-bottom: 4px;
+}
+
+#visible-place {
+  display: flex;
+  gap: 14px;
+  margin: 10px 0 8px;
+}
+
+#visible-place .link {
+  display: block;
+}
+
+#map {
+  position: relative;
+  width: 58px;
+  align-self: start;
+  background: light-dark(#fff, #d5d8da);
+  border: 1px solid var(--edge);
+  cursor: pointer;
+}
+
+#map-box {
+  position: absolute;
+  background: var(--accent);
+  min-height: 3px;
+}
+
+#keyboard-help,
+#workspace:has(.signature:focus-visible) #mouse-help {
+  display: none;
+}
+
+#workspace:has(.signature:focus-visible) #keyboard-help {
+  display: block;
+}
+
+summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+#options > label {
+  display: block;
+  margin-top: 12px;
+}
+
+#options > input {
+  width: 100%;
+  margin-top: 2px;
+}
+
+#options fieldset {
+  margin-top: 14px;
+}
+
+#signatures .quiet {
+  margin-top: 6px;
+}
+
+#action {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px;
+  background: var(--window);
+}
+
+#action .primary {
+  padding-inline: 8px;
+}
+
+#waiting,
+#done {
+  display: grid;
+  gap: 12px;
+  padding: 24px 20px;
+}
+
+#waiting h2,
+#done h2 {
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--text);
+}
+
+#waiting button {
+  justify-self: start;
+}
+
+/* Narrow windows: the choices move below the document and start closed */
+
+@media (width < 760px) {
+  #workspace {
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+
+  /* Two rows: the document, and how it is displayed. */
+  header {
+    flex-wrap: wrap;
+    column-gap: 12px;
+    padding-inline: 16px;
+  }
+
+  #name {
+    flex: 1 1 calc(100% - 12rem);
+  }
+
+  .tools:last-child {
+    flex: 1 1 10rem;
+    min-width: 0;
+    justify-content: end;
+  }
+
+  #zoom {
+    min-width: 0;
+    padding-inline: 8px 4px;
+  }
+
+  aside {
+    max-height: 70dvh;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  #toggle-details {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding: 6px 16px;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    outline-offset: -2px;
+  }
+
+  #toggle-details[aria-expanded="true"] .icon {
+    rotate: 180deg;
+  }
+
+  #toggle-details[aria-expanded="false"] + #details {
+    display: none;
+  }
+
+  #details {
+    padding: 8px 16px 4px;
+  }
+
+  #action {
+    padding: 8px 16px 12px;
+  }
+
+  #waiting,
+  #done {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dots {
+    animation: none;
+  }
+}

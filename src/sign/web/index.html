@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vTOKEN</title>
+  <meta name="viewport" content="width=device-width">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <noscript>This page needs JavaScript. Pagina are nevoie de JavaScript.</noscript>
+
+  <svg hidden>
+    <symbol id="icon-computer" viewBox="0 0 16 16"><path d="M2 3h12v8H2zM5.5 13.5h5M8 11v2.5"/></symbol>
+    <symbol id="icon-up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></symbol>
+    <symbol id="icon-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+    <symbol id="icon-minus" viewBox="0 0 16 16"><path d="M4 8h8"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 16 16"><path d="M4 8h8M8 4v8"/></symbol>
+    <symbol id="icon-valid" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></symbol>
+    <symbol id="icon-invalid" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+    <symbol id="icon-unknown" viewBox="0 0 16 16">
+      <path d="M5.5 6a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6M8 12v.5"/>
+    </symbol>
+    <symbol id="dots" viewBox="0 0 32 32">
+      <circle cx="16" cy="4" r="3"/>
+      <circle cx="24.5" cy="7.5" r="3" opacity=".12"/>
+      <circle cx="28" cy="16" r="3" opacity=".24"/>
+      <circle cx="24.5" cy="24.5" r="3" opacity=".36"/>
+      <circle cx="16" cy="28" r="3" opacity=".48"/>
+      <circle cx="7.5" cy="24.5" r="3" opacity=".6"/>
+      <circle cx="4" cy="16" r="3" opacity=".72"/>
+      <circle cx="7.5" cy="7.5" r="3" opacity=".86"/>
+    </symbol>
+  </svg>
+
+  <!--
+    One <main> is visible at a time. Elements with data-text or data-label get
+    their words from texts.js, those with an id from main.js.
+  -->
+
+  <main id="start" class="desk" hidden>
+    <div class="sheet awaiting">
+      <h1 data-text="startTitle" tabindex="-1"></h1>
+      <p data-text="startText"></p>
+      <p class="promise">
+        <svg class="icon" aria-hidden="true"><use href="#icon-computer"/></svg>
+        <span data-text="staysHere"></span>
+      </p>
+      <p id="start-problem" class="problem" role="alert"></p>
+      <button type="button" class="primary choose-file" data-text="choosePdf"></button>
+    </div>
+  </main>
+
+  <main id="opening" class="desk" hidden>
+    <div class="sheet">
+      <p id="opening-text" role="status"></p>
+      <svg class="dots" aria-hidden="true"><use href="#dots"/></svg>
+    </div>
+  </main>
+
+  <main id="locked" class="desk" hidden>
+    <form id="password-form" class="sheet">
+      <h1 data-text="passwordTitle" tabindex="-1"></h1>
+      <p id="password-text"></p>
+      <label for="password" data-text="password"></label>
+      <input id="password" type="password" autocomplete="off" required>
+      <p id="password-problem" class="problem" role="alert"></p>
+      <div class="buttons">
+        <button type="button" class="choose-file" data-text="chooseAnother"></button>
+        <button type="submit" class="primary" data-text="open"></button>
+      </div>
+    </form>
+  </main>
+
+  <main id="expired" class="desk" hidden>
+    <div class="sheet">
+      <h1 data-text="expiredTitle" tabindex="-1"></h1>
+      <p id="expired-text"></p>
+      <p data-text="openFromApp"></p>
+    </div>
+  </main>
+
+  <main id="workspace" hidden>
+    <header>
+      <h1 id="name"></h1>
+      <button type="button" id="open-another" class="choose-file" data-text="openAnother"></button>
+      <div class="tools">
+        <button type="button" id="previous-page" data-label="previousPage">
+          <svg class="icon" aria-hidden="true"><use href="#icon-up"/></svg>
+        </button>
+        <input id="page" type="text" inputmode="numeric" autocomplete="off" data-label="page">
+        <span id="page-count"></span>
+        <button type="button" id="next-page" data-label="nextPage">
+          <svg class="icon" aria-hidden="true"><use href="#icon-down"/></svg>
+        </button>
+      </div>
+      <div class="tools">
+        <button type="button" id="zoom-out" data-label="zoomOut">
+          <svg class="icon" aria-hidden="true"><use href="#icon-minus"/></svg>
+        </button>
+        <select id="zoom" data-label="zoom">
+          <option value="auto" data-text="zoomAuto"></option>
+          <option value="width" data-text="zoomWidth"></option>
+          <option value="page" data-text="zoomPage"></option>
+        </select>
+        <button type="button" id="zoom-in" data-label="zoomIn">
+          <svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="pages" tabindex="0" role="region" data-label="document"></div>
+
+    <aside>
+      <div id="review">
+        <button type="button" id="toggle-details" aria-expanded="false" aria-controls="details">
+          <span data-text="details"></span>
+          <svg class="icon" aria-hidden="true"><use href="#icon-up"/></svg>
+        </button>
+        <div id="details">
+          <section id="signatures">
+            <h2 data-text="signedBy"></h2>
+            <ul id="signature-list"></ul>
+            <p class="quiet" data-text="checkNote"></p>
+          </section>
+
+          <section id="identity">
+            <h2 id="sign-as" data-text="signAs"></h2>
+            <p id="certificate-name"></p>
+            <select id="certificate" aria-labelledby="sign-as"></select>
+            <p id="certificate-date" class="quiet"></p>
+          </section>
+
+          <fieldset id="place">
+            <legend data-text="place"></legend>
+            <label><input type="radio" name="kind" value="box"><span data-text="placeBox"></span></label>
+            <label id="field-option">
+              <input type="radio" name="kind" value="field"><span data-text="placeField"></span>
+            </label>
+            <select id="field" aria-labelledby="field-option"></select>
+            <label><input type="radio" name="kind" value="none"><span data-text="placeNone"></span></label>
+            <div id="visible-place">
+              <div id="map"><span id="map-box"></span></div>
+              <div>
+                <p id="place-page"></p>
+                <button type="button" id="show-place" class="link" data-text="show"></button>
+                <button type="button" id="move-here" class="link"></button>
+              </div>
+            </div>
+            <p id="mouse-help" class="quiet" data-text="mouseHelp"></p>
+            <p id="keyboard-help" class="quiet" data-text="keyboardHelp"></p>
+            <p id="invisible-help" class="quiet" data-text="invisibleHelp"></p>
+          </fieldset>
+
+          <details id="options">
+            <summary data-text="moreOptions"></summary>
+            <label for="reason" data-text="reason"></label>
+            <input id="reason" type="text" maxlength="200">
+            <label for="location" data-text="location"></label>
+            <input id="location" type="text" maxlength="200">
+            <fieldset>
+              <legend data-text="format"></legend>
+              <label><input type="radio" name="format" value="pkcs7"><span data-text="formatPkcs7"></span></label>
+              <label><input type="radio" name="format" value="pades"><span data-text="formatPades"></span></label>
+            </fieldset>
+          </details>
+        </div>
+
+        <div id="action">
+          <p id="notice" role="alert"></p>
+          <button type="button" id="next-step"></button>
+          <p class="quiet" data-text="copyNote"></p>
+        </div>
+      </div>
+
+      <section id="waiting" hidden>
+        <svg class="dots" aria-hidden="true"><use href="#dots"/></svg>
+        <h2 data-text="waitingTitle" tabindex="-1"></h2>
+        <p data-text="waitingText"></p>
+        <button type="button" id="cancel" data-text="cancel"></button>
+      </section>
+
+      <section id="done" hidden>
+        <h2 data-text="doneTitle" tabindex="-1"></h2>
+        <p id="delivery" role="status"></p>
+        <ul id="new-signature"></ul>
+        <button type="button" id="save" data-text="saveNextTo"></button>
+        <p id="save-result" role="status"></p>
+        <button type="button" id="download"></button>
+        <button type="button" id="sign-another" data-text="signAnother"></button>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Lives on one of the pages; placement.js moves it. -->
+  <div id="signature" class="signature" role="application" aria-describedby="keyboard-help" hidden>
+    <svg aria-hidden="true"></svg>
+    <span class="handle" data-corner="nw"></span>
+    <span class="handle" data-corner="ne"></span>
+    <span class="handle" data-corner="sw"></span>
+    <span class="handle" data-corner="se"></span>
+  </div>
+
+  <template id="signature-item">
+    <li class="signer">
+      <svg class="icon" aria-hidden="true"><use/></svg>
+      <p class="who"></p>
+      <p class="when"></p>
+      <p class="reason"></p>
+      <p class="location"></p>
+      <p class="verdict"></p>
+      <p class="later"></p>
+    </li>
+  </template>
+
+  <div id="drop" class="desk" hidden>
+    <p class="sheet awaiting" data-text="dropHere"></p>
+  </div>
+
+  <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+</body>
+</html>
