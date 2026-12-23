@@ -7,9 +7,6 @@ namespace vtoken::sign {
 
 struct CommandLine {
     QString file; ///< absolute; empty if there is none
-    QString name; ///< to show, and to name the signed copy after
-    bool take = false;
-    bool refetched = false;
     bool printUrl = false;
 };
 

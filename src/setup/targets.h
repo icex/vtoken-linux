@@ -12,14 +12,9 @@
 namespace vtoken::setup {
 
 struct Target {
-    enum class Kind {
-        Nss,       ///< paths are NSS databases
-        Extension, ///< paths are native messaging manifests
-    };
     QString id;   ///< for the command line
-    QString name; ///< of the browser, or of all the browsers that share the paths
-    Kind kind;
-    QStringList paths;
+    QString name; ///< of the browser, or of all the browsers that share the databases
+    QStringList paths; ///< of the NSS databases
 };
 
 QList<Target> targets();

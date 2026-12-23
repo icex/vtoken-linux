@@ -2,7 +2,6 @@
 #include "targets.h"
 
 #include "files.h"
-#include "hostmanifest.h"
 #include "nssdatabase.h"
 
 #include <QDir>
@@ -119,19 +118,10 @@ QStringList usedProfiles()
     return used;
 }
 
-State stateOf(Target::Kind kind, const QString &path)
+void setPathConnected(const QString &path, bool connected)
 {
-    return kind == Target::Kind::Nss ? nssdatabase::state(path) : hostmanifest::state(path);
-}
-
-void setPathConnected(Target::Kind kind, const QString &path, bool connected)
-{
-    if (kind == Target::Kind::Nss)
-        connected ? nssdatabase::connect(path) : nssdatabase::disconnect(path);
-    else
-        connected ? hostmanifest::connect(path) : hostmanifest::disconnect(path);
-
-    if (stateOf(kind, path) != (connected ? State::Connected : State::NotConnected))
+    connected ? nssdatabase::connect(path) : nssdatabase::disconnect(path);
+    if (nssdatabase::state(path) != (connected ? State::Connected : State::NotConnected))
         throw Failure(QStringLiteral("Another program changed %1 at the same time. Try again.").arg(path));
 }
 
@@ -146,7 +136,7 @@ QList<Target> targets()
     const QString allNames = names.isEmpty() ? QStringLiteral("Brave, Chromium") : names.join(QStringLiteral(", "));
 
     QList<Target> targets;
-    const Target chromium{QStringLiteral("chromium"), allNames, Target::Kind::Nss, sharedDatabases()};
+    const Target chromium{QStringLiteral("chromium"), allNames, sharedDatabases()};
     // The user may connect first and start the browser later. But if all that has
     // run is a browser that cannot be connected, this would look as if it could.
     const bool isMisleading = browsers.isEmpty() && std::ranges::any_of(knownSandboxes, [](const auto &sandbox) {
@@ -155,15 +145,7 @@ QList<Target> targets()
     if (!isMisleading || state(chromium) != State::NotConnected)
         targets.append(chromium);
     if (const QStringList profiles = usedProfiles(); !profiles.isEmpty())
-        targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), Target::Kind::Nss, profiles});
-    if (!browsers.isEmpty()) {
-        Target extension{QStringLiteral("extension"), allNames, Target::Kind::Extension, {}};
-        for (const Browser &browser : browsers) {
-            extension.paths.append(browser.directory + QStringLiteral("/NativeMessagingHosts/")
-                                   + hostmanifest::fileName());
-        }
-        targets.append(extension);
-    }
+        targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), profiles});
     return targets;
 }
 
@@ -181,7 +163,7 @@ State state(const Target &target)
 {
     QSet<State> states;
     for (const QString &path : target.paths)
-        states.insert(stateOf(target.kind, path));
+        states.insert(nssdatabase::state(path));
     return states.size() == 1 ? *states.cbegin() : State::NotConnected;
 }
 
@@ -191,10 +173,10 @@ bool apply(Change change, const Target &target)
     bool complete = true;
     for (const QString &path : target.paths) {
         try {
-            if (change == Change::DisconnectOurs && stateOf(target.kind, path) == State::OtherInstallation)
+            if (change == Change::DisconnectOurs && nssdatabase::state(path) == State::OtherInstallation)
                 complete = false;
             else
-                setPathConnected(target.kind, path, change == Change::Connect);
+                setPathConnected(path, change == Change::Connect);
         } catch (const Failure &failure) {
             failures.append(QString::fromUtf8(failure.what()));
         }

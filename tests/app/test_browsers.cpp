@@ -7,7 +7,6 @@
 #include "sandbox.h"
 #include "setuptool.h"
 
-#include <QClipboard>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -46,7 +45,6 @@ private Q_SLOTS:
     void changesNothingWithoutAClick();
     void connectsAndDisconnects();
     void offersToReplaceAnotherCopy();
-    void explainsTheExtension();
     void showsAProblemUntilTheNextTry();
     void warnsAboutAMissingModule();
     void mentionsBrowsersThatCannotBeConnected();
@@ -101,14 +99,11 @@ void TestBrowsers::readsTheStatus()
     const SetupTool::Status &status = *m_setup->status();
     QVERIFY(status.moduleExists);
     QVERIFY(!status.autostart);
-    QCOMPARE(status.targets.size(), 3);
+    QCOMPARE(status.targets.size(), 2);
     QCOMPARE(status.targets.at(1).id, Firefox);
     QCOMPARE(status.targets.at(1).name, QStringLiteral("Firefox"));
     QVERIFY(status.targets.at(1).connected);
     QVERIFY(status.targets.at(1).outdated);
-    QVERIFY(!status.targets.at(1).isExtension);
-    QVERIFY(status.targets.at(2).isExtension);
-    QCOMPARE(status.targets.at(2).folder, QStringLiteral("/home/ion/.local/share/vtoken/extension"));
 }
 
 void TestBrowsers::knowsWhenNothingIsConnected_data()
@@ -117,13 +112,9 @@ void TestBrowsers::knowsWhenNothingIsConnected_data()
     QTest::addColumn<bool>("isNothingConnected");
     const QByteArray outdated =
         nothingConnected().replace("\"connected\": false, \"outdated\": false", "\"connected\": true, \"outdated\": true");
-    const QByteArray onlyExtension =
-        someConnected().replace("\"kind\": \"nss\", \"paths\": [], \"connected\": true",
-                                "\"kind\": \"nss\", \"paths\": [], \"connected\": false");
     QTest::newRow("nothing") << nothingConnected() << true;
     QTest::newRow("a browser") << someConnected() << false;
     QTest::newRow("only another copy") << outdated << true;
-    QTest::newRow("only the PDF button") << onlyExtension << true;
 }
 
 void TestBrowsers::knowsWhenNothingIsConnected()
@@ -231,27 +222,6 @@ void TestBrowsers::offersToReplaceAnotherCopy()
     QTRY_VERIFY(!m_setup->isBusy());
     QCOMPARE(m_installation->takeCalls().first(), QStringLiteral("connect ") + Firefox);
     QVERIFY(button(QStringLiteral("disconnect:") + Firefox));
-}
-
-/// The browser does not let anybody else load the extension.
-void TestBrowsers::explainsTheExtension()
-{
-    openDialog();
-    const auto findCopyButton = [this]() -> QPushButton * {
-        const QList<QPushButton *> buttons = m_dialog->findChildren<QPushButton *>();
-        for (QPushButton *candidate : buttons) {
-            if (candidate->isVisible() && candidate->text() == QStringLiteral("Copy the folder's path"))
-                return candidate;
-        }
-        return nullptr;
-    };
-    QVERIFY(!findCopyButton());
-
-    button(QStringLiteral("connect:extension"))->click();
-    QTRY_VERIFY(!m_setup->isBusy());
-    QVERIFY(findCopyButton());
-    findCopyButton()->click();
-    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("/home/ion/.local/share/vtoken/extension"));
 }
 
 void TestBrowsers::showsAProblemUntilTheNextTry()

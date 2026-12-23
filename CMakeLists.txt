@@ -77,8 +77,8 @@ add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:QT_NO_CAST_FROM_ASCII>
     $<$<COMPILE_LANGUAGE:CXX>:QT_NO_KEYWORDS>)
 
 # Order matters: a component may use the targets of those before it.
-set(components src/module src/core src/app src/sign src/browser/host src/setup data po
-    tests/tools tests/mock tests/module tests/core tests/app tests/sign tests/web tests/browser tests/setup
+set(components src/module src/core src/app src/sign src/setup data po
+    tests/tools tests/mock tests/module tests/core tests/app tests/sign tests/web tests/setup
     tests/anaf tests/e2e)
 foreach(component IN LISTS components)
     if(component MATCHES "^tests/" AND NOT BUILD_TESTING)

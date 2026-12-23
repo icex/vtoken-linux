@@ -16,17 +16,14 @@ void write(const QString &path, const QByteArray &content)
         qFatal("Cannot write %s", qPrintable(path));
 }
 
-QByteArray status(const char *chromium, const char *firefox, const char *extension)
+QByteArray status(const char *chromium, const char *firefox)
 {
     return QByteArray(R"json({"module": "/usr/lib/vtoken/libvtoken-pkcs11.so", "moduleExists": true, "autostart": false,
         "targets": [
-          {"id": "chromium", "name": "Brave, Chromium", "kind": "nss", "paths": [], %1},
-          {"id": "firefox", "name": "Firefox", "kind": "nss", "paths": [], %2},
-          {"id": "extension", "name": "Brave, Chromium", "kind": "extension", "paths": [], %3,
-           "folder": "/home/ion/.local/share/vtoken/extension"}]})json")
+          {"id": "chromium", "name": "Brave, Chromium", "paths": [], %1},
+          {"id": "firefox", "name": "Firefox", "paths": [], %2}]})json")
         .replace("%1", chromium)
-        .replace("%2", firefox)
-        .replace("%3", extension);
+        .replace("%2", firefox);
 }
 
 constexpr char Connected[] = R"("connected": true, "outdated": false)";
@@ -78,10 +75,10 @@ void FakeInstallation::addProgram(const QString &name, const QByteArray &script)
 
 QByteArray nothingConnected()
 {
-    return status(NotConnected, NotConnected, NotConnected);
+    return status(NotConnected, NotConnected);
 }
 
 QByteArray someConnected()
 {
-    return status(Connected, Outdated, Connected);
+    return status(Connected, Outdated);
 }

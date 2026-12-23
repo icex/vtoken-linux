@@ -28,6 +28,6 @@ private:
     QTemporaryDir m_prefix;
 };
 
-/// Answers of vtoken-setup: two browsers and the button for PDFs.
+/// Answers of vtoken-setup: two browsers.
 QByteArray nothingConnected();
 QByteArray someConnected();

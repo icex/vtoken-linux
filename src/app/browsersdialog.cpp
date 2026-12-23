@@ -28,9 +28,7 @@ bool isInUse(const SetupTool::Target &target)
 QIcon targetIcon(const SetupTool::Target &target)
 {
     QStringList names;
-    if (target.isExtension)
-        names = {QStringLiteral("application-pdf")};
-    else if (target.id == QLatin1StringView("firefox"))
+    if (target.id == QLatin1StringView("firefox"))
         names = {QStringLiteral("firefox"), QStringLiteral("firefox-esr")};
     else
         names = {QStringLiteral("brave-desktop"), QStringLiteral("brave-browser"), QStringLiteral("chromium"),
@@ -44,8 +42,7 @@ QIcon targetIcon(const SetupTool::Target &target)
 
 } // namespace
 
-/// One browser, or the button for signing PDFs, which needs one more step in
-/// the browser itself.
+/// One browser, or several that share their certificates.
 class BrowsersDialog::Row : public QWidget
 {
 public:
@@ -63,10 +60,6 @@ private:
     QLabel *m_name;
     SignalLabel *m_state;
     QPushButton *m_button;
-    QWidget *m_nextStep;
-    QLabel *m_nextStepText;
-    QLabel *m_folder;
-    LinkButton *m_copyFolder;
 };
 
 BrowsersDialog::Row::Row()
@@ -74,10 +67,6 @@ BrowsersDialog::Row::Row()
     , m_name(new QLabel)
     , m_state(new SignalLabel(KColorScheme::InactiveText))
     , m_button(new QPushButton)
-    , m_nextStep(new QWidget)
-    , m_nextStepText(new QLabel)
-    , m_folder(new QLabel)
-    , m_copyFolder(new LinkButton(13))
 {
     setTextSize(m_name, 15, QFont::Medium);
     m_name->setTextFormat(Qt::PlainText);
@@ -86,26 +75,10 @@ BrowsersDialog::Row::Row()
     m_state->setWordWrap(true);
     m_button->setAutoDefault(true);
 
-    setTextSize(m_nextStepText, 13);
-    m_nextStepText->setWordWrap(true);
-    setTextSize(m_folder, 13);
-    m_folder->setTextFormat(Qt::PlainText);
-    m_folder->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_folder->setWordWrap(true);
-    connect(m_copyFolder, &QPushButton::clicked, this,
-            [this] { QGuiApplication::clipboard()->setText(m_target.folder); });
-    auto *nextStep = new QVBoxLayout(m_nextStep);
-    nextStep->setContentsMargins(0, 8, 0, 0);
-    nextStep->setSpacing(4);
-    nextStep->addWidget(m_nextStepText);
-    nextStep->addWidget(m_folder);
-    nextStep->addWidget(m_copyFolder);
-
     auto *texts = new QVBoxLayout;
     texts->setSpacing(2);
     texts->addWidget(m_name);
     texts->addWidget(m_state);
-    texts->addWidget(m_nextStep);
 
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins({});
@@ -121,9 +94,7 @@ void BrowsersDialog::Row::show(const SetupTool::Target &target, bool canChange)
     const bool isConnected = isInUse(target);
 
     m_icon->setIcon(targetIcon(target));
-    m_name->setText(target.isExtension
-                        ? i18nc("@label %1 is one or more browsers", "PDF signing button in %1", target.name)
-                        : target.name);
+    m_name->setText(target.name);
     m_state->setRole(isConnected ? KColorScheme::PositiveText
                      : target.outdated ? KColorScheme::NeutralText
                                        : KColorScheme::InactiveText);
@@ -135,13 +106,6 @@ void BrowsersDialog::Row::show(const SetupTool::Target &target, bool canChange)
     m_button->setText(isConnected ? i18nc("@action:button", "Disconnect") : i18nc("@action:button", "Connect"));
     m_button->setAccessibleDescription(m_name->text());
     m_button->setEnabled(canChange);
-
-    m_nextStepText->setText(i18nc("@info the quoted words are from Chromium's extensions page",
-                                  "One more step, in the browser: open the page “Extensions”, switch on “Developer "
-                                  "mode” and leave it on, press “Load unpacked” and choose this folder:"));
-    m_folder->setText(target.folder);
-    m_copyFolder->setText(i18nc("@action:button", "Copy the folder's path"));
-    m_nextStep->setVisible(target.isExtension && isConnected && !target.folder.isEmpty());
 }
 
 BrowsersDialog::BrowsersDialog(SetupTool &setup, QWidget *parent)

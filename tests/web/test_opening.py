@@ -91,14 +91,12 @@ class Opening(PageTest):
     async def test_what_to_know_before_signing(self):
         names = ["D112.xml", "", "<b>.xml", "a & b.xml", "5.xml", "6.xml"]
         self.fake.about = {
-            "again.pdf": {"refetched": True},
             "form.pdf": {"xfa": True, "attachments": names[:3]},
             "many.pdf": {"attachments": names}}
         remarks = "[...document.querySelectorAll('#remarks p')].map(remark => remark.textContent)"
         await self.open("contract.pdf", width=400, height=800)
         self.assertEqual(await self.page.run(remarks), [])
         for name, *expected in (
-                ("again.pdf", "The website has sent this PDF again. Check that it is still the one you want to sign."),
                 ("form.pdf", "This is an interactive form (XFA). You may be signing more than what is shown here, so "
                              "check the form first in the program in which it was filled in.",
                  "Files attached to this document: D112.xml, …, <b>.xml. They are signed along with it."),

@@ -53,7 +53,7 @@ class Texts(PageTest):
         await super().asyncSetUp()
         self.fake.certificates = [STEFAN, IOANA]
         self.fake.about["Contract.pdf"] = {
-            "signatures": [SIGNATURE], "fields": [FIELD], "refetched": True, "xfa": True,
+            "signatures": [SIGNATURE], "fields": [FIELD], "xfa": True,
             "attachments": ["Declaratie_unica_privind_contributiile_sociale_2026_12_varianta_finala.xml", "b.xml"]}
 
     async def every_view(self):

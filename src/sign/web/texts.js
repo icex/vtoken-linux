@@ -143,12 +143,6 @@ export const texts = {
     fr: 'Une signature antérieure interdit toute modification de ce document : une nouvelle signature la rendrait non valide. Demandez au signataire une version qui peut encore être signée.',
     sq: 'Një nënshkrim i mëparshëm ndalon çdo ndryshim të dokumentit, prandaj një nënshkrim i ri do ta bënte të pavlefshëm. Kërkojini nënshkruesit një version që mund të nënshkruhet ende.',
   },
-  refetched: {
-    en: 'The website has sent this PDF again. Check that it is still the one you want to sign.',
-    ro: 'Site-ul a trimis din nou acest PDF. Verificați dacă este în continuare cel pe care vreți să-l semnați.',
-    fr: 'Le site a renvoyé ce PDF. Vérifiez qu’il s’agit toujours de celui que vous voulez signer.',
-    sq: 'Faqja e internetit e dërgoi përsëri këtë PDF. Kontrolloni që është ende ai që doni të nënshkruani.',
-  },
   xfa: {
     en: 'This is an interactive form (XFA). You may be signing more than what is shown here, so check the form first in the program in which it was filled in.',
     ro: 'Acesta este un formular interactiv (XFA). Este posibil să semnați mai mult decât se vede aici, așa că verificați-l întâi în programul în care a fost completat.',

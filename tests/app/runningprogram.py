@@ -9,7 +9,7 @@ import dbus
 from gi.repository import GLib
 
 STATUS = """{"moduleExists": true, "autostart": false, "targets": [
-{"id": "chromium", "name": "Brave", "kind": "nss", "connected": true, "outdated": false}]}"""
+{"id": "chromium", "name": "Brave", "connected": true, "outdated": false}]}"""
 
 
 def wait_for(condition, what, seconds=10):

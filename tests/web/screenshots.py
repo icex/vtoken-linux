@@ -173,7 +173,7 @@ async def earlier_signatures(stage):
 
 @state
 async def remarks(stage):
-    stage.fake.about[CONTRACT] = {"refetched": True, "xfa": True, "attachments": ["D112_12_2026.xml", "Anexa 1.pdf"]}
+    stage.fake.about[CONTRACT] = {"xfa": True, "attachments": ["D112_12_2026.xml", "Anexa 1.pdf"]}
     await stage.contract()
 
 

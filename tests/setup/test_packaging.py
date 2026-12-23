@@ -33,7 +33,7 @@ class Packaging(unittest.TestCase):
         self.build = self.home.path.parent / "build"
         # Everything but the big programs, which take long to build.
         self.home.env |= {"VTOKEN_BUILD_DIR": str(self.build),
-                          "VTOKEN_COMPONENTS": "src/module;src/browser/host;src/setup;data"}
+                          "VTOKEN_COMPONENTS": "src/module;src/setup;data"}
         self.prefix = self.home.path / ".local"
         self.manifest = self.prefix / "share/vtoken/installed-files.txt"
         self.setup = self.prefix / "bin/vtoken-setup"
@@ -90,13 +90,12 @@ class InstallTest(Packaging):
                      "share/icons/hicolor/scalable/apps/vtoken.svg", "share/knotifications6/vtoken.notifyrc"):
             self.assertIn(file, installed)
         self.assertIn(f"{self.setup} connect --all", output)
-        self.assertIn(f"{self.prefix}/share/vtoken/extension", output)
 
     def test_update_removes_what_the_new_version_does_not_have(self):
         self.run_script("install.sh")
         fresh = self.manifest.read_text()
-        self.manifest.write_text("share/vtoken/extension/old.js\n" + fresh)
-        old = self.home.write(self.prefix / "share/vtoken/extension/old.js", "")
+        self.manifest.write_text("share/vtoken/old.js\n" + fresh)
+        old = self.home.write(self.prefix / "share/vtoken/old.js", "")
         settings = self.home.write(self.home.data / "vtoken/certificates.json", "{}")
 
         self.assertIn("vTOKEN is updated", self.run_script("install.sh").stdout)
@@ -128,22 +127,6 @@ class InstallTest(Packaging):
         linked = program.stat().st_mtime_ns
         self.run_script("install.sh")
         self.assertGreater(program.stat().st_mtime_ns, linked)
-
-    def test_update_changes_the_version_of_the_extension(self):
-        """Or the browser would go on with its copies of the old files."""
-        def version():
-            return json.loads((self.prefix / "share/vtoken/extension/manifest.json").read_text())["version"]
-
-        self.home.env["VTOKEN_COMPONENTS"] = "src/browser/host"
-        clone = self.clone("src/browser")
-        self.run_script(clone / "packaging/install.sh")
-        first = version()
-        self.run_script(clone / "packaging/install.sh")
-        self.assertEqual(version(), first)
-        with open(clone / "src/browser/extension/pdf.js", "a") as file:
-            file.write("// changed\n")
-        self.run_script(clone / "packaging/install.sh")
-        self.assertNotEqual(version(), first)
 
     def test_update_after_the_clone_was_moved(self):
         """The build directory moves along, and CMake has noted there where everything was."""
@@ -221,8 +204,7 @@ class UninstallTest(Packaging):
         problem = self.run_script("uninstall.sh", expect=1).stderr
         self.assertIn(str(self.shared_database), problem)
         self.assertIn("vTOKEN was not removed", problem)
-        self.assertEqual(self.changes_since(before),
-                         {".config/chromium/NativeMessagingHosts/local.vtoken.sign.json"})
+        self.assertEqual(self.changes_since(before), set())
 
         self.shared_database.chmod(0o644)
         self.run_script("uninstall.sh")

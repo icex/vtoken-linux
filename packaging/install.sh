@@ -69,9 +69,8 @@ vTOKEN is installed in $prefix. Next:
  2. Choose "Connect browsers…" in the menu of its tray icon, or run
         $prefix/bin/vtoken-setup connect --all
     and restart your browsers.
- 3. For the button that signs PDFs in Brave or Chromium, open chrome://extensions
-    there, turn on "Developer mode" and leave it on, click "Load unpacked" and choose
-        $prefix/share/vtoken/extension
+ 3. To sign a PDF, right-click it in the file manager and choose "Sign with vTOKEN",
+    or choose "Sign a PDF…" in the menu of the tray icon.
 
 To remove vTOKEN, run $source_dir/packaging/uninstall.sh
 END

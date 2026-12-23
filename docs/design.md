@@ -13,7 +13,7 @@ What it is for, in order of importance:
    for the 2FA code **every time** the certificate is used.
 
 It targets KDE Plasma 6 on Wayland. Nothing of certSIGN's is included: no code,
-no logo, no icons. The app says it is unofficial.
+no logo, no icons. The app says that it is an unofficial port.
 
 ## Parts
 
@@ -22,8 +22,6 @@ no logo, no icons. The app says it is unofficial.
 | `libvtoken-pkcs11.so` | PKCS#11 module that browsers load. C, only libc and pthreads. Knows nothing about webSIGN; it asks the app over a Unix socket. | `src/module` |
 | `vtoken` | Tray app: sign-in, certificates, 2FA popup, webSIGN client, socket server. C++20, Qt 6 Widgets, KDE Frameworks 6. | `src/core`, `src/app` |
 | `vtoken-sign` | Serves the PDF signing page on loopback, for one document, then exits. A separate process so that PDF parsing never happens next to the session token. C++20, libmicrohttpd, Poppler, NSS. | `src/sign` |
-| browser extension | Button for Brave and Chromium: signs the PDF open in the current tab. | `src/browser/extension` |
-| `vtoken-browser-host` | Native messaging host: takes the PDF from the extension and starts `vtoken-sign`. C++20, QtCore only. | `src/browser/host` |
 | `vtoken-setup` | Connects the module to browsers, reversibly. C++20, QtCore only. | `src/setup` |
 
 ```
@@ -44,7 +42,6 @@ does this for all of them.
 ```
 bin/vtoken  bin/vtoken-sign  bin/vtoken-setup
 lib/vtoken/libvtoken-pkcs11.so
-lib/vtoken/vtoken-browser-host
 share/applications/vtoken.desktop           tray app
 share/applications/vtoken-sign.desktop      "Sign PDF with vTOKEN"; no MimeType, or it could become the default
 share/icons/hicolor/scalable/apps/vtoken.svg
@@ -52,7 +49,6 @@ share/icons/hicolor/symbolic/apps/vtoken-symbolic.svg, vtoken-off-symbolic.svg, 
 share/knotifications6/vtoken.notifyrc
 share/kio/servicemenus/vtoken-sign.desktop  Dolphin; must be executable
 share/locale/<lang>/LC_MESSAGES/vtoken.mo
-share/vtoken/extension/                     the unpacked browser extension
 ```
 
 User data:
@@ -422,17 +418,12 @@ instructions there.
 
 ### `vtoken-sign`
 
-`vtoken-sign [--name NAME] [--take] [--refetched] [--print-url] [FILE]`
+`vtoken-sign [--print-url] [FILE]`
 
 - Listens on 127.0.0.1, random port. Opens
   `http://127.0.0.1:<port>/#<launch code>` in the default browser.
 - `--print-url`: print that URL as one line on stdout instead, after detaching,
   so that the caller can wait for end of file.
-- `--name`: name to show and to derive the result's name from.
-- `--take`: FILE is a private temporary copy; delete it once loaded, and do not
-  offer to save next to it.
-- `--refetched`: the page says that a web site has sent the PDF again, so that
-  it may differ from what the user has seen there.
 - Starts `vtoken --background` if the app is not running.
 - Exits 15 s after the page said goodbye, or after 10 minutes without a request,
   but not while a signature is under way.
@@ -536,7 +527,6 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
 // Document
 { "id": 1,                                // another one for every document that is opened
   "name": "contract.pdf", "size": 48213, "canSaveNextToOriginal": true,
-  "refetched": false,
   "needsPassword": false,                 // true: nothing below is present
   "changesForbidden": false,              // by an earlier signature
   "xfa": false,                           // a form whose real content may not be on the pages
@@ -569,43 +559,6 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
               "signature": { … } } }      // done: like an entry of signatures
 ```
 
-### Browser extension and native host
-
-Manifest V3, name "vTOKEN PDF signing", with a fixed id through `key`.
-Permissions: `activeTab`, `contextMenus`, `nativeMessaging`, `scripting`; no
-permanent host permissions. A click on the button, or "Sign this PDF with
-vTOKEN" in the context menu of a PDF, reads the PDF of the current tab and hands
-it to the native host. Links to PDFs have a menu entry, too. If the tab is not a
-PDF, it opens the signing page empty.
-
-A script inside the page reads the PDF. There the request is the page's own, with
-its cookies, and the browser answers it from its cache, so links that work only
-once are no problem. It can be another PDF than the one on display if the site
-forbids to cache it, or if the address was opened again since: then the answer's
-`Date` is more than 2 seconds later than the start of the answer that the tab
-shows. In both cases `refetched` is set and the signing page asks the user to look
-again. A server whose clock is fast causes needless warnings, one whose clock is
-slow can prevent them. If the PDF cannot be read all the same, a small window at
-the button says why, and offers the empty signing page, where a downloaded file
-can be dropped.
-
-The browser keeps its copies of the extension's files until the version changes. So
-the build adds a fourth part to the version, made from the content of all files,
-and the old worker loads the extension again when it sees another version.
-
-Host name `local.vtoken.sign`. Messages, over `connectNative`:
-
-```jsonc
-{"type":"open"}                                   // empty page
-{"type":"file","path":"/home/…/x.pdf"}            // for file:// tabs
-{"type":"begin","name":"x.pdf","size":48213,"refetched":false}  // then
-{"type":"data","base64":"…"}                      // at most 512 KiB of PDF each, then
-{"type":"end"}
-// each of open, file, end is answered by one of
-{"type":"page","url":"http://127.0.0.1:…/#…"}
-{"type":"error","error":"too-large"}              // "not-a-pdf", "unreadable", "cannot-start", "bad-message"
-```
-
 ## `vtoken-setup`
 
 ```
@@ -620,13 +573,10 @@ vtoken-setup autostart on | off
   "moduleExists": true,
   "autostart": false,
   "targets": [
-    { "id": "chromium", "name": "Brave, Chromium", "kind": "nss",
+    { "id": "chromium", "name": "Brave, Chromium",
       "paths": ["/home/…/.pki/nssdb"], "connected": false, "outdated": false },
-    { "id": "firefox", "name": "Firefox", "kind": "nss",
-      "paths": ["…/a1b2c3d4.default-release", "…"], "connected": false, "outdated": false },
-    { "id": "extension", "name": "Brave, Chromium", "kind": "extension",
-      "paths": ["…/NativeMessagingHosts/local.vtoken.sign.json"], "connected": false, "outdated": false,
-      "folder": "/home/…/share/vtoken/extension" }
+    { "id": "firefox", "name": "Firefox",
+      "paths": ["…/a1b2c3d4.default-release", "…"], "connected": false, "outdated": false }
   ],
   "sandboxed": [{ "name": "Brave", "system": "Flatpak" }] }
 ```
@@ -643,8 +593,6 @@ vtoken-setup autostart on | off
   profile menu, the one used last. The sign of use is `cert9.db`; `prefs.js` is
   there before such a profile is opened (measured with Firefox 162). Flatpak and
   Snap are left out, as they cannot load the module.
-- `extension`: native messaging manifests for the installed Chromium-family
-  browsers. Loading the extension itself takes a click in the browser.
 - `outdated`: registered, but pointing to a different file.
 - A target is connected or outdated only if all its paths are. If they differ,
   `connect` does what is missing.

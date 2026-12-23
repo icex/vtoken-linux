@@ -44,11 +44,6 @@ inline QString module()
     return prefix() + QStringLiteral("/" VTOKEN_REL_LIBDIR "/" VTOKEN_MODULE_FILE);
 }
 
-inline QString browserHost()
-{
-    return prefix() + QStringLiteral("/" VTOKEN_REL_LIBDIR "/vtoken-browser-host");
-}
-
 inline QString data(const QString &name)
 {
     return prefix() + QStringLiteral("/" VTOKEN_REL_DATADIR "/") + name;

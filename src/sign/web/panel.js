@@ -15,14 +15,13 @@ const typed = id => $(id).value.trim();
 const NAMES_SHOWN = 5;
 
 /** What to know about a Document of the API before signing it. */
-function remarks({ changesForbidden, refetched, xfa, attachments }) {
+function remarks({ changesForbidden, xfa, attachments }) {
   if (changesForbidden)
     return [t('changesForbidden')];
   const names = attachments.slice(0, NAMES_SHOWN).map(name => name || '…');
   if (attachments.length > NAMES_SHOWN)
     names.push('…');
   return [
-    ...(refetched ? [t('refetched')] : []),
     ...(xfa ? [t('xfa')] : []),
     ...(names.length ? [t('attachments', { names: names.join(', ') })] : []),
   ];

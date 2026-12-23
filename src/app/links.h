@@ -23,11 +23,6 @@ inline QUrl manual()
     return QUrl(QStringLiteral("https://www.certsign.ro/vToken/Paperless_vToken_User_Manual_W.pdf"));
 }
 
-inline QUrl webSign()
-{
-    return QUrl(QStringLiteral("https://websign.ro"));
-}
-
 } // namespace links
 
 } // namespace vtoken

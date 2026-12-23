@@ -49,8 +49,7 @@ DocumentPtr DocumentStore::current() const
     return m_current;
 }
 
-DocumentPtr DocumentStore::open(const QByteArray &file, const QString &name, const QString &savingPath,
-                                bool wasRefetched)
+DocumentPtr DocumentStore::open(const QByteArray &file, const QString &name, const QString &savingPath)
 {
     return m_worker.post([&] {
         // Some servers send something in front of a document, empty lines for
@@ -63,7 +62,7 @@ DocumentPtr DocumentStore::open(const QByteArray &file, const QString &name, con
             qCInfo(signLog, "A file with %lld bytes cannot be opened: %s", qint64(file.size()), reason.code);
             throw reason;
         }
-        auto document = std::make_shared<Document>(Document{++m_lastId, name, savingPath, wasRefetched, pdf, {}, {}});
+        auto document = std::make_shared<Document>(Document{++m_lastId, name, savingPath, pdf, {}, {}});
         if (!poppler->isLocked())
             document->content = readContent(*poppler, pdf, {});
         replace(document, std::move(poppler));

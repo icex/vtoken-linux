@@ -22,8 +22,6 @@ from gi.repository import GLib
 from throwaway_home import ThrowawayHome
 
 MODULE_NAME = "Paperless vToken (Linux)"
-EXTENSION_ID = "lmkckeapgjbhggolkmhbdhgipiglpbge"
-MANIFEST = "NativeMessagingHosts/local.vtoken.sign.json"
 
 # One modutil below crashes on purpose. That is no news for whoever collects the
 # system's crash reports; 1 is the kernel's special value for "never".
@@ -35,22 +33,21 @@ class SetupTest(unittest.TestCase):
         self.home = ThrowawayHome()
         self.addCleanup(self.home.cleanup)
         self.prefix = self.home.path / ".local"
-        self.module, self.host = self.install(self.prefix)
+        self.module = self.install(self.prefix)
         self.legacy = self.home.path / ".pki/nssdb"
         self.current = self.home.data / "pki/nssdb"
 
     # Helpers
 
     def install(self, prefix):
-        """vtoken-setup and what it expects next to it. Returns the paths of the module and the host."""
-        module, host = (prefix / "lib/vtoken" / name for name in ("libvtoken-pkcs11.so", "vtoken-browser-host"))
+        """vtoken-setup and what it expects next to it. Returns the path of the module."""
+        module = prefix / "lib/vtoken/libvtoken-pkcs11.so"
         module.parent.mkdir(parents=True)
         (prefix / "bin").mkdir()
         shutil.copy(os.environ["VTOKEN_SETUP"], prefix / "bin/vtoken-setup")
         shutil.copy(os.environ["VTOKEN_TEST_MODULE"], module)
-        for program in (host, prefix / "bin/vtoken"):
-            self.home.write(program, "#!/bin/sh\n", 0o755)
-        return module, host
+        self.home.write(prefix / "bin/vtoken", "#!/bin/sh\n", 0o755)
+        return module
 
     def setup(self, *arguments):
         return self.home.run(self.prefix / "bin/vtoken-setup", *arguments)
@@ -400,47 +397,6 @@ class SetupTest(unittest.TestCase):
         (self.home.config / "chromium").mkdir()
         self.assertEqual(self.targets()["chromium"]["name"], "Chromium")
 
-    # The extension's native messaging host
-
-    def test_extension(self):
-        self.assertNotIn("extension", self.targets())
-        browsers = [self.home.config / name for name in ("BraveSoftware/Brave-Browser", "vivaldi")]
-        for browser in browsers:
-            browser.mkdir(parents=True)
-        foreign = self.home.write(browsers[0] / "NativeMessagingHosts/org.other.json", "{}")
-        extension = self.targets()["extension"]
-        self.assertEqual(extension, {
-            "id": "extension", "name": "Brave, Vivaldi", "kind": "extension",
-            "paths": [str(browser / MANIFEST) for browser in browsers], "connected": False, "outdated": False,
-            "folder": str(self.prefix / "share/vtoken/extension"),
-        })
-        answer = self.succeed("connect", "extension")
-        self.assertIn("PDF signing button in Brave, Vivaldi: connected", answer)
-        self.assertIn(extension["folder"], answer)
-        self.assertState("extension", connected=True)
-        for browser in browsers:
-            self.assertEqual(json.loads((browser / MANIFEST).read_text()), {
-                "name": "local.vtoken.sign", "description": "Signs PDF files with vTOKEN", "type": "stdio",
-                "path": str(self.host), "allowed_origins": [f"chrome-extension://{EXTENSION_ID}/"],
-            })
-        self.succeed("disconnect", "extension")
-        self.assertFalse(any((browser / MANIFEST).exists() for browser in browsers))
-        self.assertTrue(foreign.exists())
-
-    def test_outdated_manifest(self):
-        other_installation = {"name": "local.vtoken.sign", "path": "/usr/lib/vtoken/vtoken-browser-host"}
-        for content in ("not JSON", json.dumps(other_installation)):
-            with self.subTest(content=content):
-                self.home.write(self.home.config / "chromium" / MANIFEST, content)
-                self.assertState("extension", outdated=True)
-                self.succeed("connect", "extension")
-                self.assertState("extension", connected=True)
-
-    def test_missing_host_is_not_registered(self):
-        (self.home.config / "chromium").mkdir()
-        self.host.unlink()
-        self.fail_with(str(self.host), "connect", "extension")
-
     # Start at login
 
     def test_autostart(self):
@@ -495,15 +451,13 @@ class SetupTest(unittest.TestCase):
         before = self.home.snapshot()
         self.assertEqual(self.succeed("disconnect", "--all"),
                          "Chromium: still connected to another installation of vTOKEN\n"
-                         "Firefox: still connected to another installation of vTOKEN\n"
-                         "PDF signing button in Chromium: still connected to another installation of vTOKEN\n")
+                         "Firefox: still connected to another installation of vTOKEN\n")
         self.assertIn("another installation", self.succeed("autostart", "off"))
         self.assertEqual(self.home.changes_since(before), {firefox / "b2.two/pkcs11.txt"})
         self.assertNotIn(MODULE_NAME, self.loaded_modules(firefox / "b2.two"))
-        for target in ("chromium", "extension"):
-            self.assertState(target, outdated=True)
+        self.assertState("chromium", outdated=True)
         # Whoever names a browser wants it to be disconnected.
-        self.succeed("disconnect", "chromium", "firefox", "extension")
+        self.succeed("disconnect", "chromium", "firefox")
         self.assertNothingIsConnected()
 
     def test_disconnecting_all_removes_what_an_installation_that_is_gone_has_left(self):
@@ -523,7 +477,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((status["module"], status["moduleExists"], status["autostart"]),
                          (str(self.module), True, False))
         self.assertEqual(status["targets"], [{
-            "id": "chromium", "name": "Brave, Chromium", "kind": "nss", "paths": [str(self.current)],
+            "id": "chromium", "name": "Brave, Chromium", "paths": [str(self.current)],
             "connected": False, "outdated": False,
         }])
         self.assertIn("Brave, Chromium: not connected", self.succeed("status"))

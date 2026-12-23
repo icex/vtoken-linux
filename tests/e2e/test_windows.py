@@ -2,10 +2,7 @@
 """The whole way, as somebody who has just installed the app goes it: with the
 real windows of app and browser, on a desktop, typing on a keyboard."""
 
-import http.server
 import itertools
-import pathlib
-import threading
 import time
 
 from bench import pdf
@@ -19,7 +16,7 @@ from bench.servers import HOLDER, Anaf, WebSign
 from bench.testcase import BenchTest
 from bench.windows import FOCUSED, Windows
 
-KDE_FILE_DIALOG = pathlib.Path("/usr/lib/xdg-desktop-portal-kde")
+VTOKEN_SIGN = STAGE / "bin/vtoken-sign"
 
 
 class WindowsTest(BenchTest):
@@ -164,36 +161,17 @@ class LoginTest(WindowsTest):
         self.assertEqual(self.websign.count("signatures"), 0)
 
 
-class SigningButtonTest(WindowsTest):
-    def setUp(self):
-        self.require(KDE_FILE_DIALOG)
-        super().setUp()
-        (self.home.path / ".config/BraveSoftware/Brave-Browser").mkdir(parents=True)  # Brave has been used before
-        self.connect("extension")
-        self.folder = str(STAGE / "share/vtoken/extension")
-        self.assertTrue(self.windows.find_text(self.folder))
+class SigningTest(WindowsTest):
+    def test_from_the_file_to_the_download(self):
+        """What the tray menu and the file manager start for a PDF, then the code."""
+        self.require(VTOKEN_SIGN)
+        self.connect("chromium")
         self.start_browser()
-        self.load_extension()
         self.sign_in()
-
-    def load_extension(self):
-        """As vTOKEN's window says: on the page "Extensions" press "Load unpacked" and choose the folder."""
-        page = self.browser.new_tab()
-        page.open("chrome://extensions")
-        page.run("chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode: true})")
-        self.windows.wait_for_text("Load unpacked").press()
-        self.windows.wait_for_field("Name:").fill_in(self.folder)
-        self.windows.find_text("Open").press()
-        self.windows.wait_for_text("Extension loaded")
-        self.take_screenshot("extension")
-        page.close()
-
-    def test_from_the_website_to_the_download(self):
-        """A PDF on a website, the button next to the address, and the code."""
-        contract = self.browser.new_tab()
-        contract.open(f"{self.serve(pdf.sample())}/contract.pdf")
-        self.windows.wait_for_text("Sign this PDF with vTOKEN").press()
-        page = self.browser.wait_for_tab("http://127.0.0.1:", but_not=[contract])
+        contract = self.home.path / "contract.pdf"
+        contract.write_bytes(pdf.sample())
+        self.home.start("vtoken-sign", VTOKEN_SIGN, contract)
+        page = self.browser.wait_for_tab("http://127.0.0.1:")
         sign = "document.getElementById('next-step')"
         wait_for(lambda: page.run(f"{sign}.offsetParent !== null && !{sign}.disabled"), "the button for signing")
         self.take_screenshot("page")
@@ -204,24 +182,5 @@ class SigningButtonTest(WindowsTest):
         self.take_screenshot("signed")
 
         self.assertIn(HOLDER, pdf.signer(download.read_bytes(), self.websign.pki / "ca.pem"))
-        self.assertTrue(download.read_bytes().startswith(pdf.sample()))
+        self.assertEqual(contract.read_bytes(), pdf.sample())
         self.assertEqual(self.websign.count("signatures"), 1)
-
-    def serve(self, document):
-        """A website where every address is this document."""
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                self.send_response(200)
-                self.send_header("Content-Type", "application/pdf")
-                self.send_header("Content-Length", str(len(document)))
-                self.end_headers()
-                self.wfile.write(document)
-
-            def log_message(self, *arguments):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        return f"http://127.0.0.1:{server.server_port}"

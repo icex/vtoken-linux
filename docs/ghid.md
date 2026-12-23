@@ -2,6 +2,9 @@
 
 *[In English](guide.md)*
 
+vTOKEN pentru Linux **nu este o aplicație oficială**, ci un port neoficial. Nu este
+creată de certSIGN și nu beneficiază de asistența certSIGN.
+
 Aveți nevoie de un certificat certSIGN **Paperless vToken**, de contul de pe site-ul
 paperLESS webSIGN și de sursa codurilor: o aplicație de autentificare, SMS sau
 e-mail. Pentru ANAF, certificatul trebuie să fie înregistrat acolo.
@@ -33,11 +36,11 @@ semnătură.
 1. Închideți Brave, Chromium și Firefox, toate ferestrele.
 2. Faceți clic pe pictograma vTOKEN de lângă ceas și alegeți **Conectează
    browserele…**.
-3. Apăsați **Conectează** pe fiecare rând de care aveți nevoie. Sunt separate:
-   - Brave, Chromium etc.: pentru autentificarea pe site-uri
-   - Firefox: pentru autentificarea pe site-uri
-   - **Butonul de semnare PDF**: pentru semnarea PDF-urilor în Brave sau Chromium
+3. Apăsați **Conectează** pe fiecare rând de care aveți nevoie: unul este pentru
+   Brave, Chromium și browserele înrudite, celălalt pentru Firefox.
 4. Porniți din nou browserele.
+
+Acest pas este pentru autentificarea pe site-uri. Semnarea PDF-urilor merge și fără el.
 
 Sau conectați totul din terminal:
 
@@ -45,20 +48,7 @@ Sau conectați totul din terminal:
 ~/.local/bin/vtoken-setup connect --all
 ```
 
-## 4. Butonul PDF în Brave sau Chromium
-
-O singură dată:
-
-1. Deschideți `chrome://extensions`.
-2. Activați **Developer mode** (modul pentru dezvoltatori) și lăsați-l activat.
-3. Apăsați **Load unpacked** (încărcarea extensiei neîmpachetate) și alegeți
-   directorul `~/.local/share/vtoken/extension`. Dacă `.local` nu se vede, apăsați
-   Ctrl+H sau Alt+., ori lipiți calea întreagă, afișată de vTOKEN.
-4. Fixați pictograma vTOKEN cu butonul de extensii de lângă bara de adrese.
-
-Firefox nu are acest buton. Celelalte căi sunt la pasul 6.
-
-## 5. Autentificarea la ANAF
+## 4. Autentificarea la ANAF
 
 1. Porniți vTOKEN, dacă nu rulează.
 2. Deschideți <https://spv.anaf.ro> și alegeți autentificarea cu certificat.
@@ -70,13 +60,13 @@ Cu Firefox, autentificați-vă mai întâi în vTOKEN. Firefox rămâne blocat p
 introduceți codul, așa că citiți codurile primite prin e-mail pe telefon sau în alt
 program.
 
-## 6. Semnarea unui PDF
+## 5. Semnarea unui PDF
 
-1. Deschideți PDF-ul într-unul din aceste moduri:
-   - în Brave sau Chromium, apăsați butonul vTOKEN în fila în care se vede PDF-ul
-   - în Dolphin, faceți clic dreapta pe fișier și alegeți **Semnează cu vTOKEN**
-   - faceți clic pe pictograma de lângă ceas și alegeți **Semnează un PDF…**
-2. Pagina de semnare se deschide în browserul implicit. Puneți semnătura unde doriți.
+1. Deschideți pagina de semnare într-unul din aceste moduri. Apare în browserul implicit.
+   - Faceți clic pe pictograma de lângă ceas, alegeți **Semnează un PDF…** și trageți
+     fișierul în pagină.
+   - În Dolphin, faceți clic dreapta pe fișier și alegeți **Semnează cu vTOKEN**.
+2. Puneți semnătura unde doriți.
 3. Apăsați **Semnează** și introduceți codul în fereastra care apare.
 4. Salvați copia semnată. Originalul nu se modifică.
 
@@ -92,8 +82,6 @@ site-urile sunt refuzate, iar adresa funcționează o singură dată. Documentul
 | ANAF spune „Utilizator neautorizat”, iar vTOKEN nu a cerut niciun cod | Browserul nu a folosit certificatul. Verificați pasul 3, închideți complet browserul, porniți-l din nou și autentificați-vă de la <https://spv.anaf.ro>. Reîncărcarea paginii cu eroarea nu ajută. |
 | Același mesaj după ce ați introdus codul | Probabil certificatul nu este înregistrat la ANAF. Se poate întâmpla și după reînnoire. |
 | Browserul nu întreabă ce certificat să folosească | Ca pe primul rând. O fereastră privată exclude cookie-urile vechi. |
-| Butonul vTOKEN din Brave nu găsește aplicația vTOKEN | Conectați rândul **Butonul de semnare PDF** de la pasul 3, apoi reporniți Brave. |
-| Butonul a dispărut | Modul pentru dezvoltatori a fost dezactivat. Repetați pasul 4. |
 | Un browser din Flatpak sau Snap | Nu poate folosi certificatul. Instalați browserul din pachetele distribuției. |
 | vTOKEN apare lângă ceas cu pictograma altui program | Plasma mai are în memorie pictogramele vechi. Ieșiți din sesiune și intrați din nou, sau rulați `systemctl --user restart plasma-plasmashell`. |
 | Altceva | Citiți `~/.local/state/vtoken/vtoken.log` și rulați `~/.local/bin/vtoken-setup status`. |

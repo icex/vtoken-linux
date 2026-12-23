@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The app's translations; those of the signing page and of the extension are in
-# src/sign/web/texts.js and src/browser/extension/_locales. extract-messages.sh
+# The app's translations; those of the signing page are in
+# src/sign/web/texts.js. extract-messages.sh
 # brings the files here up to date with the source.
 
 file(GLOB catalogues CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.po")

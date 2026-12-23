@@ -33,7 +33,7 @@ a build the logins with the module are skipped, the other tests run.
 | `test_software_certificate.py` | that simulator and browsers get along, with an ordinary certificate and none of our code | Brave, Firefox, KWin |
 | `test_module.py` | logins with the certificate in the cloud, and what can go wrong on the way | Brave, Firefox; `src/module`, `src/core`, `tests/core` |
 | `test_pdf_signing.py` | signing a PDF in Brave, from the file to the signed copy | Brave; also `src/sign` |
-| `test_windows.py` | the whole way with real windows and a keyboard: connecting the browser, signing in, choosing the certificate, typing the code; and signing a PDF on a website with the button in Brave | Brave, KWin, xdg-desktop-portal-kde; also `src/app`, `src/setup`, `src/browser` |
+| `test_windows.py` | the whole way with real windows and a keyboard: connecting the browser, signing in, choosing the certificate, typing the code; and signing a PDF from a file | Brave, KWin; also `src/app`, `src/setup`, `src/sign` |
 
 All of them need bubblewrap 0.11 or later, unprivileged user namespaces, `ip`
 and the kernel's `dummy` network interface, the NSS tools (`certutil`,

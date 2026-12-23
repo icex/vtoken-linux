@@ -1,5 +1,10 @@
 # vTOKEN for Linux
 
+> **This is not an official app.** It is an unofficial port for Linux of the
+> *Paperless vToken* app that certSIGN makes for Windows and macOS. certSIGN has
+> not made it, does not endorse it and will not help you with it. It was written
+> anew and contains nothing of certSIGN's: no code, no logo, no icons.
+
 Makes a certSIGN **Paperless vToken** certificate, the kind that is kept in the
 cloud, usable on Linux:
 
@@ -10,8 +15,7 @@ cloud, usable on Linux:
   macOS
 
 It is an app for KDE Plasma 6 with an icon in the system tray, in English,
-Romanian, French and Albanian. It is unofficial: certSIGN has not made it, does
-not endorse it and will not help you with it.
+Romanian, French and Albanian.
 
 **Step by step: [English](docs/guide.md) · [română](docs/ghid.md)**
 
@@ -60,15 +64,12 @@ expired; vTOKEN asks you to sign in again when a signature needs it.
 
 ### Sign PDFs
 
-There are several ways to the signing page, which opens in your default browser:
+There are two ways to the signing page, which opens in your default browser:
 
-- **The button in Brave or Chromium** signs the PDF that is open in the current
-  tab. Connect it under **Connect browsers…** as well. Then, once: open
-  `chrome://extensions`, switch on **Developer mode**, press **Load unpacked**
-  and choose the folder that vTOKEN shows. Leave developer mode on, or the
-  browser switches the button off.
+- **Sign a PDF…** in the menu of the tray icon. Then drop the PDF on the page.
 - **In Dolphin**: right-click a PDF and choose **Sign with vTOKEN**.
-- **Sign a PDF…** in the menu of the tray icon.
+
+Nothing has to be added to the browser for this. Save a PDF from a website first.
 
 On the page, put the signature where you want it, press **Sign** and enter the
 code. You get a signed copy; the original does not change. webSIGN receives only

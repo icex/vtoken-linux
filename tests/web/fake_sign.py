@@ -42,7 +42,7 @@ HEADERS = {
 }
 LARGEST = 200 * 1024 * 1024
 NOTHING = {"state": "idle", "error": None, "result": None}
-ORDINARY = {"refetched": False, "changesForbidden": False, "xfa": False, "attachments": [], "signatures": []}
+ORDINARY = {"changesForbidden": False, "xfa": False, "attachments": [], "signatures": []}
 
 STEFAN = {"id": "a1" * 32, "label": "Ștefan Țăranu-Test", "name": "Ștefan Țăranu-Test",
           "issuer": "vTOKEN Test Qualified CA", "notAfter": "2027-12-20T10:00:00Z", "expired": False}
@@ -250,8 +250,7 @@ class FakeSign:
             return None
         document = self.document
         answer = {"id": document["id"], "name": document["name"], "size": document["size"],
-                  "canSaveNextToOriginal": document["onDisk"], "refetched": document["refetched"],
-                  "needsPassword": bool(document["password"])}
+                  "canSaveNextToOriginal": document["onDisk"], "needsPassword": bool(document["password"])}
         if not document["password"]:
             answer |= {part: document[part] for part in (
                 "changesForbidden", "xfa", "attachments", "pages", "signatures", "fields")}

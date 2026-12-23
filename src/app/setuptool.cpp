@@ -55,7 +55,7 @@ SetupTool::~SetupTool()
 bool SetupTool::isNothingConnected() const
 {
     return m_status && std::ranges::none_of(m_status->targets, [](const Target &target) {
-        return !target.isExtension && target.connected && !target.outdated;
+        return target.connected && !target.outdated;
     });
 }
 
@@ -125,10 +125,8 @@ QString SetupTool::readStatus(const QByteArray &json)
         status.targets.append({
             .id = target.value(QLatin1StringView("id")).toString(),
             .name = target.value(QLatin1StringView("name")).toString(),
-            .isExtension = target.value(QLatin1StringView("kind")).toString() == QLatin1StringView("extension"),
             .connected = target.value(QLatin1StringView("connected")).toBool(),
             .outdated = target.value(QLatin1StringView("outdated")).toBool(),
-            .folder = target.value(QLatin1StringView("folder")).toString(),
         });
     }
     for (const QJsonValue &value : root.value(QLatin1StringView("sandboxed")).toArray()) {

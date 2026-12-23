@@ -18,14 +18,12 @@ class SetupTool : public QObject
     Q_OBJECT
 
 public:
-    /// Something that can be connected: a browser, or the button in browsers.
+    /// What can be connected: a browser, or several that share their certificates.
     struct Target {
         QString id;
-        QString name;             ///< of the browser or browsers
-        bool isExtension = false; ///< the button for signing PDFs
+        QString name; ///< of the browser or browsers
         bool connected = false;
-        bool outdated = false;    ///< connected, but to another copy of vTOKEN
-        QString folder;           ///< of the extension, to load it in the browser
+        bool outdated = false; ///< connected, but to another copy of vTOKEN
     };
     /// From Flatpak or Snap, so it cannot be connected.
     struct SandboxedBrowser {

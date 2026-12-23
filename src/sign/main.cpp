@@ -78,14 +78,12 @@ std::optional<FileProblem> openFile(const CommandLine &commandLine, DocumentStor
 {
     if (commandLine.file.isEmpty())
         return {};
-    const QString name = safeFileName(commandLine.name.isEmpty() ? commandLine.file : commandLine.name);
+    const QString name = safeFileName(commandLine.file);
     QFile file(commandLine.file);
     const bool readable = QFileInfo(commandLine.file).isFile() && file.open(QIODevice::ReadOnly);
     const bool tooLarge = file.size() > LargestPdf;
     const QByteArray pdf = readable && !tooLarge ? file.readAll() : QByteArray();
     const bool complete = file.error() == QFile::NoError;
-    if (commandLine.take)
-        file.remove();
 
     const auto refused = [&name](const char *code) {
         qCInfo(signLog, "The file cannot be opened: %s", code);
@@ -95,9 +93,9 @@ std::optional<FileProblem> openFile(const CommandLine &commandLine, DocumentStor
         return refused("unreadable");
     if (tooLarge)
         return refused(errors::tooLarge.code);
-    const bool mayAddFiles = !commandLine.take && QFileInfo(QFileInfo(commandLine.file).path()).isWritable();
+    const bool mayAddFiles = QFileInfo(QFileInfo(commandLine.file).path()).isWritable();
     try {
-        store.open(pdf, name, mayAddFiles ? commandLine.file : QString(), commandLine.refetched);
+        store.open(pdf, name, mayAddFiles ? commandLine.file : QString());
     } catch (const HttpError &error) {
         return FileProblem{name, error.code};
     }

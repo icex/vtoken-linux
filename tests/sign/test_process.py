@@ -73,12 +73,11 @@ class StartTest(SignTest):
     def test_log(self):
         """What happened is in the file of the app, but not whose documents these are."""
         del self.home.env["QT_FORCE_STDERR_LOGGING"]
-        server = self.open(self.home.document(pdfs.document(), "Contract secret.pdf"), "--refetched")
-        self.assertTrue(server.state["document"]["refetched"])
+        server = self.open(self.home.document(pdfs.document(), "Contract secret.pdf"))
         server.sign(reason="Motiv ascuns")
         self.assertEqual(server.outcome()["state"], "done")
         server.put_document(b"text", "Alt secret.pdf")
-        self.assertFalse(server.put_document(pdfs.document()).json["refetched"])
+        server.put_document(pdfs.document())
         (self.home.path / "lib/vtoken" / MODULE.name).unlink()
         result = self.run_program()
         self.assertEqual(result.returncode, 1)
@@ -94,8 +93,7 @@ class StartTest(SignTest):
             self.assertNotIn(secret, log)
 
     def test_usage(self):
-        for arguments, status in ((["--help"], 0), (["--version"], 0), (["--nothing"], 2), (["a.pdf", "b.pdf"], 2),
-                                  (["--take"], 2), (["--refetched"], 2), (["--name", "x.pdf"], 2), (["--name"], 2)):
+        for arguments, status in ((["--help"], 0), (["--version"], 0), (["--nothing"], 2), (["a.pdf", "b.pdf"], 2)):
             with self.subTest(arguments):
                 result = self.run_program(*arguments)
                 self.assertEqual(result.returncode, status)

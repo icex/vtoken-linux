@@ -75,7 +75,7 @@ class DocumentTest(SignTest):
                     server = self.open()
                     self.assertEqual(server.put_document(pdf).json, {
                         "id": 1, "name": "contract.pdf", "size": len(pdf), "canSaveNextToOriginal": False,
-                        "refetched": False, "needsPassword": True})
+                        "needsPassword": True})
                     self.assertEqual(server.page(0).error, (404, "no-document"))
                     self.assertEqual(server.sign().error, (404, "no-document"))
 
@@ -218,13 +218,6 @@ class DocumentTest(SignTest):
 
 
 class CommandLineTest(SignTest):
-    def test_name_and_take(self):
-        path = self.home.runtime / "browser-1.pdf"
-        path.write_bytes(pdfs.document())
-        document = self.open("--name", "Factură.pdf", "--take", path).state["document"]
-        self.assertEqual((document["name"], document["canSaveNextToOriginal"]), ("Factură.pdf", False))
-        self.assertFalse(path.exists())
-
     def test_a_relative_path(self):
         self.home.document(pdfs.document())
         document = self.open("contract.pdf", cwd=self.home.documents).state["document"]

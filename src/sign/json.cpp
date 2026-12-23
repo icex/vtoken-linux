@@ -136,7 +136,6 @@ QJsonObject toJson(const Document &document)
                        {u"name"_s, document.name},
                        {u"size"_s, document.pdf.size()},
                        {u"canSaveNextToOriginal"_s, !document.savingPath.isEmpty()},
-                       {u"refetched"_s, document.wasRefetched},
                        {u"needsPassword"_s, !document.content}};
     if (!document.content)
         return object;

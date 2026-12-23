@@ -19,7 +19,7 @@ constexpr QLatin1StringView ConnectBrowsers("connect-browsers");
 void describe(QCommandLineParser &parser)
 {
     parser.setApplicationDescription(
-        i18nc("@info:shell", "Lets you use a certSIGN Paperless vToken certificate on Linux. Unofficial."));
+        i18nc("@info:shell", "Lets you use a certSIGN Paperless vToken certificate on Linux. Unofficial port."));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions({

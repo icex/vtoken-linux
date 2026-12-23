@@ -20,7 +20,6 @@ refresh_caches
 cat <<END
 
 vTOKEN is removed. If it is still running, choose Exit in the menu of its tray icon.
-If you added its button to a browser, remove it there on the page chrome://extensions.
 Copies of the browsers' module lists from before vTOKEN are still next to the lists,
 as pkcs11.txt.before-vtoken.
 END

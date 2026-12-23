@@ -28,17 +28,6 @@ const QString allTargets = QStringLiteral("--all");
 QTextStream out(stdout);
 QTextStream err(stderr);
 
-QString extensionFolder()
-{
-    return paths::data(QStringLiteral("extension"));
-}
-
-QString title(const Target &target)
-{
-    return target.kind == Target::Kind::Extension ? QStringLiteral("PDF signing button in %1").arg(target.name)
-                                                  : target.name;
-}
-
 /// A browser cannot use a database that this user is not allowed to read, so
 /// "not connected" is the truth, but the user should know why.
 State stateOrWarning(const Target &target)
@@ -46,7 +35,7 @@ State stateOrWarning(const Target &target)
     try {
         return state(target);
     } catch (const Failure &failure) {
-        err << title(target) << ": " << failure.what() << '\n';
+        err << target.name << ": " << failure.what() << '\n';
         return State::NotConnected;
     }
 }
@@ -56,18 +45,13 @@ void printStatusAsJson()
     QJsonArray list;
     for (const Target &target : targets()) {
         const State state = stateOrWarning(target);
-        QJsonObject entry{
+        list.append(QJsonObject{
             {QStringLiteral("id"), target.id},
             {QStringLiteral("name"), target.name},
-            {QStringLiteral("kind"),
-             target.kind == Target::Kind::Nss ? QStringLiteral("nss") : QStringLiteral("extension")},
             {QStringLiteral("paths"), QJsonArray::fromStringList(target.paths)},
             {QStringLiteral("connected"), state == State::Connected},
             {QStringLiteral("outdated"), state == State::Outdated || state == State::OtherInstallation},
-        };
-        if (target.kind == Target::Kind::Extension)
-            entry.insert(QStringLiteral("folder"), extensionFolder());
-        list.append(entry);
+        });
     }
     QJsonArray sandboxed;
     for (const SandboxedBrowser &browser : sandboxedBrowsers())
@@ -101,7 +85,7 @@ void printStatus()
     out << "Module: " << paths::module() << (QFile::exists(paths::module()) ? "" : " (missing)") << '\n'
         << "Start at login: " << (autostart::isOn() ? "on" : "off") << '\n';
     for (const Target &target : targets()) {
-        out << '\n' << target.id << '\n' << "    " << title(target) << ": " << describe(stateOrWarning(target)) << '\n';
+        out << '\n' << target.id << '\n' << "    " << target.name << ": " << describe(stateOrWarning(target)) << '\n';
         for (const QString &path : target.paths)
             out << "    " << path << '\n';
     }
@@ -136,22 +120,16 @@ ExitStatus changeConnections(const QStringList &ids, bool connected)
     for (const Target &target : std::as_const(chosen)) {
         try {
             if (!apply(change, target)) {
-                out << title(target) << ": still connected to another installation of vTOKEN\n";
+                out << target.name << ": still connected to another installation of vTOKEN\n";
                 continue;
             }
         } catch (const Failure &failure) {
-            err << title(target) << ": " << failure.what() << '\n';
+            err << target.name << ": " << failure.what() << '\n';
             result = Failed;
             continue;
         }
         changed = true;
-        out << title(target) << ": " << (connected ? "connected" : "disconnected") << '\n';
-        if (connected && target.kind == Target::Kind::Extension) {
-            out << "    To add the button, open chrome://extensions in the browser, turn on \"Developer mode\"\n"
-                   "    and leave it on, click \"Load unpacked\" and choose this folder:\n"
-                   "    "
-                << extensionFolder() << '\n';
-        }
+        out << target.name << ": " << (connected ? "connected" : "disconnected") << '\n';
     }
     if (changed)
         out << "Browsers that are running notice this when they are restarted.\n";
@@ -168,8 +146,7 @@ constexpr char usage[] =
     "\n"
     "IDs:\n"
     "  chromium    Brave, Chromium and other browsers based on it\n"
-    "  firefox     Firefox, in all profiles that it has used\n"
-    "  extension   the PDF signing button in Brave, Chromium and so on\n";
+    "  firefox     Firefox, in all profiles that it has used\n";
 
 ExitStatus wrongUsage()
 {

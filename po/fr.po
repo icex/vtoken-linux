@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vtoken\n"
 "Report-Msgid-Bugs-To: https://github.com/icex/certsign-linux/issues\n"
-"POT-Creation-Date: 2026-12-23 19:30+0200\n"
+"POT-Creation-Date: 2026-12-23 21:04+0200\n"
 "PO-Revision-Date: 2026-12-23 18:00+0200\n"
 "Last-Translator: The vtoken-linux authors\n"
 "Language-Team: French\n"
@@ -14,128 +14,110 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/app/aboutwindow.cpp:75
+#: src/app/aboutwindow.cpp:67
 #, kde-format
 msgctxt "@title:window"
 msgid "About vTOKEN"
 msgstr "À propos de vTOKEN"
 
-#: src/app/aboutwindow.cpp:76
+#: src/app/aboutwindow.cpp:68
 #, kde-format
 msgctxt "@info"
 msgid "Version %1"
 msgstr "Version %1"
 
-#: src/app/aboutwindow.cpp:77
+#: src/app/aboutwindow.cpp:69
 #, kde-format
 msgctxt "@info"
 msgid "Lets you use a certSIGN Paperless vToken certificate on Linux, to log in to websites and to sign PDF files."
 msgstr "Permet d’utiliser sous Linux un certificat certSIGN Paperless vToken, pour se connecter à des sites web et signer des fichiers PDF."
 
-#: src/app/aboutwindow.cpp:79
+#: src/app/aboutwindow.cpp:71
 #, kde-format
 msgctxt "@info"
-msgid "This is an unofficial app. It is not made or endorsed by certSIGN."
-msgstr "Cette application n’est pas officielle. Elle n’est ni réalisée ni approuvée par certSIGN."
+msgid "This is not an official app but an unofficial port for Linux. It is not made or endorsed by certSIGN."
+msgstr "Ceci n’est pas une application officielle, mais un portage non officiel pour Linux. Il n’est ni réalisé ni approuvé par certSIGN."
 
-#: src/app/aboutwindow.cpp:80
+#: src/app/aboutwindow.cpp:73
 #, kde-format
 msgctxt "@info"
 msgid "Free software under the GNU General Public License, version 3 or later."
 msgstr "Logiciel libre sous licence publique générale GNU, version 3 ou ultérieure."
 
-#: src/app/aboutwindow.cpp:81
+#: src/app/aboutwindow.cpp:74
 #, kde-format
 msgctxt "@action:button opens a file"
 msgid "Log file"
 msgstr "Fichier journal"
 
-#: src/app/aboutwindow.cpp:82 src/app/browsersdialog.cpp:222
-#: src/app/codewindow.cpp:438
+#: src/app/aboutwindow.cpp:75 src/app/browsersdialog.cpp:186
+#: src/app/codewindow.cpp:455
 #, kde-format
 msgctxt "@action:button"
 msgid "Close"
 msgstr "Fermer"
 
-#: src/app/browsersdialog.cpp:125
-#, kde-format
-msgctxt "@label %1 is one or more browsers"
-msgid "PDF signing button in %1"
-msgstr "Bouton de signature PDF dans %1"
-
-#: src/app/browsersdialog.cpp:130
+#: src/app/browsersdialog.cpp:101
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Connected"
 msgstr "Connecté"
 
-#: src/app/browsersdialog.cpp:131
+#: src/app/browsersdialog.cpp:102
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Connected to another copy of vTOKEN"
 msgstr "Connecté à une autre installation de vTOKEN"
 
-#: src/app/browsersdialog.cpp:132
+#: src/app/browsersdialog.cpp:103
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Not connected"
 msgstr "Non connecté"
 
-#: src/app/browsersdialog.cpp:135
+#: src/app/browsersdialog.cpp:106
 #, kde-format
 msgctxt "@action:button"
 msgid "Disconnect"
 msgstr "Déconnecter"
 
-#: src/app/browsersdialog.cpp:135
+#: src/app/browsersdialog.cpp:106
 #, kde-format
 msgctxt "@action:button"
 msgid "Connect"
 msgstr "Connecter"
 
-#: src/app/browsersdialog.cpp:140
-#, kde-format
-msgctxt "@info the quoted words are from Chromium's extensions page"
-msgid "One more step, in the browser: open the page “Extensions”, switch on “Developer mode” and leave it on, press “Load unpacked” and choose this folder:"
-msgstr "Encore une étape, dans le navigateur : ouvrez la page « Extensions », activez le « Mode développeur » et laissez-le activé, cliquez sur « Charger l’extension non empaquetée » et choisissez ce dossier :"
-
-#: src/app/browsersdialog.cpp:143
-#, kde-format
-msgctxt "@action:button"
-msgid "Copy the folder's path"
-msgstr "Copier le chemin du dossier"
-
-#: src/app/browsersdialog.cpp:216
+#: src/app/browsersdialog.cpp:180
 #, kde-format
 msgctxt "@title:window"
 msgid "Connect browsers"
 msgstr "Connecter les navigateurs"
 
-#: src/app/browsersdialog.cpp:217
+#: src/app/browsersdialog.cpp:181
 #, kde-format
 msgctxt "@info"
 msgid "A connected browser can use your certificate, for example to log in to ANAF. You confirm each use with a code."
 msgstr "Un navigateur connecté peut utiliser votre certificat, par exemple pour se connecter à l’ANAF. Vous confirmez chaque utilisation par un code."
 
-#: src/app/browsersdialog.cpp:219
+#: src/app/browsersdialog.cpp:183
 #, kde-format
 msgctxt "@info:status"
 msgid "Looking for browsers…"
 msgstr "Recherche de navigateurs…"
 
-#: src/app/browsersdialog.cpp:221
+#: src/app/browsersdialog.cpp:185
 #, kde-format
 msgctxt "@info"
 msgid "Restart a browser after you have connected or disconnected it."
 msgstr "Redémarrez le navigateur après l’avoir connecté ou déconnecté."
 
-#: src/app/browsersdialog.cpp:232
+#: src/app/browsersdialog.cpp:196
 #, kde-format
 msgctxt "@info"
 msgid "A part of vTOKEN that browsers need is missing. Please install vTOKEN again."
 msgstr "Il manque un composant de vTOKEN dont les navigateurs ont besoin. Réinstallez vTOKEN."
 
-#: src/app/browsersdialog.cpp:237
+#: src/app/browsersdialog.cpp:201
 #, kde-format
 msgctxt "@info %1 is a browser, %2 is Flatpak or Snap"
 msgid "%1 from %2 cannot be connected. Please install it from your distribution's packages instead."
@@ -159,13 +141,13 @@ msgctxt "@action:button"
 msgid "Open the page again"
 msgstr "Rouvrir la page"
 
-#: src/app/busyoverlay.cpp:144 src/app/userinterface.cpp:143
+#: src/app/busyoverlay.cpp:144 src/app/userinterface.cpp:147
 #, kde-format
 msgctxt "@action:button"
 msgid "Cancel"
 msgstr "Annuler"
 
-#: src/app/busyoverlay.cpp:146 src/app/codewindow.cpp:411
+#: src/app/busyoverlay.cpp:146 src/app/codewindow.cpp:428
 #, kde-format
 msgctxt "@info accessible name of an animation"
 msgid "In progress"
@@ -193,121 +175,121 @@ msgid_plural "The code has at least %1 digits."
 msgstr[0] "Le code comporte au moins %1 chiffre."
 msgstr[1] "Le code comporte au moins %1 chiffres."
 
-#: src/app/codewindow.cpp:47
+#: src/app/codewindow.cpp:63
 #, kde-format
 msgctxt "@info stands for the name of a program that could not be found out"
 msgid "A program"
 msgstr "Un programme"
 
-#: src/app/codewindow.cpp:50
+#: src/app/codewindow.cpp:66
 #, kde-format
 msgctxt "@info %1 is a program, %2 a file name"
 msgid "%1 asks you to sign “%2”."
 msgstr "%1 vous demande de signer « %2 »."
 
-#: src/app/codewindow.cpp:52
+#: src/app/codewindow.cpp:68
 #, kde-format
 msgctxt "@info %1 is a browser"
 msgid "%1 asks for your certificate to log in to a website."
 msgstr "%1 demande votre certificat pour se connecter à un site web."
 
-#: src/app/codewindow.cpp:53
+#: src/app/codewindow.cpp:69
 #, kde-format
 msgctxt "@info %1 is a program"
 msgid "%1 asks for a signature with your certificate."
 msgstr "%1 demande une signature avec votre certificat."
 
-#: src/app/codewindow.cpp:60
+#: src/app/codewindow.cpp:76
 #, kde-format
 msgctxt "@info"
 msgid "Enter the 6-digit code that your authenticator app shows now."
 msgstr "Saisissez le code à 6 chiffres qu’affiche maintenant votre application d’authentification."
 
-#: src/app/codewindow.cpp:62
+#: src/app/codewindow.cpp:78
 #, kde-format
 msgctxt "@info"
 msgid "Enter the code that you received by e-mail."
 msgstr "Saisissez le code reçu par e-mail."
 
-#: src/app/codewindow.cpp:65
+#: src/app/codewindow.cpp:81
 #, kde-format
 msgctxt "@info"
 msgid "Enter the code that you received by text message."
 msgstr "Saisissez le code reçu par SMS."
 
-#: src/app/codewindow.cpp:66
+#: src/app/codewindow.cpp:82
 #, kde-format
 msgctxt "@info %1 is a phone number, partly hidden"
 msgid "Enter the code that was sent to %1."
 msgstr "Saisissez le code envoyé au %1."
 
-#: src/app/codewindow.cpp:69
+#: src/app/codewindow.cpp:85
 #, kde-format
 msgctxt "@info"
 msgid "Enter the code that you received."
 msgstr "Saisissez le code reçu."
 
-#: src/app/codewindow.cpp:73
+#: src/app/codewindow.cpp:89
 #, kde-format
 msgctxt "@info"
 msgid "Enter the authorization code."
 msgstr "Saisissez le code d’autorisation."
 
-#: src/app/codewindow.cpp:86
+#: src/app/codewindow.cpp:102
 #, kde-format
 msgctxt "@info %1 is a browser"
 msgid "%1 stands still until you enter the code or refuse."
 msgstr "%1 reste figé tant que vous n’avez pas saisi le code ou refusé."
 
-#: src/app/codewindow.cpp:90
+#: src/app/codewindow.cpp:106
 #, kde-format
 msgctxt "@info"
 msgid "Read the e-mail on your phone or in another program."
 msgstr "Lisez l’e-mail sur votre téléphone ou dans un autre programme."
 
-#: src/app/codewindow.cpp:97 src/app/loginwindow.cpp:85
+#: src/app/codewindow.cpp:113 src/app/loginwindow.cpp:85
 #, kde-format
 msgctxt "@info %1 is webSIGN's own explanation of a problem"
 msgid "Message from webSIGN: %1"
 msgstr "Message de webSIGN : %1"
 
-#: src/app/codewindow.cpp:103 src/app/loginwindow.cpp:89
+#: src/app/codewindow.cpp:119 src/app/loginwindow.cpp:89
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN cannot be reached. Please check your internet connection."
 msgstr "webSIGN est injoignable. Vérifiez votre connexion à Internet."
 
-#: src/app/codewindow.cpp:105
+#: src/app/codewindow.cpp:121
 #, kde-format
 msgctxt "@info"
 msgid "Your certificate cannot be used because the sign-in failed."
 msgstr "Votre certificat ne peut pas être utilisé, car la connexion a échoué."
 
-#: src/app/codewindow.cpp:107
+#: src/app/codewindow.cpp:123
 #, kde-format
 msgctxt "@info"
 msgid "Your webSIGN account no longer has this certificate. Please check your account on the webSIGN website."
 msgstr "Votre compte webSIGN ne contient plus ce certificat. Vérifiez votre compte sur le site de webSIGN."
 
-#: src/app/codewindow.cpp:110 src/app/loginwindow.cpp:94
+#: src/app/codewindow.cpp:126 src/app/loginwindow.cpp:94
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN no longer accepts this version of vTOKEN. Please install a newer one."
 msgstr "webSIGN n’accepte plus cette version de vTOKEN. Installez une version plus récente."
 
-#: src/app/codewindow.cpp:113
+#: src/app/codewindow.cpp:129
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN could not check the code. Please try again."
 msgstr "webSIGN n’a pas pu vérifier le code. Réessayez."
 
-#: src/app/codewindow.cpp:114 src/app/loginwindow.cpp:96
+#: src/app/codewindow.cpp:130 src/app/loginwindow.cpp:96
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN gave an unexpected answer. Please try again in a few minutes."
 msgstr "webSIGN a donné une réponse inattendue. Réessayez dans quelques minutes."
 
-#: src/app/codewindow.cpp:117
+#: src/app/codewindow.cpp:133
 #, kde-format
 msgctxt "@info"
 msgid "Wrong code. You have one more try."
@@ -315,61 +297,61 @@ msgid_plural "Wrong code. You have %1 more tries."
 msgstr[0] "Code incorrect. Il vous reste un essai."
 msgstr[1] "Code incorrect. Il vous reste %1 essais."
 
-#: src/app/codewindow.cpp:119
+#: src/app/codewindow.cpp:135
 #, kde-format
 msgctxt "@info"
 msgid "The code was wrong too many times."
 msgstr "Trop de codes incorrects."
 
-#: src/app/codewindow.cpp:121
+#: src/app/codewindow.cpp:137
 #, kde-format
 msgctxt "@info"
 msgid "This code has been used already. Please wait for the next one."
 msgstr "Ce code a déjà été utilisé. Attendez le suivant."
 
-#: src/app/codewindow.cpp:123
+#: src/app/codewindow.cpp:139
 #, kde-format
 msgctxt "@info"
 msgid "A new code could not be sent. Please try again in a moment."
 msgstr "Impossible d’envoyer un nouveau code. Réessayez dans un instant."
 
-#: src/app/codewindow.cpp:125
+#: src/app/codewindow.cpp:141
 #, kde-format
 msgctxt "@info"
 msgid "webSIGN signed with a different certificate, so the signature was not used. If you have more than one certificate, please choose the other one."
 msgstr "webSIGN a signé avec un autre certificat ; la signature n’a donc pas été utilisée. Si vous avez plusieurs certificats, choisissez l’autre."
 
-#: src/app/codewindow.cpp:128
+#: src/app/codewindow.cpp:144
 #, kde-format
 msgctxt "@info"
 msgid "No code was entered in time."
 msgstr "Aucun code n’a été saisi à temps."
 
-#: src/app/codewindow.cpp:139
+#: src/app/codewindow.cpp:155
 #, kde-format
 msgctxt "@info %1 is a browser"
 msgid "To try again, go back to %1 and reload the page."
 msgstr "Pour réessayer, revenez dans %1 et rechargez la page."
 
-#: src/app/codewindow.cpp:140
+#: src/app/codewindow.cpp:156
 #, kde-format
 msgctxt "@info"
 msgid "To try again, repeat the last step in the program that asked."
 msgstr "Pour réessayer, répétez la dernière étape dans le programme à l’origine de la demande."
 
-#: src/app/codewindow.cpp:395
+#: src/app/codewindow.cpp:412
 #, kde-format
 msgctxt "@title:window"
 msgid "Paperless vToken: authorization code"
 msgstr "Paperless vToken : code d’autorisation"
 
-#: src/app/codewindow.cpp:402
+#: src/app/codewindow.cpp:419
 #, kde-format
 msgctxt "@info %1 is the name of a certificate, usually that of a person"
 msgid "Certificate: %1"
 msgstr "Certificat : %1"
 
-#: src/app/codewindow.cpp:404
+#: src/app/codewindow.cpp:421
 #, kde-format
 msgctxt "@info"
 msgid "One more request is waiting."
@@ -377,67 +359,67 @@ msgid_plural "%1 more requests are waiting."
 msgstr[0] "Une autre demande est en attente."
 msgstr[1] "%1 autres demandes sont en attente."
 
-#: src/app/codewindow.cpp:410
+#: src/app/codewindow.cpp:427
 #, kde-format
 msgctxt "@info:status"
 msgid "Contacting webSIGN…"
 msgstr "Communication avec webSIGN…"
 
-#: src/app/codewindow.cpp:415
+#: src/app/codewindow.cpp:432
 #, kde-format
 msgctxt "@info accessible name of a clock"
 msgid "Time left"
 msgstr "Temps restant"
 
-#: src/app/codewindow.cpp:416
+#: src/app/codewindow.cpp:433
 #, kde-format
 msgctxt "@label:textbox"
 msgid "Authorization code"
 msgstr "Code d’autorisation"
 
-#: src/app/codewindow.cpp:426
+#: src/app/codewindow.cpp:443
 #, kde-format
 msgctxt "@info:status"
 msgid "Checking the code"
 msgstr "Vérification du code"
 
-#: src/app/codewindow.cpp:430
+#: src/app/codewindow.cpp:447
 #, kde-format
 msgctxt "@action:button"
 msgid "OK"
 msgstr "OK"
 
-#: src/app/codewindow.cpp:433
+#: src/app/codewindow.cpp:450
 #, kde-format
 msgctxt "@info accessible name of an icon"
 msgid "Error"
 msgstr "Erreur"
 
-#: src/app/codewindow.cpp:434
+#: src/app/codewindow.cpp:451
 #, kde-format
 msgctxt "@info"
 msgid "The request failed."
 msgstr "La demande a échoué."
 
-#: src/app/codewindow.cpp:440
+#: src/app/codewindow.cpp:457
 #, kde-format
 msgctxt "@action:button"
 msgid "Resend code"
 msgstr "Renvoyer le code"
 
-#: src/app/codewindow.cpp:443
+#: src/app/codewindow.cpp:460
 #, kde-format
 msgctxt "@action:button refuse to sign"
 msgid "Refuse"
 msgstr "Refuser"
 
-#: src/app/codewindow.cpp:467
+#: src/app/codewindow.cpp:484
 #, kde-format
 msgctxt "@info ANAF is the Romanian tax authority"
 msgid "3 minutes have passed, and ANAF's website does not wait longer than that. If the page shows an error, reload it and try again."
 msgstr "3 minutes se sont écoulées, et le site de l’ANAF n’attend pas plus longtemps. Si la page affiche une erreur, rechargez-la et réessayez."
 
-#: src/app/codewindow.cpp:472
+#: src/app/codewindow.cpp:489
 #, kde-format
 msgctxt "@info"
 msgid "Many websites wait only 30 seconds. If the page shows an error, refuse here and open it again."
@@ -446,8 +428,8 @@ msgstr "Beaucoup de sites n’attendent que 30 secondes. Si la page affiche une 
 #: src/app/commandline.cpp:22
 #, kde-format
 msgctxt "@info:shell"
-msgid "Lets you use a certSIGN Paperless vToken certificate on Linux. Unofficial."
-msgstr "Permet d’utiliser sous Linux un certificat certSIGN Paperless vToken. Non officiel."
+msgid "Lets you use a certSIGN Paperless vToken certificate on Linux. Unofficial port."
+msgstr "Permet d’utiliser sous Linux un certificat certSIGN Paperless vToken. Portage non officiel."
 
 #: src/app/commandline.cpp:26
 #, kde-format
@@ -527,7 +509,7 @@ msgctxt "@action:button opens a PDF"
 msgid "User manual"
 msgstr "Manuel d’utilisation"
 
-#: src/app/loginwindow.cpp:253 src/app/userinterface.cpp:200
+#: src/app/loginwindow.cpp:253 src/app/userinterface.cpp:209
 #, kde-format
 msgctxt "@action:button"
 msgid "Sign in"
@@ -707,67 +689,67 @@ msgctxt "@action:inmenu"
 msgid "Exit"
 msgstr "Quitter"
 
-#: src/app/userinterface.cpp:120
+#: src/app/userinterface.cpp:124
 #, kde-format
 msgctxt "@info %1 is the path of a program"
 msgid "The program for signing PDFs cannot be started. Please install vTOKEN again. (%1)"
 msgstr "Le programme de signature de PDF ne peut pas être lancé. Réinstallez vTOKEN. (%1)"
 
-#: src/app/userinterface.cpp:134
+#: src/app/userinterface.cpp:138
 #, kde-format
 msgctxt "@info"
 msgid "Do you want to sign out of webSIGN before vTOKEN exits? If you do not, vTOKEN remembers your certificate for the next time."
 msgstr "Voulez-vous vous déconnecter de webSIGN avant de quitter vTOKEN ? Sinon, vTOKEN garde votre certificat en mémoire pour la prochaine fois."
 
-#: src/app/userinterface.cpp:138
+#: src/app/userinterface.cpp:142
 #, kde-format
 msgctxt "@title:window"
 msgid "Exit vTOKEN"
 msgstr "Quitter vTOKEN"
 
-#: src/app/userinterface.cpp:141
+#: src/app/userinterface.cpp:145
 #, kde-format
 msgctxt "@action:button"
 msgid "Sign out and exit"
 msgstr "Se déconnecter et quitter"
 
-#: src/app/userinterface.cpp:142
+#: src/app/userinterface.cpp:146
 #, kde-format
 msgctxt "@action:button without signing out"
 msgid "Just exit"
 msgstr "Quitter seulement"
 
-#: src/app/userinterface.cpp:175
+#: src/app/userinterface.cpp:180
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Token connected"
 msgstr "Token connecté"
 
-#: src/app/userinterface.cpp:176
+#: src/app/userinterface.cpp:181
 #, kde-format
 msgctxt "@info notification"
 msgid "The virtual token was connected automatically."
 msgstr "Le token virtuel a été connecté automatiquement."
 
-#: src/app/userinterface.cpp:178
+#: src/app/userinterface.cpp:183
 #, kde-format
 msgctxt "@info notification, %1 is a browser"
 msgid "The virtual token is connected. Now go back to %1 and reload the page."
 msgstr "Le token virtuel est connecté. Revenez maintenant dans %1 et rechargez la page."
 
-#: src/app/userinterface.cpp:181
+#: src/app/userinterface.cpp:186
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Problem with the sign-in"
 msgstr "Problème de connexion"
 
-#: src/app/userinterface.cpp:197
+#: src/app/userinterface.cpp:206
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Sign-in needed"
 msgstr "Connexion nécessaire"
 
-#: src/app/userinterface.cpp:199
+#: src/app/userinterface.cpp:208
 #, kde-format
 msgctxt "@info notification, %1 is a program"
 msgid "%1 needs your certificate. Please sign in to webSIGN."
