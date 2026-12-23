@@ -95,6 +95,7 @@ site-urile sunt refuzate, iar adresa funcționează o singură dată. Documentul
 | Butonul vTOKEN din Brave nu găsește aplicația vTOKEN | Conectați rândul **Butonul de semnare PDF** de la pasul 3, apoi reporniți Brave. |
 | Butonul a dispărut | Modul pentru dezvoltatori a fost dezactivat. Repetați pasul 4. |
 | Un browser din Flatpak sau Snap | Nu poate folosi certificatul. Instalați browserul din pachetele distribuției. |
+| vTOKEN apare lângă ceas cu pictograma altui program | Plasma mai are în memorie pictogramele vechi. Ieșiți din sesiune și intrați din nou, sau rulați `systemctl --user restart plasma-plasmashell`. |
 | Altceva | Citiți `~/.local/state/vtoken/vtoken.log` și rulați `~/.local/bin/vtoken-setup status`. |
 
 ## Actualizarea și dezinstalarea

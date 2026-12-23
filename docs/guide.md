@@ -92,6 +92,7 @@ only its fingerprint (a hash).
 | The vTOKEN button in Brave cannot reach vTOKEN | Connect the row **PDF signing button** in step 3, then restart Brave. |
 | The button is gone | Developer mode was switched off. Repeat step 4. |
 | A browser from Flatpak or Snap | It cannot use the certificate. Install the browser from the packages of your distribution. |
+| The tray shows the icon of another program for vTOKEN | Plasma still has old icons in memory. Log out and in again, or run `systemctl --user restart plasma-plasmashell`. |
 | Something else | Look at `~/.local/state/vtoken/vtoken.log`, and run `~/.local/bin/vtoken-setup status`. |
 
 ## Update and remove

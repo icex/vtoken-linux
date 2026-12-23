@@ -166,6 +166,14 @@ class InstallTest(Packaging):
         self.run_script("uninstall.sh")
         self.assertNotIn(b"vtoken", cache.read_bytes())
 
+    def test_running_programs_learn_of_the_icons(self):
+        self.home.env |= {"VTOKEN_COMPONENTS": "data", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
+        self.fake("dbus-send", 'echo "$@" >> "$HOME/signals"')
+        self.run_script("install.sh")
+        self.assertEqual((self.home.path / "signals").read_text().splitlines(),
+                         [f"--session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:{group}"
+                          for group in range(6)])
+
     def test_cache_that_cannot_be_updated_is_mentioned(self):
         self.fake("update-desktop-database", "echo no space; exit 1")
         result = self.run_script("install.sh")

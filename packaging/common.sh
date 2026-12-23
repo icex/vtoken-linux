@@ -43,4 +43,12 @@ refresh_caches() {
         refresh gtk-update-icon-cache --quiet --force --ignore-theme-index "$prefix/share/icons/hicolor"
     fi
     refresh kbuildsycoca6
+    # Programs of KDE that are running, such as the panel, know only the icons from
+    # when they started and can show a wrong one. The number is a group of icons.
+    if [[ -n ${DBUS_SESSION_BUS_ADDRESS-} ]]; then
+        local group
+        for group in 0 1 2 3 4 5; do
+            refresh dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged "int32:$group"
+        done
+    fi
 }
