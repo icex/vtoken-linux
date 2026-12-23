@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+body {
+  width: 320px;
+  margin: 16px;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  margin-top: 16px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 5px;
+  background: #007fff;
+  color: #fff;
+  font: inherit;
+}
+
+button:hover {
+  background: #003fbf;
+}
+
+/* Wider than the window at the button can be: shown in a tab. */
+@media (min-width: 801px) {
+  body {
+    margin: 25vh auto;
+  }
+}

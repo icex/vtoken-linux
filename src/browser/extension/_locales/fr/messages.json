@@ -1,0 +1,47 @@
+{
+  "name": {
+    "message": "Signature de PDF avec vTOKEN"
+  },
+  "description": {
+    "message": "Signe le PDF de l’onglet actif avec un certificat Paperless vToken. Requiert l’application vTOKEN pour Linux. Non officiel."
+  },
+  "sign_pdf": {
+    "message": "Signer ce PDF avec vTOKEN"
+  },
+  "sign_link": {
+    "message": "Signer le PDF de ce lien avec vTOKEN"
+  },
+  "open_page": {
+    "message": "Ouvrir la page de signature"
+  },
+  "problem_title": {
+    "message": "Impossible d’ouvrir ce PDF pour le signer"
+  },
+  "problem_no_access": {
+    "message": "Le navigateur ne permet pas aux extensions de lire cet onglet. S’il affiche un PDF, enregistrez-le avec le bouton de téléchargement de la visionneuse, puis ouvrez le fichier dans la page de signature."
+  },
+  "problem_several": {
+    "message": "Cet onglet contient plusieurs PDF. Faites un clic droit sur celui que vous voulez signer et choisissez « Signer ce PDF avec vTOKEN »."
+  },
+  "problem_not_again": {
+    "message": "Le site n’a pas renvoyé le PDF. Son lien ne fonctionne peut-être qu’une fois, ou votre session a expiré. Enregistrez le PDF avec le bouton de téléchargement de la visionneuse, ou récupérez-le de nouveau sur le site, puis ouvrez le fichier dans la page de signature."
+  },
+  "problem_link": {
+    "message": "Le PDF de ce lien ne peut pas être lu depuis cette page. Ouvrez le lien, puis cliquez sur le bouton vTOKEN dans l’onglet du PDF. Si le fichier est téléchargé, ouvrez-le dans la page de signature."
+  },
+  "problem_too_large": {
+    "message": "Le PDF dépasse 200 Mo, la taille maximale pour une signature."
+  },
+  "problem_unreadable": {
+    "message": "Le fichier est illisible. Il a peut-être été déplacé, renommé ou supprimé."
+  },
+  "problem_not_a_pdf": {
+    "message": "Le fichier n’est pas un PDF valide."
+  },
+  "problem_no_host": {
+    "message": "Ce navigateur n’est pas connecté à vTOKEN. Démarrez vTOKEN, choisissez « Connecter les navigateurs… » et connectez le bouton de signature de PDF."
+  },
+  "problem_cannot_start": {
+    "message": "La page de signature n’a pas démarré. Réessayez, ou choisissez « Signer un PDF… » dans le menu vTOKEN de la zone de notification."
+  }
+}

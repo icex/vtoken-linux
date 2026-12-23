@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "description": "__MSG_description__",
+  "version": "0.1.0",
+  "minimum_chrome_version": "140",
+  "default_locale": "en",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4G/NZ5JHjSc5nYKB2HLvVexWPn+uIZV2jJs9K5215YAXMja6jhw0v13kRELjI26lziQIzTjoroFBUxDBM64U//jZztJwpHaMVZuYohIl8smhC8J10nD5+e0Nm+onE09cBAKKHCkA7osgKTYqLCe8J2YnMo76dtNlOnUW3vJTx77Y3mc+NFhdRP1wuv7hZh39Ml9jGx1ZUGkF41sQN0mDai9b5/P2/Dp3u3Xa4lh7IxdRQ4REPnDaTlxBm3hTJb6pG2hKi/RHD/JU1kdEwpGSqy7ZArHv/VmJcc8Fp5RC6mQ7Bxl74vLnWJafXWt7FHhOJaisTT2RTu/+YkSVHtyBEQIDAQAB",
+  "permissions": ["activeTab", "contextMenus", "nativeMessaging", "scripting"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": {
+    "default_title": "__MSG_sign_pdf__",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Finds and reads PDFs in web pages.
+//
+// They are read by a script inside the page, not by a request from here. Only
+// there is the request the page's own: it has its cookies, also in private
+// windows, and the browser answers it from its cache. So a link that works only
+// once can still be read, and the user gets what is on the screen. If the site
+// forbids to cache the PDF, the browser asks it again, and what the site then
+// sends can differ. Nothing here could tell, but the signing page shows it.
+//
+// A target is a document in the form that chrome.scripting takes. Once it has
+// been found, everything here rejects with the Problem "left" when the user has
+// closed the tab or gone to another page.
+
+import { Problem } from './problem.js';
+
+/**
+ * Finds the PDF that the user sees in a tab. Undefined if there is none.
+ * clickedUrl is the address of the frame whose context menu was used.
+ */
+export async function findPdf(tab, clickedUrl) {
+  let frames;
+  try {
+    frames = await inject({ tabId: tab.id, allFrames: true }, () => ({
+      url: location.href,
+      // Some pages keep PDFs in frames that they do not show, which have no size.
+      isPdf: document.contentType === 'application/pdf' && innerWidth > 0,
+    }));
+  } catch (error) {
+    // The browser hides the address of tabs that extensions may not enter:
+    // blob: and data: pages, and local files unless the user allows them. All
+    // of these can be a PDF. The browser's own pages cannot; they are hidden as
+    // well, and only the text of the error tells them apart.
+    if (tab.url === undefined && !error.message.includes('chrome://')) {
+      throw new Problem('no-access');
+    }
+    return undefined;
+  }
+
+  const documents = frames
+    .filter(({ result }) => result)
+    .map(({ result, documentId }) => ({ ...result, target: { tabId: tab.id, documentIds: [documentId] } }));
+  const clicked = documents.find(({ url }) => url === clickedUrl);
+  if (clicked?.isPdf) {
+    return clicked;
+  }
+  // Over its toolbar the PDF viewer gives its own address. Any other address
+  // that is not among the documents is of a site we may not read.
+  if (clickedUrl && !clicked && !clickedUrl.startsWith('chrome-extension:')) {
+    throw new Problem('no-access');
+  }
+  const pdfs = documents.filter(({ isPdf }) => isPdf);
+  if (pdfs.length > 1) {
+    throw new Problem('several');
+  }
+  return pdfs[0];
+}
+
+/** The document in a frame. Undefined if it is of a site we may not read. */
+export async function findFrame(tabId, frameId) {
+  try {
+    const [{ documentId }] = await inject({ tabId, frameIds: [frameId] }, () => {});
+    return { tabId, documentIds: [documentId] };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Ways to get the PDF in the tab, to be tried in turn. What the cache has,
+ * however old, is what the user sees.
+ */
+export const SHOWN = [{ cache: 'only-if-cached', mode: 'same-origin' }, { cache: 'no-store' }];
+
+/** Ways to get a PDF that the user has not opened. */
+export const LINKED = [{ cache: 'default' }];
+
+/**
+ * Loads the PDF at url into the memory of the target page, for readLoaded().
+ * Undefined if none of the ways leads to a PDF.
+ */
+export async function loadPdf(target, url, ways) {
+  const loaded = await runIn(target, load, url, ways);
+  return loaded ? { size: loaded.size, name: fileName(loaded) } : undefined;
+}
+
+/** A part of the loaded PDF, in base64. */
+export function readLoaded(target, start, end) {
+  return runIn(target, (from, to) => self.vtokenPdf.subarray(from, to).toBase64(), start, end);
+}
+
+export function forgetLoaded(target) {
+  return runIn(target, () => delete self.vtokenPdf);
+}
+
+async function runIn(target, func, ...args) {
+  try {
+    const [{ result }] = await inject(target, func, ...args);
+    return result;
+  } catch {
+    throw new Problem('left');
+  }
+}
+
+function inject(target, func, ...args) {
+  // Without waiting for the page, because some never finish loading.
+  return chrome.scripting.executeScript({ target, func, args, injectImmediately: true });
+}
+
+/** Runs in the page. */
+async function load(url, ways) {
+  for (const way of ways) {
+    try {
+      const response = await fetch(url, way);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      // Where PDF readers look for the header, too. A site that wants the user
+      // to log in again answers with a web page.
+      if (String.fromCharCode(...bytes.subarray(0, 1024)).includes('%PDF-')) {
+        self.vtokenPdf = bytes;
+        return {
+          size: bytes.length,
+          url: response.url,
+          disposition: response.headers.get('content-disposition'),
+        };
+      }
+    } catch (error) {
+      console.info('vTOKEN could not load the PDF:', way.cache, error);
+    }
+  }
+  return undefined;
+}
+
+/** The name the server gives the file, or else the last part of its address. */
+function fileName({ url, disposition }) {
+  const given =
+    /(?:^|;)\s*filename\*\s*=\s*utf-8'[^']*'([^;]+)/i.exec(disposition ?? '') ??
+    /(?:^|;)\s*filename\s*=\s*"?((?<=")[^"]*|[^;]+)/i.exec(disposition ?? '');
+  const fromUrl = url.startsWith('blob:') ? '' : new URL(url).pathname.split('/').pop();
+  const name = decode(given?.[1] ?? fromUrl).trim() || 'document';
+  return /\.pdf$/i.test(name) ? name : `${name}.pdf`;
+}
+
+/** Undoes percent encoding, and reads as UTF-8 what fetch() took for Latin-1. */
+function decode(text) {
+  const latin1 = text.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(latin1, (c) => c.charCodeAt(0)));
+  } catch {
+    return text;
+  }
+}
