@@ -36,6 +36,7 @@ class WebSite(http.server.ThreadingHTTPServer):
     gives the browser the cookies of somebody who is logged in. Every other path
     is a PDF of its own, and takes these options in its address:
 
+        to=ADDRESS          leads to another address
         login=1             sends the login page to those who are not logged in
         once=1              answers "410 Gone" from the second time on
         slow=SECONDS        takes that long to answer, from the second time on
@@ -92,6 +93,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         again = self.server.requests[self.path] > 1
         if again:
             time.sleep(float(options.get("slow", 0)))
+        if "to" in options:
+            return self.answer(b"", "text/html", [("Location", options["to"])], status=302)
         cookies = self.headers.get("Cookie", "")
         if "login" in options and not ("lax=1" in cookies and "strict=1" in cookies):
             return self.answer(LOGIN_PAGE, "text/html")

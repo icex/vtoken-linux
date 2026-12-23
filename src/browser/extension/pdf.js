@@ -22,11 +22,7 @@ import { Problem } from './problem.js';
 export async function findPdf(tab, clickedUrl) {
   let frames;
   try {
-    frames = await inject({ tabId: tab.id, allFrames: true }, () => ({
-      url: location.href,
-      // Some pages keep PDFs in frames that they do not show, which have no size.
-      isPdf: document.contentType === 'application/pdf' && innerWidth > 0,
-    }));
+    frames = await inject({ tabId: tab.id, allFrames: true }, lookAround);
   } catch (error) {
     // The browser hides the address of tabs that extensions may not enter:
     // blob: and data: pages, and local files unless the user allows them. All
@@ -51,10 +47,41 @@ export async function findPdf(tab, clickedUrl) {
     throw new Problem('no-access');
   }
   const pdfs = documents.filter(({ isPdf }) => isPdf);
-  if (pdfs.length > 1) {
+  const foreignPdfs = documents.reduce((sum, document) => sum + document.foreignPdfs, 0);
+  if (pdfs.length === 0 && foreignPdfs > 0) {
+    throw new Problem('no-access');
+  }
+  if (pdfs.length + foreignPdfs > 1) {
     throw new Problem('several');
   }
   return pdfs[0];
+}
+
+/** Runs in every document of the tab that we may read. */
+function lookAround() {
+  // Some pages keep PDFs in frames that they do not show, which have no size.
+  const isShown = innerWidth > 0;
+
+  // The browser does not tell us what a frame of another site shows. It is a PDF
+  // if the page says so, by its type or address. Any other can be a video, a map
+  // or a chat as well, and is passed over.
+  const readable = Array.from({ length }, (_, index) => {
+    try {
+      return self[index].frameElement;
+    } catch {
+      return undefined;
+    }
+  });
+  const foreignPdfs = [...document.querySelectorAll('iframe, frame, embed, object')].filter((element) => {
+    const isPdf = element.type === 'application/pdf' ? /^https?:/ : /^https?:[^?#]*\.pdf(?:[;?#]|$)/i;
+    return isPdf.test(element.src ?? element.data) && element.clientWidth > 0 && !readable.includes(element);
+  });
+
+  return {
+    url: location.href,
+    isPdf: isShown && document.contentType === 'application/pdf',
+    foreignPdfs: isShown ? foreignPdfs.length : 0,
+  };
 }
 
 /** The document in a frame. Undefined if it is of a site we may not read. */
@@ -136,7 +163,7 @@ function fileName({ url, disposition }) {
   const given =
     /(?:^|;)\s*filename\*\s*=\s*utf-8'[^']*'([^;]+)/i.exec(disposition ?? '') ??
     /(?:^|;)\s*filename\s*=\s*"?((?<=")[^"]*|[^;]+)/i.exec(disposition ?? '');
-  const fromUrl = url.startsWith('blob:') ? '' : new URL(url).pathname.split('/').pop();
+  const fromUrl = /^(blob|data):/.test(url) ? '' : new URL(url).pathname.split('/').pop();
   const name = decode(given?.[1] ?? fromUrl).trim() || 'document';
   return /\.pdf$/i.test(name) ? name : `${name}.pdf`;
 }

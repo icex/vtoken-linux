@@ -7,6 +7,7 @@
 Run it through contained.sh.
 """
 
+import base64
 import json
 import os
 import pathlib
@@ -22,6 +23,15 @@ from website import WebSite, pdf
 
 HOST = None  # from the command line
 MIB = 1024 * 1024
+
+
+def on_another_site(path, **options):
+    """The same as at SITE, but the extension may not read it in a page of SITE."""
+    return SITE.address(path, **options).replace("127.0.0.1", "localhost")
+
+
+def frame(address, width=600, height=600):
+    return f'<iframe src="{address}" width={width} height={height}></iframe>'
 
 
 def text(key, language="en"):
@@ -97,14 +107,18 @@ class SignOpenPdf(ExtensionTest):
                 self.assertSigned(BRAVE.open(address), SITE.pdf(address), name)
 
     def test_within_a_page(self):
-        frame = BRAVE.open(SITE.page('<iframe src="/framed.pdf" width=600 height=600></iframe>'))
-        self.assertSigned(frame, SITE.pdf("/framed.pdf"), "framed.pdf")
+        self.assertSigned(BRAVE.open(SITE.page(frame("/framed.pdf"))), SITE.pdf("/framed.pdf"), "framed.pdf")
+        moved = BRAVE.open(SITE.page(frame("/old.pdf?to=/new.pdf")))
+        self.assertSigned(moved, SITE.pdf("/new.pdf"), "new.pdf")
         blob = BRAVE.open(SITE.page("""<iframe width=600 height=600></iframe><script>
             fetch('/blob.pdf').then((response) => response.blob()).then((blob) => {
                 document.querySelector('iframe').onload = () => { document.title = 'ready'; };
                 document.querySelector('iframe').src = URL.createObjectURL(blob);
             })</script>"""), until="document.title === 'ready'")
         self.assertSigned(blob, SITE.pdf("/blob.pdf"), "document.pdf")
+        address = "data:application/pdf;base64," + base64.b64encode(pdf("data")).decode()
+        data = BRAVE.open(SITE.page(f'<embed type="application/pdf" src="{address}" width=600 height=600>'))
+        self.assertSigned(data, pdf("data"), "document.pdf")
 
     def test_large(self):
         address = SITE.address("/large.pdf", size=60 * MIB)
@@ -165,6 +179,13 @@ class NoPdf(ExtensionTest):
                 BRAVE.press_button(BRAVE.open(address))
                 self.assertEmptyPage(BRAVE.signing_page())
 
+    def test_large_frame_of_another_site(self):
+        """It can be a video, a map or a chat, and nothing tells whether it is a PDF."""
+        video = frame(on_another_site("/page", body="Video", poster="act.pdf"), 1000, 700)
+        BRAVE.press_button(BRAVE.open(SITE.page(video)))
+        self.assertEmptyPage(BRAVE.signing_page())
+        self.assertSigned(BRAVE.open(SITE.page(frame("/act.pdf", 300, 200) + video)), SITE.pdf("/act.pdf"))
+
     def test_page_that_does_not_finish_loading(self):
         # The browser lets nobody into a page that it has not painted yet, for
         # which it waits for some 200 letters.
@@ -207,13 +228,26 @@ class Explanations(ExtensionTest):
                          until="location.protocol === 'blob:'")
         self.assertLeadsToEmptyPage(self.assertExplained(tab, "problem_no_access"))
 
+    def test_pdf_of_another_site(self):
+        for label, body in {
+            "frame": frame(on_another_site("/act.pdf", id=1)),
+            "object": f'<object data="{on_another_site("/act.pdf")}" width=600 height=600></object>',
+            "only the type tells": f'<embed type="application/pdf" src="{on_another_site("/show")}" width=600 height=600>',
+            "moved to another site": frame(SITE.address("/act.pdf", to=on_another_site("/show"))),
+            "frame in a frame": frame(SITE.page(frame(on_another_site("/act.pdf"))).replace('"', "&quot;")),
+            "two": frame(on_another_site("/one.pdf")) + frame(on_another_site("/two.pdf")),
+        }.items():
+            with self.subTest(label):
+                self.assertLeadsToEmptyPage(self.assertExplained(BRAVE.open(SITE.page(body)), "problem_no_access"))
+
     def test_several_pdfs(self):
-        frame = '<iframe src="/{}.pdf" width=400 height=600 {}></iframe>'
-        tab = BRAVE.open(SITE.page(frame.format("one", "") + frame.format("two", "")))
-        self.assertNoButton(self.assertExplained(tab, "problem_several"))
-        # What the user does not see does not count.
-        tab = BRAVE.open(SITE.page(frame.format("one", "style='display: none'") + frame.format("two", "")))
-        self.assertSigned(tab, SITE.pdf("/two.pdf"))
+        for other in ("/two.pdf", on_another_site("/two.pdf")):
+            with self.subTest(other):
+                tab = BRAVE.open(SITE.page(frame("/one.pdf") + frame(other)))
+                self.assertNoButton(self.assertExplained(tab, "problem_several"))
+                # What the user does not see does not count.
+                hidden = f"<div style='display: none'>{frame(other)}{frame(SITE.page(frame(other)))}</div>"
+                self.assertSigned(BRAVE.open(SITE.page(frame("/one.pdf") + hidden)), SITE.pdf("/one.pdf"))
 
     def test_too_large(self):
         tab = BRAVE.open(SITE.address("/huge.pdf", size=200 * MIB))
