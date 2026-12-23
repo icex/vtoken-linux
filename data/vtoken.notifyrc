@@ -7,7 +7,7 @@ DesktopEntry=vtoken
 
 [Event/ready]
 Name=Token Connected
-Name[fr]=Jeton connecté
+Name[fr]=Token connecté
 Name[ro]=Token conectat
 Name[sq]=Tokeni u lidh
 Comment=You are signed in and your certificate can be used

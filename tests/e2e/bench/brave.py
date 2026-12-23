@@ -15,6 +15,7 @@ VISIBLE = ["--ozone-platform=wayland", "--force-renderer-accessibility=complete"
 
 class Tab:
     def __init__(self, remote, target):
+        self.target = target
         self._remote = remote
         self._session = remote.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
 
@@ -83,12 +84,15 @@ class Brave:
     def new_tab(self):
         return Tab(self._remote, self._remote.call("Target.createTarget", {"url": "about:blank"})["targetId"])
 
-    def wait_for_tab(self, part_of_address, timeout=20):
-        """Finds a tab that somebody else has opened, such as the app."""
+    def wait_for_tab(self, part_of_address, timeout=20, but_not=()):
+        """Finds a tab that somebody else has opened, such as the app. but_not
+        are the tabs that it is not."""
+        others = {tab.target for tab in but_not}
+
         def find():
             targets = self._remote.call("Target.getTargets")["targetInfos"]
-            return next((target["targetId"] for target in targets
-                         if target["type"] == "page" and part_of_address in target["url"]), None)
+            return next((target["targetId"] for target in targets if target["type"] == "page"
+                         and part_of_address in target["url"] and target["targetId"] not in others), None)
         tab = Tab(self._remote, wait_for(find, f"tab with {part_of_address}", timeout))
         # It has its address before it has left about:blank.
         wait_for(lambda: part_of_address in tab.address(), f"page {part_of_address}", timeout)
