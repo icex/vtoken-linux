@@ -24,6 +24,15 @@ set(VTOKEN_COMPONENTS "" CACHE STRING
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Network DBus)
 if(BUILD_TESTING)
     find_package(Qt6 6.6 REQUIRED COMPONENTS Test)
+    # The first python3 in PATH. find_package(Python3) prefers the newest-named
+    # interpreter it can find anywhere, which may lack the modules we need.
+    find_program(VTOKEN_PYTHON python3 REQUIRED)
+    execute_process(COMMAND "${VTOKEN_PYTHON}" -c "import cryptography"
+        RESULT_VARIABLE missing OUTPUT_QUIET ERROR_QUIET)
+    if(missing)
+        message(FATAL_ERROR "The tests need the Python module 'cryptography' for ${VTOKEN_PYTHON}. "
+            "Install it, or configure with -DBUILD_TESTING=OFF.")
+    endif()
 endif()
 foreach(module StatusNotifierItem Notifications I18n CoreAddons Config DBusAddons
                WidgetsAddons WindowSystem IconThemes ColorScheme GuiAddons)
