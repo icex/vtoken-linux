@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The JSON of the HTTP API, see docs/design.md.
+#pragma once
+
+#include "documentstore.h"
+#include "signingdesk.h"
+#include "token.h"
+
+#include <QJsonObject>
+
+namespace vtoken::sign {
+
+QJsonObject toJson(const Certificate &certificate);
+QJsonObject toJson(const Document &document);
+QJsonObject toJson(const SigningStatus &status);
+
+/// Throws errors::badRequest if this is not a JSON object.
+QJsonObject parseObject(const QByteArray &json);
+
+/// A SignRequest for this document. Throws errors::badRequest if it does not
+/// make sense, errors::unknownCertificate if it wants another certificate.
+SigningJob readSignRequest(const QJsonObject &request, const DocumentPtr &document,
+                           const QList<Certificate> &certificates);
+
+} // namespace vtoken::sign

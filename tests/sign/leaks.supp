@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# NSS 3.135 and Poppler 26.12 lose up to 5 KB with every signature.
+leak:Poppler::PDFConverter::sign
+leak:Poppler::FormFieldSignature::sign

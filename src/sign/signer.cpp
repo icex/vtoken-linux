@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "signer.h"
+
+#include "app.h"
+#include "logging.h"
+
+#include <QColor>
+#include <QCryptographicHash>
+#include <QFile>
+#include <QSet>
+
+#include <algorithm>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <poppler-converter.h>
+#include <poppler-form.h>
+#include <prerror.h>
+#include <secerr.h>
+#include <secport.h>
+
+namespace vtoken::sign {
+
+namespace {
+
+using Poppler::FormFieldSignature;
+using Poppler::PDFConverter;
+
+/// A file in memory. The signed document never touches a disk before the user
+/// saves it, and nothing is left behind however this process ends.
+class MemoryFile
+{
+public:
+    MemoryFile() : m_file(memfd_create("signed-pdf", MFD_CLOEXEC)) {}
+    ~MemoryFile()
+    {
+        if (m_file >= 0)
+            close(m_file);
+    }
+    MemoryFile(const MemoryFile &) = delete;
+    MemoryFile &operator=(const MemoryFile &) = delete;
+
+    /// Works in this process only.
+    QString path() const { return QStringLiteral("/proc/self/fd/%1").arg(m_file); }
+
+    QByteArray content() const
+    {
+        QFile file(path());
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+private:
+    const int m_file;
+};
+
+/// "Signature1" or the next one that no form field of the document uses.
+QString newFieldName(const Poppler::Document &document)
+{
+    QSet<QString> used;
+    if (document.formType() != Poppler::Document::NoForm) {
+        for (int index = 0; index < document.numPages(); ++index) {
+            const std::unique_ptr<Poppler::Page> page = document.page(index);
+            if (!page)
+                continue;
+            for (const auto &field : page->formFields())
+                used.insert(field->fullyQualifiedName());
+        }
+    }
+    for (const auto &field : document.signatures())
+        used.insert(field->fullyQualifiedName());
+
+    for (int number = 1;; ++number) {
+        const QString name = QStringLiteral("Signature%1").arg(number);
+        if (!used.contains(name))
+            return name;
+    }
+}
+
+void describe(const SigningJob &job, PDFConverter::NewSignatureData &data)
+{
+    data.setCertNickname(job.certificate.nickname);
+    data.setRequestedSignatureType(job.format == SignatureFormat::Pades
+                                       ? Poppler::SMimeSignatureType::ETSI_CAdES_B
+                                       : Poppler::SMimeSignatureType::adbe_pkcs7_detached);
+    data.setReason(job.reason);
+    data.setLocation(job.location);
+    data.setDocumentOwnerPassword(job.document->password);
+    data.setDocumentUserPassword(job.document->password);
+    data.setBackgroundColor(QColor());
+    if (job.appearance) {
+        // The preview on the page is laid out for a border of this width.
+        data.setBorderWidth(1);
+        data.setBorderColor(QColor(0x7f, 0x8c, 0x8d));
+        data.setFontColor(Qt::black);
+        data.setPage(job.appearance->page);
+        data.setBoundingRectangle(job.appearance->rect);
+        data.setSignatureText(job.appearance->text);
+        data.setFontSize(job.appearance->fontSize);
+    } else {
+        data.setBorderWidth(0);
+        data.setBorderColor(QColor());
+        data.setPage(0);
+        data.setBoundingRectangle(QRectF());
+        // Poppler insists on a text, even if there is no room for it.
+        data.setSignatureText(QStringLiteral(" "));
+    }
+}
+
+/// What Poppler says about a signature that it could not make.
+struct PopplerFailure {
+    enum Kind { KeyMissing, WriteFailed, Other } kind;
+    int code;
+    QString details;
+};
+
+/// Works for PDFConverter and FormFieldSignature, which report the same
+/// results in different types.
+template <typename Signer>
+std::optional<PopplerFailure> failureOf(const Signer &signer, typename Signer::SigningResult result)
+{
+    if (result == Signer::SigningSuccess)
+        return {};
+    const auto kind = result == Signer::KeyMissing ? PopplerFailure::KeyMissing
+        : result == Signer::WriteFailed            ? PopplerFailure::WriteFailed
+                                                   : PopplerFailure::Other;
+    return PopplerFailure{kind, int(result), signer.lastSigningErrorDetails().data.toString()};
+}
+
+std::optional<PopplerFailure> signNewField(const Poppler::Document &document,
+                                           const PDFConverter::NewSignatureData &data, const QString &output)
+{
+    const std::unique_ptr<PDFConverter> converter = document.pdfConverter();
+    converter->setOutputFileName(output);
+    converter->sign(data);
+    return failureOf(*converter, converter->lastSigningResult());
+}
+
+std::optional<PopplerFailure> signExistingField(const Poppler::Document &document, const QString &name,
+                                                const PDFConverter::NewSignatureData &data, const QString &output)
+{
+    for (const auto &field : document.signatures()) {
+        if (field->fullyQualifiedName() == name)
+            return failureOf(*field, field->sign(output, data));
+    }
+    return PopplerFailure{PopplerFailure::Other, 0, QStringLiteral("no such field")};
+}
+
+/// Poppler does not notice when it cannot write everything, for want of memory
+/// for example. It then fails for a reason that says nothing about it, or not
+/// at all. If it failed before it came to writing, there is nothing in the file.
+bool isCutShort(const QByteArray &written, const QByteArray &original)
+{
+    return !written.isEmpty() && (written.size() <= original.size() || !written.endsWith("%%EOF\r\n"));
+}
+
+/// NSS only finds that the certificate is not there. The app knows more.
+SigningProblem whyCertificateIsGone()
+{
+    switch (askApp()) {
+    case AppState::NotRunning:
+        return SigningProblem::NotRunning;
+    case AppState::SignedOut:
+        return SigningProblem::SignInRequired;
+    case AppState::Ready:
+        break;
+    }
+    return SigningProblem::CertificateGone;
+}
+
+SigningProblem explain(const PopplerFailure &failure, int nssError)
+{
+    if (failure.kind == PopplerFailure::WriteFailed)
+        return SigningProblem::WriteFailed;
+    if (failure.kind == PopplerFailure::KeyMissing)
+        return whyCertificateIsGone();
+
+    // What NSS makes of the module's answers.
+    switch (nssError) {
+    case SEC_ERROR_NO_TOKEN:
+    case SEC_ERROR_INVALID_KEY:
+        return whyCertificateIsGone();
+    case SEC_ERROR_TOKEN_NOT_LOGGED_IN:
+        return SigningProblem::SignInRequired;
+    case SEC_ERROR_LIBRARY_FAILURE: // CKR_FUNCTION_CANCELED
+        return SigningProblem::Cancelled;
+    case SEC_ERROR_PKCS11_FUNCTION_FAILED:
+    case SEC_ERROR_UNKNOWN_PKCS11_ERROR: // CKR_TOKEN_RESOURCE_EXCEEDED: too many requests are waiting
+        return SigningProblem::Refused;
+    default:
+        return SigningProblem::Internal;
+    }
+}
+
+bool isSignedBy(const Signature &signature, const Certificate &certificate)
+{
+    return QCryptographicHash::hash(signature.signerCertificate, QCryptographicHash::Sha256) == certificate.id;
+}
+
+/// The signature in `pdf`, provided that everything is as it should be.
+std::optional<Signature> checkedSignature(const QByteArray &pdf, const QString &field, const SigningJob &job)
+{
+    if (!pdf.startsWith(job.document->pdf))
+        return {};
+    const auto document = openPdf(pdf, job.document->password);
+    if (!document || document->isLocked())
+        return {};
+    const QList<Signature> signatures = readContent(*document).signatures;
+    const auto made = std::ranges::find(signatures, field, &Signature::field);
+    if (made == signatures.end() || signatures.size() != job.document->content->signatures.size() + 1
+        || made->status != Signature::Status::Valid || !made->coversWholeDocument
+        || !isSignedBy(*made, job.certificate))
+        return {};
+    return *made;
+}
+
+} // namespace
+
+std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
+{
+    const auto document = openPdf(job.document->pdf, job.document->password);
+    if (!document || document->isLocked())
+        return SigningProblem::Internal;
+
+    const MemoryFile output;
+    PDFConverter::NewSignatureData data;
+    describe(job, data);
+
+    const QString fieldName = job.field ? *job.field : newFieldName(*document);
+    data.setFieldPartialName(fieldName);
+
+    PORT_SetError(0);
+    const std::optional<PopplerFailure> failure = job.field
+        ? signExistingField(*document, fieldName, data, output.path())
+        : signNewField(*document, data, output.path());
+    const int nssError = PORT_GetError();
+    if (failure) {
+        qCWarning(signLog, "Signing failed: Poppler's result %d, %s; NSS error %s", failure->code,
+                  qPrintable(failure->details), PR_ErrorToName(nssError));
+    }
+
+    const QByteArray pdf = output.content();
+    if (isCutShort(pdf, job.document->pdf)) {
+        qCWarning(signLog, "The signed document could not be written completely");
+        return SigningProblem::WriteFailed;
+    }
+    if (failure)
+        return explain(*failure, nssError);
+
+    const std::optional<Signature> signature = checkedSignature(pdf, fieldName, job);
+    if (!signature) {
+        qCWarning(signLog, "The signed document is not as it should be; it is discarded");
+        return SigningProblem::Internal;
+    }
+    return SignedPdf{pdf, *signature};
+}
+
+} // namespace vtoken::sign
