@@ -19,14 +19,14 @@ depends=(
     ki18n
     kiconthemes
     knotifications
-    kstatusnotifieritem
+    'kstatusnotifieritem>=6.14'
     kwidgetsaddons
     kwindowsystem
     libmicrohttpd
     nspr
     nss
     openssl
-    poppler-qt6
+    'poppler-qt6>=26.09'
     qt6-base
     xdg-utils
 )

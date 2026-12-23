@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-find_package(KF6StatusNotifierItem 6.14 REQUIRED) # setIsMenu(): a left click opens the menu
 
 # The windows, the tray icon and the notifications. They work on top of the
 # abstract vtoken::Agent, so tests can use them without the real core.

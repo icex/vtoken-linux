@@ -21,9 +21,9 @@ mapfile -t packages < <(
     printf '%s\n' gcc make pkgconf "${makedepends[@]}" "${depends[@]}"
 )
 if command -v pacman >/dev/null; then
-    missing=$(pacman -T "${packages[@]}" || true)
-    [[ -z $missing ]] || fail "Some packages are missing. Install them, then run this again:
-    sudo pacman -S --needed ${missing//$'\n'/ }"
+    mapfile -t missing < <(pacman -T "${packages[@]}")
+    ((${#missing[@]} == 0)) || fail "Some packages are missing or too old. Install them, then run this again:
+    sudo pacman -Syu --needed $(printf '%q ' "${missing[@]%%>=*}")"
 fi
 
 cmake --log-level=NOTICE -S "$source_dir" -B "$build_dir" \

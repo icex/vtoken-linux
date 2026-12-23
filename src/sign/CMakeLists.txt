@@ -1,10 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Setting the kind of a signature came with Poppler 26.09.
-if(POPPLER_QT6_VERSION VERSION_LESS 26.09)
-    message(FATAL_ERROR "vtoken-sign needs Poppler 26.09 or newer, found ${POPPLER_QT6_VERSION}")
-endif()
-
 # In a library, so that the tests can get at the parts.
 add_library(vtoken-sign-parts STATIC
     accessguard.cpp

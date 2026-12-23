@@ -5,6 +5,7 @@
 *.o
 *.so
 *.mo
+/po/*.pot
 __pycache__/
 *.pyc
 
