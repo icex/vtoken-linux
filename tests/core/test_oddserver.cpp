@@ -413,11 +413,9 @@ private Q_SLOTS:
         QTest::addColumn<QByteArray>("body");
         QTest::addColumn<QString>("warning");
         QTest::newRow("renamed") << QByteArray(R"({"response":{"fileID":"x","size":3}})")
-                                 << u"response.fileId is missing, instead there is an object with: fileID, size"_s;
-        QTest::newRow("not wrapped") << QByteArray(R"({"fileId":"x"})")
-                                     << u"response.fileId is missing, instead there is an object with: fileId"_s;
+                                 << u"fileId is missing, instead there is an object with: fileID, size"_s;
         QTest::newRow("wrong type") << QByteArray(R"({"response":{"fileId":{"value":"x"}}})")
-                                    << u"response.fileId is an object instead of a string"_s;
+                                    << u"fileId is an object instead of a string"_s;
         QTest::newRow("no JSON") << QByteArray("<title>Maintenance</title>") << u"no JSON but: Maintenance"_s;
     }
     void whatWasWrong()
@@ -430,6 +428,23 @@ private Q_SLOTS:
         expectWarning(u"^api/file/uploadjson: "_s + warning);
         ModuleClient client(pkcs1Request(keyId()));
         QTRY_COMPARE(client.status(), int(VTK_ERR_FAILED));
+    }
+
+    /// Everything that is usually wrapped in "response" is not, and the other way round.
+    void otherWrapping()
+    {
+        for (const QString &call : {u"CheckVersion"_s, u"certificates"_s, u"CreateSession"_s, u"uploadjson"_s,
+                                    u"authorize"_s})
+            m_server->answer(call, m_server->usual(call)[u"response"].toObject());
+        m_server->answer(u"signingParams"_s, QJsonObject{{u"response"_s, m_server->usual(u"signingParams"_s)}});
+        startApp();
+        QVERIFY(signIn());
+        QCOMPARE(m_app->agent().certificates().size(), 1);
+        ModuleClient client(pkcs1Request(keyId()));
+        QTRY_VERIFY(m_app->asksForCode());
+        QCOMPARE(m_app->prompt().method, CodePrompt::Method::Authenticator);
+        m_app->enter("123456");
+        QTRY_COMPARE(m_server->count(u"download"_s), 1);
     }
 
     void otherTypes()

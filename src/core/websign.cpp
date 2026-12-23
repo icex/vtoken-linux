@@ -76,8 +76,8 @@ CodePrompt::Method methodOf(JsonFields &signingParams)
 WebSign::Verdict verdictOf(JsonFields &authorization)
 {
     using Verdict = WebSign::Verdict;
-    const QString errorCode = authorization.optional(QLatin1StringView("response.errorCode")).toString();
-    if (authorization.flag(QLatin1StringView("response.authorizationSucceded"))) // sic
+    const QString errorCode = authorization.optional(QLatin1StringView("errorCode")).toString();
+    if (authorization.flag(QLatin1StringView("authorizationSucceded"))) // sic
         return Verdict::Accepted;
     static const std::pair<QLatin1StringView, Verdict> verdicts[] = {
         {QLatin1StringView("authorization_failed"), Verdict::WrongCode},
@@ -165,18 +165,18 @@ void WebSign::checkVersion(QObject *context, const Callback<UpdateNotice> &done)
     request.name = QStringLiteral("api/vToken/CheckVersion");
     const Read<UpdateNotice> read = [](JsonFields &fields) {
         UpdateNotice notice;
-        const QString upgrade = fields.text(QLatin1StringView("response.upgrade"));
+        const QString upgrade = fields.text(QLatin1StringView("upgrade"));
         if (upgrade == QLatin1StringView("must"))
             notice.need = UpdateNotice::Need::Required;
         else if (upgrade == QLatin1StringView("can"))
             notice.need = UpdateNotice::Need::Optional;
         qCInfo(lcCore, "Need to upgrade: %s", qUtf8Printable(loggable(upgrade.toUtf8())));
 
-        const QUrl url(fields.optional(QLatin1StringView("response.downloadURL")).toString(), QUrl::StrictMode);
+        const QUrl url(fields.optional(QLatin1StringView("downloadURL")).toString(), QUrl::StrictMode);
         if (url.scheme() == QLatin1StringView("https"))
             notice.url = url;
         notice.deadline = QDateTime::fromString(
-            fields.optional(QLatin1StringView("response.upgradeMandatoryDate")).toString(), Qt::ISODate);
+            fields.optional(QLatin1StringView("upgradeMandatoryDate")).toString(), Qt::ISODate);
         return notice;
     };
     call(request, context, read, done);
@@ -290,7 +290,7 @@ void WebSign::loadCertificates(QObject *context, const Callback<QList<QByteArray
 {
     const Read<QList<QByteArray>> read = [](JsonFields &fields) {
         QList<QByteArray> certificates;
-        const QJsonArray entries = fields.list(QLatin1StringView("response.certificates"));
+        const QJsonArray entries = fields.list(QLatin1StringView("certificates"));
         for (const QJsonValue &entry : entries) {
             JsonFields certificate(entry.toObject());
             certificates.append(QByteArray::fromBase64(certificate.text(QLatin1StringView("value")).toLatin1()));
@@ -305,7 +305,7 @@ void WebSign::loadCertificates(QObject *context, const Callback<QList<QByteArray
 void WebSign::createSession(QObject *context, const Callback<QString> &done)
 {
     const Read<QString> read = [](JsonFields &fields) {
-        return fields.text(QLatin1StringView("response.signingSessionId"));
+        return fields.text(QLatin1StringView("signingSessionId"));
     };
     call(apiPost("api/signingsession/CreateSession", {}), context, read, done);
 }
@@ -319,7 +319,7 @@ void WebSign::upload(const QString &session, const wire::SignRequest &request, Q
                               {QStringLiteral("content"), QString::fromLatin1(request.data.toBase64())}};
     const QJsonObject body = {{QStringLiteral("signingSessionId"), session},
                               {QStringLiteral("files"), QJsonArray{file}}};
-    const Read<QString> read = [](JsonFields &fields) { return fields.text(QLatin1StringView("response.fileId")); };
+    const Read<QString> read = [](JsonFields &fields) { return fields.text(QLatin1StringView("fileId")); };
     call(apiPost("api/file/uploadjson", body), context, read, done);
 }
 
@@ -343,7 +343,7 @@ void WebSign::signingParams(const QString &session, QObject *context, const Call
         Reply<SigningParams> reply = {{}, problemOf(answer.status), answer.status};
         if (reply) {
             // Whatever it says, it is no reason to give up: the user can type a
-            // code all the same. Not inside "response", unlike everything else.
+            // code all the same.
             JsonFields fields(answer.body);
             reply.value.method = methodOf(fields);
             if (reply.value.method == CodePrompt::Method::Sms) {

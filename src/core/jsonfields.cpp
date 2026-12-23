@@ -47,6 +47,9 @@ JsonFields::JsonFields(const QByteArray &body)
         m_error = QStringLiteral("%1 bytes of broken JSON").arg(body.size());
     else
         m_error = QStringLiteral("no JSON but: ") + loggable(body);
+
+    if (const QJsonValue wrapped = m_root[u"response"]; wrapped.isObject() || wrapped.isArray())
+        m_root = wrapped;
 }
 
 QString JsonFields::text(QLatin1StringView path)

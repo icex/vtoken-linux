@@ -15,7 +15,10 @@ namespace vtoken {
 /// error() describes the first deviation in enough detail to correct us. It
 /// names the fields but not what is in them, such as somebody's name.
 ///
-/// Paths look like "response.fileId". Strings and numbers may stand in for each
+/// webSIGN wraps most of its answers in an object called "response", but not all
+/// of them. That is taken off here, so it makes no difference.
+///
+/// Paths look like "keyId.value". Strings and numbers may stand in for each
 /// other, as they do for the original.
 class JsonFields
 {

@@ -88,16 +88,17 @@ private Q_SLOTS:
     {
         JsonFields fields(R"({"response":{"text":"x","number":7,"yes":true,"no":"False","list":[1],
                               "count":"12","empty":"","url":"https:\/\/websign.ro\/a"}})");
-        QCOMPARE(fields.text("response.text"_L1), u"x"_s);
-        QCOMPARE(fields.text("response.number"_L1), u"7"_s);
-        QCOMPARE(fields.number("response.number"_L1), 7);
-        QCOMPARE(fields.number("response.count"_L1), 12);
-        QCOMPARE(fields.flag("response.yes"_L1), true);
-        QCOMPARE(fields.flag("response.no"_L1), false);
-        QCOMPARE(fields.list("response.list"_L1).size(), 1);
-        QCOMPARE(fields.httpsUrl("response.url"_L1), QUrl(u"https://websign.ro/a"_s));
-        QVERIFY(fields.optional("response.nothing"_L1).isNull());
+        QCOMPARE(fields.text("text"_L1), u"x"_s);
+        QCOMPARE(fields.text("number"_L1), u"7"_s);
+        QCOMPARE(fields.number("number"_L1), 7);
+        QCOMPARE(fields.number("count"_L1), 12);
+        QCOMPARE(fields.flag("yes"_L1), true);
+        QCOMPARE(fields.flag("no"_L1), false);
+        QCOMPARE(fields.list("list"_L1).size(), 1);
+        QCOMPARE(fields.httpsUrl("url"_L1), QUrl(u"https://websign.ro/a"_s));
+        QVERIFY(fields.optional("nothing"_L1).isNull());
         QCOMPARE(fields.error(), QString());
+        QCOMPARE(JsonFields(R"({"text":"x"})").text("text"_L1), u"x"_s);
     }
 
     void jsonErrors_data()
@@ -105,24 +106,26 @@ private Q_SLOTS:
         QTest::addColumn<QByteArray>("json");
         QTest::addColumn<QString>("error");
         QTest::newRow("missing") << QByteArray(R"({"response":{"b":1,"c":2}})")
-                                 << u"response.a is missing, instead there is an object with: b, c"_s;
-        QTest::newRow("nothing around it") << QByteArray(R"({"a":"x"})")
-                                           << u"response.a is missing, instead there is an object with: a"_s;
+                                 << u"a is missing, instead there is an object with: b, c"_s;
+        QTest::newRow("nothing around it") << QByteArray(R"({"b":1,"c":2})")
+                                           << u"a is missing, instead there is an object with: b, c"_s;
+        QTest::newRow("something else around it") << QByteArray(R"({"data":{"a":"x"}})")
+                                                  << u"a is missing, instead there is an object with: data"_s;
         QTest::newRow("not an object around it") << QByteArray(R"({"response":"x"})")
-                                                 << u"response.a is missing, instead there is a string with: "_s;
+                                                 << u"a is missing, instead there is an object with: response"_s;
         QTest::newRow("empty") << QByteArray(R"({"response":{"a":""}})")
-                               << u"response.a is a string instead of a string with something in it"_s;
+                               << u"a is a string instead of a string with something in it"_s;
         QTest::newRow("list") << QByteArray(R"({"response":{"a":[1]}})")
-                              << u"response.a is a list instead of a string with something in it"_s;
+                              << u"a is a list instead of a string with something in it"_s;
     }
     void jsonErrors()
     {
         QFETCH(const QByteArray, json);
         QFETCH(const QString, error);
         JsonFields fields(json);
-        QCOMPARE(fields.text("response.a"_L1), QString());
+        QCOMPARE(fields.text("a"_L1), QString());
         QCOMPARE(fields.error(), error);
-        fields.number("response.other"_L1); // the first problem is the one to look at
+        fields.number("other"_L1); // the first problem is the one to look at
         QCOMPARE(fields.error(), error);
     }
 
@@ -132,10 +135,10 @@ private Q_SLOTS:
         // cannot recognize. What the fields are called is all that may be said.
         QTest::addColumn<QByteArray>("json");
         QTest::addColumn<QString>("error");
-        const QString list = u"response.a is missing, instead there is a list with: subject, value"_s;
+        const QString list = u"a is missing, instead there is a list with: subject, value"_s;
         QTest::newRow("list") << QByteArray(R"([{"value":"MII","subject":"CN=Holder"}])") << list;
         QTest::newRow("wrapped list") << QByteArray(R"({"response":[{"value":"MII","subject":"CN=Holder"}]})") << list;
-        QTest::newRow("empty list") << QByteArray("[]") << u"response.a is missing, instead there is a list with: "_s;
+        QTest::newRow("empty list") << QByteArray("[]") << u"a is missing, instead there is a list with: "_s;
         QTest::newRow("broken") << QByteArray(" [{\"subject\":\"CN=Holder\"},") << u"26 bytes of broken JSON"_s;
         QTest::newRow("cut off") << QByteArray("{\"subject\":\"CN=Holder") << u"21 bytes of broken JSON"_s;
         QTest::newRow("a text") << QByteArray("Down for maintenance") << u"no JSON but: Down for maintenance"_s;
@@ -146,7 +149,7 @@ private Q_SLOTS:
         QFETCH(const QByteArray, json);
         QFETCH(const QString, error);
         JsonFields fields(json);
-        fields.text("response.a"_L1);
+        fields.text("a"_L1);
         QVERIFY2(!fields.error().contains(u"Holder"_s), qPrintable(fields.error()));
         QCOMPARE(fields.error(), error);
     }
