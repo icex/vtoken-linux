@@ -13,6 +13,8 @@ It is an app for KDE Plasma 6 with an icon in the system tray, in English,
 Romanian, French and Albanian. It is unofficial: certSIGN has not made it, does
 not endorse it and will not help you with it.
 
+**Step by step: [English](docs/guide.md) · [română](docs/ghid.md)**
+
 ## Installing
 
 On Arch Linux and its relatives:
