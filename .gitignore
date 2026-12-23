@@ -1,0 +1,24 @@
+# build and staging output
+/build*/
+/stage/
+/dist/
+*.o
+*.so
+*.mo
+__pycache__/
+*.pyc
+
+# test output; keys and signed files are generated on every run
+/tests/out/
+/tests/**/tmp/
+
+# packaging
+/packaging/**/pkg/
+/packaging/**/src/
+*.pkg.tar.*
+
+# editors
+.vscode/
+.idea/
+compile_commands.json
+.cache/
