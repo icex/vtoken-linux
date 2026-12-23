@@ -140,9 +140,12 @@ function inject(target, func, ...args) {
 /** Runs in the page. */
 async function load(url, ways) {
   // When the server sent what the page shows. "Date" has whole seconds, and
-  // clocks differ a little. It is missing for blob: and data: addresses.
+  // clocks differ a little. Without a usable date it is better to warn, except
+  // for blob: and data: addresses, which never have one and never change. A site
+  // can lie about it, but whatever it sends, the signing page shows what is signed.
   const shownAt = performance.timeOrigin + (performance.getEntriesByType('navigation')[0]?.responseStart ?? 0);
-  const isNewer = (response) => Date.parse(response.headers.get('date')) > shownAt + 2000;
+  const isNewer = (response) => /^https?:/.test(response.url)
+    && !(Date.parse(response.headers.get('date')) <= shownAt + 2000);
 
   for (const way of ways) {
     try {

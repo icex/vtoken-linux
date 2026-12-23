@@ -96,6 +96,11 @@ class SignOpenPdf(ExtensionTest):
         self.assertNotIn("--refetched", self.assertSigned(last, SITE.pdf(address)).arguments)
         self.assertIn("--refetched", self.assertSigned(tab, SITE.pdf(address)).arguments)
 
+    def test_without_a_date(self):
+        """It cannot be known whether the cache has what is on the screen."""
+        address = SITE.address("/undated.pdf", undated=1)
+        self.assertIn("--refetched", self.assertSigned(BRAVE.open(address), SITE.pdf(address)).arguments)
+
     def test_link_that_works_once(self):
         address = SITE.address("/once.pdf", once=1)
         self.assertSigned(BRAVE.open(address), SITE.pdf(address))

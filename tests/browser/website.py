@@ -120,5 +120,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ConnectionError:
             pass  # the user has closed the tab
 
+    def send_header(self, name, value):
+        if name != "Date" or "undated" not in options_of(self.path):
+            super().send_header(name, value)
+
     def log_message(self, *arguments):
         pass
