@@ -49,6 +49,7 @@ private Q_SLOTS:
     void countsDown();
     void asksAgainForACodeThatWasNotChecked();
     void showsWebSignsOwnExplanation();
+    void saysThatFirefoxStandsStill();
     void explainsFailures_data();
     void explainsFailures();
     void warnsWhenAnafHasGivenUp_data();
@@ -462,6 +463,39 @@ void TestCodeWindow::showsWebSignsOwnExplanation()
     m_agent->setPrompt(prompt);
     QCOMPARE(text("failureText"), message);
     QCOMPARE(find<QLabel>("failureText")->textFormat(), Qt::PlainText);
+}
+
+void TestCodeWindow::saysThatFirefoxStandsStill()
+{
+    auto *note = find<QLabel>("standstillText");
+    CodePrompt prompt = examplePrompt(Phase::Preparing); // from Brave
+    show(prompt);
+    QVERIFY(!note->isVisible());
+
+    prompt.requester = QStringLiteral("Firefox");
+    prompt.requesterStandsStill = true;
+    m_agent->setPrompt(prompt);
+    const QString standstill = QStringLiteral("Firefox stands still until you enter the code or refuse.");
+    QVERIFY(note->isVisible());
+    QCOMPARE(note->text(), standstill);
+
+    prompt = examplePrompt();
+    prompt.requester = QStringLiteral("Firefox");
+    prompt.requesterStandsStill = true;
+    m_agent->setPrompt(prompt);
+    QVERIFY(note->isVisible());
+    QCOMPARE(note->text(), standstill);
+    QVERIFY(m_field->accessibleDescription().endsWith(standstill));
+
+    prompt.method = Method::Email;
+    m_agent->setPrompt(prompt);
+    const QString email = standstill + QStringLiteral(" Read the e-mail on your phone or in another program.");
+    QCOMPARE(note->text(), email);
+    QVERIFY(m_field->accessibleDescription().endsWith(email));
+
+    prompt.phase = Phase::Failed; // Firefox has its answer
+    m_agent->setPrompt(prompt);
+    QVERIFY(!note->isVisible());
 }
 
 void TestCodeWindow::warnsWhenAnafHasGivenUp_data()

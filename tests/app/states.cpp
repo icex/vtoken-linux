@@ -104,6 +104,13 @@ void sendBySms(CodePrompt &prompt)
     prompt.destination = QStringLiteral("07xx xxx x12");
 }
 
+void useFirefox(CodePrompt &prompt)
+{
+    prompt.requester = QStringLiteral("Firefox");
+    prompt.requesterIcon = QStringLiteral("firefox");
+    prompt.requesterStandsStill = true;
+}
+
 void signDocument(CodePrompt &prompt)
 {
     prompt.requester = QStringLiteral("vTOKEN");
@@ -184,6 +191,13 @@ const QList<UiState> &uiStates()
         code("checking", CodePhase::Checking, {}, code6),
         code("document", CodePhase::EnterCode, signDocument),
         code("queue", CodePhase::EnterCode, [](CodePrompt &prompt) { prompt.waiting = 2; }),
+        code("firefox-preparing", CodePhase::Preparing, useFirefox),
+        code("firefox", CodePhase::EnterCode, useFirefox),
+        code("firefox-email", CodePhase::EnterCode,
+             [](CodePrompt &prompt) {
+                 useFirefox(prompt);
+                 sendByEmail(prompt);
+             }),
         code("late", CodePhase::EnterCode,
              [](CodePrompt &prompt) { prompt.startedAt = QDateTime::currentDateTimeUtc().addSecs(-200); }),
         failure("failed-connection", Problem::NoConnection),

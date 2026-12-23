@@ -104,18 +104,22 @@ void SigningQueue::cancelPrompt(quint64 promptId)
     const bool wasServing = isServing();
     m_job.reset();
     if (wasServing)
-        refuseProcess(m_requests.first().caller->pid());
+        refuseProgram(m_requests.first());
     Q_EMIT promptChanged();
     serveNext();
 }
 
-/// Also for the next few seconds: browsers try again by themselves, and that
-/// would bring the popup straight back.
-void SigningQueue::refuseProcess(pid_t pid)
+/// Refuses all that the program of this request waits for. A browser is refused
+/// for the next few seconds as well, because it tries again by itself, and that
+/// would bring the popup straight back. Other programs ask again only when the
+/// user tells them to.
+void SigningQueue::refuseProgram(const Request &request)
 {
+    const pid_t pid = request.caller->pid();
     m_refused.removeIf([](const auto &entry) { return entry.value().hasExpired(); });
-    m_refused.insert(pid, QDeadlineTimer(m_options.refusalEcho));
-    answerIf([pid](const Request &request) { return request.caller->pid() == pid; }, VTK_ERR_CANCELLED,
+    if (request.requester.isBrowser)
+        m_refused.insert(pid, QDeadlineTimer(m_options.refusalEcho));
+    answerIf([pid](const Request &other) { return other.caller->pid() == pid; }, VTK_ERR_CANCELLED,
              "refused by the user");
 }
 
@@ -251,7 +255,7 @@ void SigningQueue::refuseSignIn()
     if (m_hasSession)
         return;
     while (!m_requests.isEmpty())
-        refuseProcess(m_requests.first().caller->pid());
+        refuseProgram(m_requests.first());
     Q_EMIT waitingForSignInChanged();
 }
 

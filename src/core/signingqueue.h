@@ -83,7 +83,7 @@ private:
     void giveUp();
     void waitForSignIn(const Request &request);
     void drop(Caller *caller);
-    void refuseProcess(pid_t pid);
+    void refuseProgram(const Request &request);
 
     void answer(const Request &request, vtk_status status, const char *reason, const QByteArray &payload = {});
     template<typename Condition>
@@ -101,7 +101,7 @@ private:
     bool m_isTimeUp = false; ///< for the session
     QList<Request> m_requests;
     QTimer m_signInPatience;
-    QHash<pid_t, QDeadlineTimer> m_refused; ///< processes that the user does not want to hear from
+    QHash<pid_t, QDeadlineTimer> m_refused; ///< browsers that the user does not want to hear from
     Secret m_usedCode; ///< accepted last
     /// For the first request. After a failure it stays, without a request,
     /// until the user has seen it or somebody else needs the popup.

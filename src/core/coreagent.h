@@ -7,6 +7,7 @@
 #include "signin.h"
 #include "signingqueue.h"
 #include "socketserver.h"
+#include "visitors.h"
 #include "wallet.h"
 #include "websign.h"
 
@@ -50,6 +51,7 @@ private:
     SignIn m_signIn;
     SocketServer m_socket;
     SigningQueue m_queue;
+    Visitors m_visitors;
     std::unique_ptr<QObject> m_logout; ///< while we look up where the logout page is
 };
 

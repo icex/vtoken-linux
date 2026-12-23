@@ -128,8 +128,10 @@ void CoreAgent::handle(Caller *caller, quint16 type, const QByteArray &payload)
 {
     const Token &token = m_wallet.token();
     if (type == VTK_STATUS && payload.isEmpty()) {
+        m_visitors.hasAsked(ProcessId::of(caller->pid()));
         caller->answer(VTK_OK, wire::Writer().number(!token.isEmpty()).number(token.generation()).payload());
     } else if (type == VTK_LIST && payload.isEmpty()) {
+        m_visitors.hasRead(ProcessId::of(caller->pid()), token);
         caller->answer(token.isEmpty() ? VTK_ERR_NO_TOKEN : VTK_OK, token.listing());
     } else if (const auto request = wire::parseSignRequest(payload); request && type == VTK_SIGN) {
         m_queue.add(caller, *request);

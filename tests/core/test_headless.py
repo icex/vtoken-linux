@@ -310,10 +310,37 @@ class HeadlessTest(unittest.TestCase):
         app.wait("prompt-closed", id=prompt["id"])
         self.assertGreater(time.monotonic() - asked, 0.25)
         self.assertEqual(client.answer(), (CANCELLED, b""))
-        # A browser would try again at once.
-        self.assertEqual(app.sign(key_id, bytes(32)).answer(), (CANCELLED, b""))
+        # This is no browser, so nobody but the user can have asked again.
+        client = app.sign(key_id, bytes(32))
+        app.wait("prompt", phase="EnterCode", id=prompt["id"] + 1)
+        self.assertEqual(client.answer(), (CANCELLED, b""))
         self.assertEqual(app.stop(), 0)
-        self.assertNotIn(f'"id":{prompt["id"] + 1}'.encode(), app.output)
+
+    def test_log_about_programs(self):
+        """It says what is new about this one, and not how often it asks."""
+        app = self.start_signed_in("--code", CODE)
+
+        def ask():
+            for _ in range(3):
+                self.assertEqual(app.request(STATUS).answer()[0], OK)
+                found = app.certificates()
+            return found
+
+        certificates, before = ask()
+        self.mock.call("config", {"certificates": ["user", "other"]})
+        self.mock.call("expire")
+        (key_id, _), = certificates.values()
+        self.assertEqual(app.sign(key_id, bytes(32)).answer()[0], OK)  # after another sign-in
+        _, after = ask()
+        self.assertEqual(app.stop(), 0)
+
+        me = f"{pathlib.Path('/proc/self/exe').resolve().name}, process {os.getpid()}"
+        log = (self.home / "state/vtoken/vtoken.log").read_text()
+        self.assertEqual(re.findall(f" vtoken.core: {me}: (.*)", log), [
+            "has loaded the module",
+            f"read 2 certificates, generation {before:08x}",
+            f"read 3 certificates, generation {after:08x}",
+        ])
 
     def test_exit_and_hanging_up(self):
         app = self.start_signed_in()

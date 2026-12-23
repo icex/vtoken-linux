@@ -71,6 +71,10 @@ and gives each test its own home and log directory.
 
 Measured with this bench, with Brave on Chromium 159 and Firefox 162.
 
+- **Loading the module.** Firefox does it when it starts, Brave with the first
+  https page. Of all their processes only the main one talks to the app. It reads
+  the certificates once, and asks several times for each login whether they are
+  still there.
 - **Choosing.** Brave breaks off the connection when the server asks for a
   certificate, lets the user choose, and signs on a new connection. So ANAF's
   180 seconds begin after the choice. Firefox signs on the same connection.

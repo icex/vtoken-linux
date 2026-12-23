@@ -19,7 +19,7 @@ using Phase = CodePrompt::Phase;
 
 namespace {
 
-/// Another process that asks for something.
+/// Another process that asks for something, and then perhaps for more.
 class Program
 {
 public:
@@ -29,8 +29,7 @@ public:
         if (!QFile::copy(QStringLiteral(TEST_FAKE_PROGRAM), file))
             qFatal("%s cannot be created", qPrintable(file));
         m_process.start(file, {paths::socketPath()});
-        m_process.write(request);
-        m_process.closeWriteChannel();
+        ask(request);
     }
     ~Program()
     {
@@ -38,14 +37,21 @@ public:
         m_process.waitForFinished();
     }
 
-    /// Of the answer, or -1 while there is none.
+    /// Not before the answer to the last request.
+    void ask(const QByteArray &request)
+    {
+        m_answer.clear();
+        m_process.write(request);
+    }
+
+    /// Of the answer to the last request, or -1 while there is none.
     int status()
     {
-        if (m_process.state() != QProcess::NotRunning)
-            return -1;
         m_answer += m_process.readAllStandardOutput();
         PayloadReader reader(m_answer.mid(8));
-        return int(reader.number());
+        const quint32 status = reader.number();
+        reader.blob(); // the payload, after its length
+        return reader.atEnd() ? int(status) : -1;
     }
 
 private:
@@ -246,9 +252,7 @@ private Q_SLOTS:
 
     void refusal()
     {
-        CoreOptions options = TestApp::quickOptions();
-        options.refusalEcho = std::chrono::milliseconds(1500);
-        startAndSignIn(options);
+        startAndSignIn();
         ModuleClient client(request());
         ModuleClient queued(request());
         QTRY_COMPARE(m_app->prompt().waiting, 1);
@@ -258,22 +262,55 @@ private Q_SLOTS:
         QTRY_COMPARE(client.status(), int(VTK_ERR_CANCELLED));
         QTRY_COMPARE(queued.status(), int(VTK_ERR_CANCELLED));
 
-        // The browser tries again by itself. The user does not notice.
-        const quint64 id = m_app->prompt().id;
-        ModuleClient retry(request());
-        QTRY_COMPARE(retry.status(), int(VTK_ERR_CANCELLED));
-        QCOMPARE(m_app->prompt().id, id);
-
         // Another program is another matter.
         QCOMPARE(m_app->prompt().document, u"other"_s);
         QTRY_VERIFY(m_app->asksForCode());
         m_app->enter("123456");
         QTRY_COMPARE(other.status(), int(VTK_OK));
+    }
+
+    void browserThatTriesAgainByItself()
+    {
+        CoreOptions options = TestApp::quickOptions();
+        options.refusalEcho = std::chrono::milliseconds(1500);
+        startAndSignIn(options);
+        Program brave(u"brave"_s, ModuleClient::frame(request()));
+        QTRY_VERIFY(m_app->asksForCode());
+        m_app->agent().cancelPrompt(m_app->prompt().id);
+        QTRY_COMPARE(brave.status(), int(VTK_ERR_CANCELLED));
+
+        // The user does not notice.
+        m_app->prompts.clear();
+        brave.ask(ModuleClient::frame(request()));
+        QTRY_COMPARE(brave.status(), int(VTK_ERR_CANCELLED));
+        QVERIFY(m_app->prompts.isEmpty());
 
         QTest::qWait(1500);
-        ModuleClient later(request());
+        brave.ask(ModuleClient::frame(request()));
         QTRY_VERIFY(m_app->asksForCode());
-        QCOMPARE(later.status(), -1);
+        QCOMPARE(brave.status(), -1);
+    }
+
+    /// Only the user makes the signing page ask again, by pressing its button.
+    void signingPageMayAskAgainAtOnce()
+    {
+        startApp();
+        const QByteArray sign = ModuleClient::frame(request("contract.pdf"));
+        Program signingPage(u"vtoken-sign"_s, sign);
+        QTRY_COMPARE(m_app->signInCalls.size(), 1);
+        m_app->agent().cancelSignIn();
+        QTRY_COMPARE(signingPage.status(), int(VTK_ERR_CANCELLED));
+        signingPage.ask(sign);
+        QTRY_COMPARE(m_app->signInCalls.size(), 2);
+
+        QVERIFY(m_app->signIn(m_server));
+        QTRY_VERIFY(m_app->asksForCode());
+        QCOMPARE(m_app->prompt().requesterStandsStill, false);
+        m_app->agent().cancelPrompt(m_app->prompt().id);
+        QTRY_COMPARE(signingPage.status(), int(VTK_ERR_CANCELLED));
+        signingPage.ask(sign);
+        QTRY_VERIFY(m_app->asksForCode());
+        QCOMPARE(signingPage.status(), -1);
     }
 
     void refusalInEveryPhase_data()
@@ -321,6 +358,7 @@ private Q_SLOTS:
         QTRY_VERIFY(m_app->asksForCode());
         QCOMPARE(m_app->prompt().requester, u"Brave"_s);
         QCOMPARE(m_app->prompt().requesterIsBrowser, true);
+        QCOMPARE(m_app->prompt().requesterStandsStill, false);
         m_app->enter("123456");
         QTRY_COMPARE(brave.status(), int(VTK_OK));
     }
@@ -347,20 +385,20 @@ private Q_SLOTS:
     {
         QFETCH(const bool, isUnderWay);
         startApp();
-        ModuleClient client(request());
+        Program brave(u"brave"_s, ModuleClient::frame(request()));
         QTRY_VERIFY(!m_app->agent().login().requester.isEmpty());
         if (isUnderWay) {
             m_app->agent().signIn();
             QTRY_COMPARE(m_app->loginPhase(), LoginState::Phase::WaitingForApproval);
         }
         m_app->agent().cancelSignIn();
-        QTRY_COMPARE(client.status(), int(VTK_ERR_CANCELLED));
+        QTRY_COMPARE(brave.status(), int(VTK_ERR_CANCELLED));
         QVERIFY(m_app->agent().login().requester.isEmpty());
 
         // The window must not come straight back either.
         m_app->signInCalls.clear();
-        ModuleClient retry(request());
-        QTRY_COMPARE(retry.status(), int(VTK_ERR_CANCELLED));
+        brave.ask(ModuleClient::frame(request()));
+        QTRY_COMPARE(brave.status(), int(VTK_ERR_CANCELLED));
         QVERIFY(m_app->signInCalls.isEmpty());
     }
 
@@ -402,6 +440,7 @@ private Q_SLOTS:
         QTRY_VERIFY(m_app->asksForCode());
         QCOMPARE(m_app->prompt().requester, name);
         QCOMPARE(m_app->prompt().requesterIsBrowser, isBrowser);
+        QCOMPARE(m_app->prompt().requesterStandsStill, true);
         m_app->enter("123456");
         QTRY_COMPARE(again.status(), int(VTK_OK));
     }

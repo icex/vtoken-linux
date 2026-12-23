@@ -6,6 +6,7 @@ and its options say what the user does; test_windows.py has the windows as well.
 """
 
 import json
+import re
 import time
 
 from bench.app import CODE, HeadlessApp
@@ -91,6 +92,17 @@ class Logins:
         self.in_background(self.log_in)
         self.app.events.wait_for("prompt", phase="EnterCode", id=2)
         self.assertEqual(self.anaf.signatures(), [])
+
+    def test_site_that_accepts_other_certificates_only(self):
+        """The page looks as if the browser was not connected. The log knows better."""
+        self.start_app("--code", CODE)
+        self.start_browser(client_ca="tls-ca.pem")
+        self.log_in()
+        self.assert_went_without_certificate(self.anaf)
+        log = (self.logs / "vtoken/vtoken.log").read_text()
+        about_browser = re.findall(rf"vtoken.core: {self.browser_type.__name__}, process \d+: (.*)", log)
+        generation, = re.findall(r"The token has 2 certificates, (generation \w+)", log)
+        self.assertEqual(about_browser, ["has loaded the module", f"read 2 certificates, {generation}"])
 
     def test_token_that_comes_and_goes_while_the_browser_runs(self):
         self.start_browser()

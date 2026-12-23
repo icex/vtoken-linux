@@ -176,9 +176,10 @@ One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
 - The popup gives up 5 minutes after the code prompt appeared; "Resend" starts
   the 5 minutes again. The program gets `VTK_ERR_FAILED`.
 - If the program hangs up, the popup closes.
-- After the user refuses a request, all other requests of the same process are
-  refused too, those that wait and those of the next 3 seconds, so that a
-  browser's automatic retry does not bring the popup straight back.
+- After the user refuses a request, all other requests of the same process that
+  wait are refused too. Those of a browser are also refused for the next 3
+  seconds, because it tries again by itself, and that would bring the popup
+  straight back. The signing page asks only when the user presses the button.
 - On failure the program is told immediately; the popup stays in phase `Failed`
   with the reason until dismissed or replaced by the next request.
 
@@ -208,6 +209,24 @@ Chromium, Google Chrome, Firefox, Vivaldi, Microsoft Edge, Opera, Thunderbird,
 LibreOffice, Okular), else the file name. `vtoken-sign` sends the document's
 name. Names are for display: control and bidirectional characters are removed
 and long names shortened. This informs the user; it is not an access check.
+
+If a browser offers no certificate, the page does not say why. The log shows how
+far the browser has come:
+
+- No line about it: it has not loaded the module. It is not connected, or was not
+  restarted since. Firefox loads modules when it starts, Brave with the first
+  https page.
+- `Brave, process 300: has loaded the module`: it has asked whether there is a
+  token.
+- `Brave, process 300: read 2 certificates, generation ec2753f0`: it knows them,
+  issuers included. If no request for a signature follows, the user has chosen
+  none, the site accepts only those of another authority, or Brave remembers that
+  there was none.
+
+These lines come with the first `VTK_STATUS` and the first `VTK_LIST` of a
+process, and with the next `VTK_LIST` when the generation has changed. The others
+get no line, because browsers ask all the time. A process is a pid and a start
+time, since Linux uses pids again; the app forgets those that have ended.
 
 ## User interface
 
@@ -619,10 +638,11 @@ vtoken-setup autostart on | off
 - Access token, device code and 2FA codes: in memory only, never logged, never
   on a command line, wiped when no longer needed. Core dumps are disabled:
   `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump` from getting one.
-- The log has methods, paths, status codes, timing, error texts from the server
-  and our decisions. Tokens, codes, account ids and certificate contents are
-  left out; personal names appear in the UI, not in the log. The same goes for
-  names of documents. Only warnings go to stderr or the journal as well.
+- The log has methods, paths, status codes, timing, error texts from the server,
+  the programs that use the module and our decisions. Tokens, codes, account ids
+  and certificate contents are left out; personal names appear in the UI, not in
+  the log. The same goes for names of documents. Only warnings go to stderr or
+  the journal as well.
 - The original writes the 2FA code to its log. We do not.
 - The socket, runtime files and stored certificates are readable by the user only.
 - The module runs inside the browser: it must not crash, block other threads

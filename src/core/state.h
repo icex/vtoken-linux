@@ -90,6 +90,7 @@ struct CodePrompt {
     QString requester;       ///< program that asked, e.g. "Brave"
     QString requesterIcon;   ///< icon theme name, may be empty
     bool requesterIsBrowser = false;
+    bool requesterStandsStill = false; ///< does nothing else until it is answered, see "Firefox" in docs/design.md
     QString document;        ///< file being signed; empty for a website login
     QString certificate;     ///< label of the certificate in use
     QDateTime startedAt;     ///< when the program asked

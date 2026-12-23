@@ -97,6 +97,11 @@ The log is `~/.local/state/vtoken/vtoken.log`; the window **About** has a link t
 it. It contains no passwords, codes or names. `vtoken-setup status` shows what is
 connected to what.
 
+If a site does not find your certificate, look for your browser in the log.
+`Brave, process 300: read 2 certificates` means that the browser knows it; then
+the site accepts only others, or Brave remembers that there was none. Without
+such a line the browser is not connected, or was not restarted since.
+
 vTOKEN speaks the protocol of the original app, as observed from the outside. If
 certSIGN changes something there, it can stop working until it is adapted.
 

@@ -28,6 +28,7 @@ add_core_test(signing OpenSSL::Crypto)
 add_core_test(socket OpenSSL::Crypto)
 add_core_test(startup)
 add_core_test(text)
+add_core_test(visitors)
 
 add_test(NAME core-headless
     COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_headless.py" "$<TARGET_FILE:vtoken-headless>")

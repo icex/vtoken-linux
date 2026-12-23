@@ -27,6 +27,7 @@ add_library(vtokencore STATIC
     socketserver.cpp
     startup.cpp
     token.cpp
+    visitors.cpp
     wallet.cpp
     websign.cpp
     wire.cpp
