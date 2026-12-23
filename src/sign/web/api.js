@@ -56,8 +56,8 @@ export const unlockDocument = password => ask('POST', '/api/document/password', 
 
 export const closeDocument = () => request('DELETE', '/api/document');
 
-export const getPage = async (index, width, signal) =>
-  (await request('GET', `/api/pages/${index}?width=${width}`, { signal })).blob();
+export const getPage = async (documentId, index, width, signal) =>
+  (await request('GET', `/api/pages/${index}?document=${documentId}&width=${width}`, { signal })).blob();
 
 export const startSigning = signRequest => request('POST', '/api/sign', { json: signRequest });
 

@@ -158,7 +158,7 @@ class SigningTest(SignTest):
         start = time.monotonic()
         self.assertEqual(self.server.get("/api/sign"), {"state": "working", "error": None, "result": None})
         self.assertEqual(len(self.server.state["certificates"]), 1)
-        self.assertEqual(self.server.request("GET", "/api/pages/0?width=800").status, 200)
+        self.assertEqual(self.server.page(0, 800).status, 200)
         self.assertEqual(self.server.sign().error, (409, "busy"))
         self.assertEqual(self.server.put_document(pdfs.document(), "other.pdf").error, (409, "busy"))
         self.assertEqual(self.server.request("DELETE", "/api/document").error, (409, "busy"))

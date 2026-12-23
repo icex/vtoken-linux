@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// HTTP on the loopback interface. Refuses what the AccessGuard does not admit
-// before anything else looks at it, and adds the protective headers to every
-// answer.
+// HTTP on the loopback interface, for this user only. Refuses what the
+// AccessGuard does not admit before anything else looks at it, and adds the
+// protective headers to every answer.
 #pragma once
 
 #include "accessguard.h"
 #include "http.h"
 
 #include <microhttpd.h>
+#include <netinet/in.h>
 #include <utility>
 
 namespace vtoken::sign {
@@ -47,6 +48,8 @@ public:
 private:
     struct Exchange;
 
+    /// Whether to talk to whoever has just connected.
+    bool isWelcome(const sockaddr_in &client) const;
     /// Called by libmicrohttpd: when the headers are there, for every piece of
     /// the body, and once more at the end.
     MHD_Result receive(MHD_Connection *connection, Exchange *&exchange, const char *url, const char *method,
@@ -54,6 +57,7 @@ private:
 
     AccessGuard &m_guard;
     HttpHandler &m_handler;
+    sockaddr_in m_address{};
     MHD_Daemon *m_daemon = nullptr;
 };
 

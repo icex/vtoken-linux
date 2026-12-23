@@ -2,6 +2,7 @@
 #include "httpserver.h"
 
 #include "logging.h"
+#include "peer.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -10,7 +11,6 @@
 #include <cstdarg>
 #include <cstdio>
 #include <memory>
-#include <netinet/in.h>
 #include <stdexcept>
 #include <sys/socket.h>
 #include <system_error>
@@ -81,6 +81,15 @@ MHD_Result send(MHD_Connection *connection, const HttpResponse &response)
     return MHD_queue_response(connection, unsigned(response.status), message.get());
 }
 
+sockaddr_in loopback(quint16 port)
+{
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = htons(port);
+    return address;
+}
+
 HttpResponse errorResponse(const HttpError &error)
 {
     const QJsonObject body{{QStringLiteral("error"), QLatin1StringView(error.code)}};
@@ -97,9 +106,7 @@ struct HttpServer::Exchange {
 
 LoopbackPort::LoopbackPort() : m_socket(socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0))
 {
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sockaddr_in address = loopback(0);
     socklen_t size = sizeof address;
     auto *generic = reinterpret_cast<sockaddr *>(&address);
     if (m_socket < 0 || bind(m_socket, generic, size) != 0 || listen(m_socket, SOMAXCONN) != 0
@@ -118,8 +125,13 @@ LoopbackPort::~LoopbackPort()
 }
 
 HttpServer::HttpServer(LoopbackPort &port, AccessGuard &guard, HttpHandler &handler)
-    : m_guard(guard), m_handler(handler)
+    : m_guard(guard), m_handler(handler), m_address(loopback(port.number()))
 {
+    const MHD_AcceptPolicyCallback welcome = [](void *server, const sockaddr *client, socklen_t) {
+        return static_cast<const HttpServer *>(server)->isWelcome(*reinterpret_cast<const sockaddr_in *>(client))
+            ? MHD_YES
+            : MHD_NO;
+    };
     const MHD_AccessHandlerCallback receiveRequest =
         [](void *server, MHD_Connection *connection, const char *url, const char *method, const char *,
            const char *data, size_t *size, void **exchange) {
@@ -134,7 +146,7 @@ HttpServer::HttpServer(LoopbackPort &port, AccessGuard &guard, HttpHandler &hand
 
     m_daemon = MHD_start_daemon(
         MHD_USE_AUTO_INTERNAL_THREAD | MHD_USE_THREAD_PER_CONNECTION | MHD_USE_ITC | MHD_USE_ERROR_LOG, 0,
-        nullptr, nullptr, receiveRequest, this,
+        welcome, this, receiveRequest, this,
         MHD_OPTION_EXTERNAL_LOGGER, &forwardLibraryLog, nullptr, // has to come first
         MHD_OPTION_LISTEN_SOCKET, port.takeSocket(),
         MHD_OPTION_NOTIFY_COMPLETED, forgetRequest, nullptr,
@@ -149,6 +161,17 @@ HttpServer::HttpServer(LoopbackPort &port, AccessGuard &guard, HttpHandler &hand
 HttpServer::~HttpServer()
 {
     MHD_stop_daemon(m_daemon); // closes the socket, too
+}
+
+bool HttpServer::isWelcome(const sockaddr_in &client) const
+{
+    const auto owner = ownerOfConnection(client, m_address);
+    if (owner == getuid())
+        return true;
+    // Without an owner, the client has already gone away again.
+    if (owner)
+        qCWarning(signLog, "Refused a connection of the user with the id %u", *owner);
+    return false;
 }
 
 MHD_Result HttpServer::receive(MHD_Connection *connection, Exchange *&exchange, const char *url, const char *method,

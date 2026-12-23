@@ -180,11 +180,18 @@ class Server:
     def put_document(self, pdf, name="contract.pdf"):
         return self.request("PUT", f"/api/document?name={urllib.parse.quote(name)}", pdf)
 
+    def page(self, index, width=600):
+        """Asks for a page of the document that is open."""
+        document = (self.state["document"] or {"id": 0})["id"]
+        return self.request("GET", f"/api/pages/{index}?document={document}&width={width}")
+
     def sign(self, **changes):
         """Asks for a signature with the first certificate, invisible unless
         told otherwise."""
-        certificates = self.state["certificates"]
+        state = self.state
+        certificates = state["certificates"]
         return self.request("POST", "/api/sign", {
+            "document": state["document"]["id"] if state["document"] else 0,
             "certificate": certificates[0]["id"] if certificates else "", "format": "pkcs7", "reason": "",
             "location": "", "field": None, "appearance": None, **changes})
 

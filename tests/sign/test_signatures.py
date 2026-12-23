@@ -19,8 +19,7 @@ KINDS = {"pkcs7": "adbe.pkcs7.detached", "pades": "ETSI.CAdES.detached"}
 
 def pages(server, count):
     """What every page looks like."""
-    return [Image.open(io.BytesIO(server.request("GET", f"/api/pages/{index}?width=600").body))
-            for index in range(count)]
+    return [Image.open(io.BytesIO(server.page(index).body)) for index in range(count)]
 
 
 class SignatureTest(SignTest):
@@ -173,7 +172,7 @@ class SignatureTest(SignTest):
         self.assertEqual(server.sign().error, (404, "no-document"))
         server.put_document(pdfs.document(fields=[Field("Client"), Field("Name", kind="Tx")]))
         for changes in (
-                {"format": "xades"}, {"format": None}, {"reason": None}, {"location": 1}, {"certificate": None},
+                {"document": None}, {"document": "1"}, {"format": "xades"}, {"format": None}, {"reason": None}, {"location": 1}, {"certificate": None},
                 {"field": "Name"}, {"field": ""}, {"field": "nothing"}, {"field": 1}, {"appearance": "none"},
                 *({"appearance": APPEARANCE | change} for change in (
                     {"page": -1}, {"page": 1}, {"page": 0.5}, {"page": None}, {"text": " \n"}, {"text": None},
@@ -184,6 +183,8 @@ class SignatureTest(SignTest):
                 self.assertEqual(server.sign(**changes).error, (400, "bad-request"))
         for certificate in ("", "00" * 32, "x"):
             self.assertEqual(server.sign(certificate=certificate).error, (404, "unknown-certificate"))
+        for document in (0, server.state["document"]["id"] + 1):
+            self.assertEqual(server.sign(document=document).error, (409, "other-document"))
         self.assertEqual(server.request("POST", "/api/sign", b"{").error, (400, "bad-request"))
         self.assertEqual(server.get("/api/sign"), {"state": "idle", "error": None, "result": None})
         self.assertEqual(self.app("count", "sign"), "0")

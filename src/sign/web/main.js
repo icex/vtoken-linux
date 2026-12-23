@@ -200,12 +200,36 @@ function showFileProblem(text) {
 
 async function fetchPage(...args) {
   try {
-    return await api.getPage(...args);
+    return await api.getPage(pdf.id, ...args);
   } catch (error) {
     if (error.name !== 'AbortError')
-      isOver(error);
+      explainMissingPage(error);
     throw error;
   }
+}
+
+async function explainMissingPage(error) {
+  // Whoever has signed only needs the signed copy, whatever happens elsewhere.
+  if (!await isOver(error) && step === 'review')
+    await isReplaced(error);
+}
+
+/**
+ * Whether a request failed because the document on display is not the one that
+ * the server has: a copy of this tab closed it or opened another one. If so,
+ * shows what there is now.
+ */
+async function isReplaced({ code }) {
+  if (code !== 'other-document' && code !== 'no-document')
+    return false;
+  try {
+    receive(await api.getState());
+    showDocument(state.document);
+    showFileProblem(t(state.document ? 'documentReplaced' : 'documentClosed'));
+  } catch (error) {
+    await isOver(error);
+  }
+  return true;
 }
 
 /** The choices for the document on display, from before the page was reloaded. */
@@ -394,17 +418,9 @@ async function sign() {
   document.title = t('tabWaiting');
   placement.show();
   try {
-    // A copy of this tab may have closed the document or opened another one.
-    // Never sign a document that is not the one on display.
-    const { document: current } = await api.getState();
-    if (current?.name !== pdf.name || current.size !== pdf.size) {
-      showDocument(current);
-      showFileProblem(t(current ? 'documentReplaced' : 'documentClosed'));
-      return;
-    }
-    await api.startSigning(panel.request);
+    await api.startSigning({ document: pdf.id, ...panel.request });
   } catch (error) {
-    if (!await isOver(error))
+    if (!await isOver(error) && !await isReplaced(error))
       await signingFailed(error.code);
     return;
   }

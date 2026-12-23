@@ -20,6 +20,7 @@ add_library(vtoken-sign-parts STATIC
     lifetime.cpp
     logging.cpp
     pdf.cpp
+    peer.cpp
     settings.cpp
     signer.cpp
     signingdesk.cpp

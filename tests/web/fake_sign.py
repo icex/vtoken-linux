@@ -90,6 +90,7 @@ class FakeSign:
         self.goodbyes = 0
 
         self.document = None
+        self._documents = 0  # how many there have been
         self.signing = dict(NOTHING)
         self._code = secrets.token_urlsafe(32)
         self._key = None
@@ -141,7 +142,8 @@ class FakeSign:
         pages = [{"width": float(w), "height": float(h)} if turn in ("0", "180") else
                  {"width": float(h), "height": float(w)} for (w, h), turn in zip(sizes, turns, strict=True)]
         about = self.about.get(name, {})
-        self.document = {"path": path, "name": name, "size": len(data), "onDisk": on_disk, "pages": pages,
+        self._documents += 1
+        self.document = {"id": self._documents, "path": path, "name": name, "size": len(data), "onDisk": on_disk, "pages": pages,
                          "turned": [turn in ("90", "270") for turn in turns],
                          "password": about.get("password"), "signatures": about.get("signatures", []),
                          "fields": about.get("fields", [])}
@@ -244,7 +246,7 @@ class FakeSign:
         if self.document is None:
             return None
         document = self.document
-        answer = {"name": document["name"], "size": document["size"],
+        answer = {"id": document["id"], "name": document["name"], "size": document["size"],
                   "canSaveNextToOriginal": document["onDisk"], "needsPassword": bool(document["password"])}
         if not document["password"]:
             answer |= {part: document[part] for part in ("pages", "signatures", "fields")}
@@ -272,10 +274,16 @@ class FakeSign:
         self.signing = dict(NOTHING)
         return web.Response(status=204)
 
-    async def _page(self, request):
-        document = self.document
-        if document is None:
+    def _current(self, document_id):
+        """The document, if it is the one that the page means."""
+        if self.document is None:
             raise Refusal(404, "no-document")
+        if self.document["id"] != document_id:
+            raise Refusal(409, "other-document")
+        return self.document
+
+    async def _page(self, request):
+        document = self._current(int(request.query["document"]))
         index, width = int(request.match_info["index"]), int(request.query["width"])
         if not 50 <= width <= 3000 or not 0 <= index < len(document["pages"]):
             self._wrong(f"page {index} at width {width}")
@@ -304,7 +312,8 @@ class FakeSign:
 
     def _check(self, body):
         """The SignRequest has to be exactly what docs/design.md describes."""
-        if set(body) != {"certificate", "format", "reason", "location", "field", "appearance"}:
+        self._current(body.get("document"))
+        if set(body) != {"document", "certificate", "format", "reason", "location", "field", "appearance"}:
             self._wrong(f"SignRequest with {sorted(body)}")
         if body["format"] not in ("pkcs7", "pades") or not isinstance(body["reason"], str) \
                 or not isinstance(body["location"], str):

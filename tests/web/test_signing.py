@@ -280,7 +280,7 @@ class Signing(PageTest):
         self.fake.document = None
         await self.page.click("#next-step")
         await self.page.until_text("#start-problem", "The document was closed in the meantime.")
-        self.assertEqual(self.fake.bodies("POST /api/sign"), [])
+        self.assertEqual(self.fake.signing["state"], "idle")
         await self.page.drop_files(self.file("third.pdf", samples.contract()))
         await self.page.appears("#review")
 

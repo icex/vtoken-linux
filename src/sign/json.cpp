@@ -128,7 +128,8 @@ QJsonObject toJson(const Certificate &certificate)
 
 QJsonObject toJson(const Document &document)
 {
-    QJsonObject object{{u"name"_s, document.name},
+    QJsonObject object{{u"id"_s, document.id},
+                       {u"name"_s, document.name},
                        {u"size"_s, document.pdf.size()},
                        {u"canSaveNextToOriginal"_s, !document.savingPath.isEmpty()},
                        {u"needsPassword"_s, !document.content}};
@@ -181,6 +182,11 @@ QJsonObject parseObject(const QByteArray &json)
 SigningJob readSignRequest(const QJsonObject &request, const DocumentPtr &document,
                            const QList<Certificate> &certificates)
 {
+    if (!request[u"document"].isDouble())
+        throw errors::badRequest;
+    if (request[u"document"] != document->id)
+        throw errors::otherDocument;
+
     SigningJob job;
     job.document = document;
 

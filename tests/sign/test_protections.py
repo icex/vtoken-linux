@@ -3,6 +3,8 @@
 
 import pathlib
 import socket
+import subprocess
+import sys
 import unittest
 import xml.etree.ElementTree
 
@@ -12,9 +14,23 @@ from signserver import PAGE, SignTest
 FORBIDDEN = (403, "forbidden")
 
 CALLS = [("GET", "/api/state"), ("PUT", "/api/document?name=x.pdf"), ("POST", "/api/document/password"),
-         ("DELETE", "/api/document"), ("GET", "/api/pages/0?width=100"), ("POST", "/api/sign"), ("GET", "/api/sign"),
-         ("DELETE", "/api/sign"), ("GET", "/api/result"), ("POST", "/api/result/save"), ("PUT", "/api/prefs"),
-         ("POST", "/api/app"), ("POST", "/api/bye")]
+         ("DELETE", "/api/document"), ("GET", "/api/pages/0?document=1&width=100"), ("POST", "/api/sign"),
+         ("GET", "/api/sign"), ("DELETE", "/api/sign"), ("GET", "/api/result"), ("POST", "/api/result/save"),
+         ("PUT", "/api/prefs"), ("POST", "/api/app"), ("POST", "/api/bye")]
+
+# Fetches the page like anybody who has seen its address.
+FETCH = """
+import http.client, sys
+connection = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=10)
+try:
+    connection.request("GET", "/")
+    print(connection.getresponse().status)
+except ConnectionError:
+    print("refused")
+"""
+# Runs a program as somebody else, without needing root.
+SOMEBODY_ELSE = ["unshare", "--user", "--map-auto", "--map-root-user",
+                 "setpriv", "--reuid=1", "--regid=1", "--clear-groups"]
 
 PROTECTIVE_HEADERS = {
     "Content-Security-Policy":
@@ -38,6 +54,18 @@ class ProtectionsTest(SignTest):
             for value in refused:
                 with self.subTest(path=path, refused=value):
                     self.assertEqual(server.request("GET", path, headers={header: value}).error, FORBIDDEN)
+
+    def test_other_users_of_this_computer(self):
+        def fetch(*wrapper):
+            return subprocess.run([*wrapper, sys.executable, "-I", "-c", FETCH, str(server.port)], cwd="/",
+                                  capture_output=True, text=True).stdout.strip()
+
+        if subprocess.run([*SOMEBODY_ELSE, "true"], capture_output=True).returncode != 0:
+            self.skipTest("this user has no subordinate user ids, see subuid(5)")
+        server = self.start()
+        self.assertEqual(fetch(), "200")
+        self.assertEqual(fetch(*SOMEBODY_ELSE), "refused")
+        server.open_session()  # still works
 
     def test_host(self):
         server = self.open()
@@ -98,7 +126,7 @@ class ProtectionsTest(SignTest):
     def test_protective_headers_are_on_every_answer(self):
         server = self.open(self.home.document(pdfs.document()))
         answers = [
-            server.request("GET", "/"), server.request("GET", "/api/state"), server.request("GET", CALLS[4][1]),
+            server.request("GET", "/"), server.request("GET", "/api/state"), server.page(0),
             server.request("DELETE", "/api/sign"), server.request("PUT", "/api/prefs", b"[]"),
             server.request("GET", "/", headers={"Host": "attacker.example"}), server.request("GET", "/nothing"),
             server.request("OPTIONS", "/api/state"), server.request("POST", "/api/session", b" " * 100_000),

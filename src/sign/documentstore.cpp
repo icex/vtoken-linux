@@ -38,7 +38,7 @@ DocumentPtr DocumentStore::open(const QByteArray &file, const QString &name, con
         auto poppler = openPdf(pdf, {});
         if (!poppler)
             throw errors::notAPdf;
-        auto document = std::make_shared<Document>(Document{name, savingPath, pdf, {}, {}});
+        auto document = std::make_shared<Document>(Document{++m_lastId, name, savingPath, pdf, {}, {}});
         if (!poppler->isLocked())
             document->content = readContent(*poppler);
         replace(document, std::move(poppler));
@@ -73,12 +73,14 @@ void DocumentStore::close()
     m_worker.post([this] { replace(nullptr, nullptr); }).get();
 }
 
-QByteArray DocumentStore::renderPage(int index, int width)
+QByteArray DocumentStore::renderPage(int documentId, int index, int width)
 {
     return m_worker.post([&] {
         const DocumentPtr document = current();
         if (!document || !document->content)
             throw errors::noDocument;
+        if (document->id != documentId)
+            throw errors::otherDocument;
         if (index < 0 || index >= document->content->pages.size())
             throw errors::notFound;
         const QByteArray png = vtoken::sign::renderPage(*m_poppler, index, width);

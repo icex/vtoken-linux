@@ -172,10 +172,11 @@ HttpResponse Api::getPage(const HttpRequest &request)
 {
     constexpr int Narrowest = 50;
     constexpr int Widest = 3000;
-    const int index = readInteger(QStringView(request.path).sliced("/api/pages/"_L1.size()), 0,
-                                  std::numeric_limits<int>::max());
+    constexpr int Any = std::numeric_limits<int>::max();
+    const int index = readInteger(QStringView(request.path).sliced("/api/pages/"_L1.size()), 0, Any);
+    const int document = readInteger(request.query.value(u"document"_s), 0, Any);
     const int width = readInteger(request.query.value(u"width"_s), Narrowest, Widest);
-    return {200, "image/png", m_store.renderPage(index, width), {}};
+    return {200, "image/png", m_store.renderPage(document, index, width), {}};
 }
 
 HttpResponse Api::startSigning(const HttpRequest &request)

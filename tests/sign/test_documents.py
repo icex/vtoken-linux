@@ -50,7 +50,7 @@ class DocumentTest(SignTest):
         self.assertPageSizes(document, pages)
         for index, page in enumerate(pages):
             with self.subTest(page):
-                picture = Image.open(io.BytesIO(server.request("GET", f"/api/pages/{index}?width=600").body))
+                picture = Image.open(io.BytesIO(server.page(index).body))
                 width, height = page.displayed
                 self.assertEqual(picture.size, (600, round(600 * height / width)))
 
@@ -74,9 +74,9 @@ class DocumentTest(SignTest):
                 with self.subTest(cipher=cipher, password=password):
                     server = self.open()
                     self.assertEqual(server.put_document(pdf).json, {
-                        "name": "contract.pdf", "size": len(pdf), "canSaveNextToOriginal": False,
+                        "id": 1, "name": "contract.pdf", "size": len(pdf), "canSaveNextToOriginal": False,
                         "needsPassword": True})
-                    self.assertEqual(server.request("GET", "/api/pages/0?width=100").error, (404, "no-document"))
+                    self.assertEqual(server.page(0).error, (404, "no-document"))
                     self.assertEqual(server.sign().error, (404, "no-document"))
 
                     def unlock(attempt):
@@ -84,8 +84,10 @@ class DocumentTest(SignTest):
 
                     self.assertEqual(unlock("password").error, (403, "wrong-password"))
                     self.assertTrue(server.state["document"]["needsPassword"])
-                    self.assertPageSizes(unlock(password).json, [Page()])
-                    self.assertEqual(server.request("GET", "/api/pages/0?width=100").status, 200)
+                    document = unlock(password).json
+                    self.assertPageSizes(document, [Page()])
+                    self.assertEqual(document["id"], 1)  # still the same
+                    self.assertEqual(server.page(0).status, 200)
 
     def test_no_password_is_asked_for_if_only_changes_are_restricted(self):
         document = self.open().put_document(pdfs.document(password="", owner="secret")).json
@@ -129,12 +131,26 @@ class DocumentTest(SignTest):
 
     def test_pages_that_are_not_there(self):
         server = self.open()
-        self.assertEqual(server.request("GET", "/api/pages/0?width=100").error, (404, "no-document"))
-        server.put_document(pdfs.document())
-        self.assertEqual(server.request("GET", "/api/pages/1?width=100").error, (404, "not-found"))
-        for path in ("0?width=49", "0?width=3001", "0?width=", "0", "-1?width=100", "x?width=100", "?width=100"):
-            with self.subTest(path):
-                self.assertEqual(server.request("GET", f"/api/pages/{path}").error, (400, "bad-request"))
+        self.assertEqual(server.page(0).error, (404, "no-document"))
+        document = server.put_document(pdfs.document()).json["id"]
+        self.assertEqual(server.page(1).error, (404, "not-found"))
+        for page, query in (("0", "width=49"), ("0", "width=3001"), ("0", "width="), ("0", ""), ("-1", "width=100"),
+                            ("x", "width=100"), ("", "width=100")):
+            with self.subTest(page=page, query=query):
+                self.assertEqual(server.request("GET", f"/api/pages/{page}?document={document}&{query}").error,
+                                 (400, "bad-request"))
+        for query in ("width=100", "width=100&document=", "width=100&document=x"):
+            with self.subTest(query):
+                self.assertEqual(server.request("GET", f"/api/pages/0?{query}").error, (400, "bad-request"))
+
+    def test_pages_of_the_document_before(self):
+        server = self.open()
+        before = server.put_document(pdfs.document()).json["id"]
+        now = server.put_document(pdfs.document()).json["id"]
+        self.assertNotEqual(before, now)
+        path = "/api/pages/0?width=100&document="
+        self.assertEqual(server.request("GET", f"{path}{before}").error, (409, "other-document"))
+        self.assertEqual(server.request("GET", f"{path}{now}").status, 200)
 
     def test_closing(self):
         server = self.open(self.home.document(pdfs.document()))

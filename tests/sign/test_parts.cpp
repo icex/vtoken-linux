@@ -6,11 +6,13 @@
 #include "filenames.h"
 #include "http.h"
 #include "lifetime.h"
+#include "peer.h"
 
 #include <QDir>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <arpa/inet.h>
 #include <csignal>
 #include <set>
 #include <sys/resource.h>
@@ -85,6 +87,7 @@ private:
 
 private Q_SLOTS:
     void launchCodeExpires();
+    void ownersOfConnections();
     void serverOutlivesAnIdlePageByTenMinutes();
     void serverEndsSoonAfterTheGoodbye();
     void aReloadIsNoGoodbye_data();
@@ -110,6 +113,40 @@ void TestParts::launchCodeExpires()
     QVERIFY_THROWS_EXCEPTION(HttpError, guard.openSession(code));
     now -= 1ms;
     QVERIFY(!guard.openSession(code).isEmpty());
+}
+
+void TestParts::ownersOfConnections()
+{
+    const auto address = [](const char *ip, quint16 port) {
+        sockaddr_in result{};
+        result.sin_family = AF_INET;
+        result.sin_port = htons(port);
+        inet_pton(AF_INET, ip, &result.sin_addr);
+        return result;
+    };
+    const sockaddr_in server = address("127.0.0.1", 0x9E97);
+    // Lines as Linux writes them on a little-endian computer, the wrong way
+    // round for others, which is what inTable() is there for.
+    if constexpr (Q_BYTE_ORDER != Q_LITTLE_ENDIAN)
+        QSKIP("The table below is from another kind of computer");
+    const QByteArray table =
+        "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+        "   0: 0100007F:9E97 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 27851 1 0 100 0 0 10 0\n"
+        "   1: 0100007F:9E97 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1000        0 27852 1 0 20 4 30 10 -1\n"
+        "   2: 0100007F:D431 0100007F:9E97 01 00000000:00000000 02:000001D6 00000000  1001        0 27853 2 0 20 4 30 10 -1\n"
+        "   3: 0100007F:00D4 0100007F:9E97 01 00000000:00000000 02:000001D6 00000000     0        0 27854 2 0 20 4 30 10 -1\n"
+        "   4: 0200007F:D432 0100007F:9E97 01 00000000:00000000 02:000001D6 00000000  1002        0 27855 2 0 20 4 30 10 -1\n"
+        "   5: 0000000000000000FFFF00000100007F:D433 0000000000000000FFFF00000100007F:9E97 01 00000000:00000000 "
+        "00:00000000 00000000  1003        0 27856 1 0 20 4 30 10 -1\n"
+        "   6: 0100007F:D434 0100007F:9E97 01 00000000";
+    QCOMPARE(ownerOfConnection(table, address("127.0.0.1", 0xD431), server), std::optional<uid_t>(1001));
+    QCOMPARE(ownerOfConnection(table, server, address("127.0.0.1", 0xD431)), std::optional<uid_t>(1000));
+    QCOMPARE(ownerOfConnection(table, address("127.0.0.1", 0xD4), server), std::optional<uid_t>(0));
+    QCOMPARE(ownerOfConnection(table, address("127.0.0.2", 0xD432), server), std::optional<uid_t>(1002));
+    QCOMPARE(ownerOfConnection(table, address("127.0.0.1", 0xD433), server), std::optional<uid_t>(1003));
+    QCOMPARE(ownerOfConnection(table, address("127.0.0.1", 0xD432), server), std::nullopt);
+    QCOMPARE(ownerOfConnection(table, address("127.0.0.1", 0xD434), server), std::nullopt); // half a line
+    QCOMPARE(ownerOfConnection(QByteArray(), server, server), std::nullopt);
 }
 
 void TestParts::serverOutlivesAnIdlePageByTenMinutes()

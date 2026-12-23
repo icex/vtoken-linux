@@ -41,6 +41,7 @@ inline constexpr HttpError noResult{404, "no-result"};
 inline constexpr HttpError unknownCertificate{404, "unknown-certificate"};
 inline constexpr HttpError wrongMethod{405, "wrong-method"};
 inline constexpr HttpError busy{409, "busy"};
+inline constexpr HttpError otherDocument{409, "other-document"};
 inline constexpr HttpError noPath{409, "no-path"};
 inline constexpr HttpError tooLarge{413, "too-large"};
 inline constexpr HttpError notAPdf{415, "not-a-pdf"};
