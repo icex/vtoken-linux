@@ -46,7 +46,7 @@ private:
 
     void followLogin();
     void callForSignIn(const QString &requester, bool mustRetry);
-    KNotification *notify(const QString &event, const QString &text);
+    KNotification *notify(const QString &event, const QString &title, const QString &text);
 
     Agent &m_agent;
     QString m_logFile;

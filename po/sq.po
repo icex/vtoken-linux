@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vtoken\n"
 "Report-Msgid-Bugs-To: https://github.com/icex/certsign-linux/issues\n"
-"POT-Creation-Date: 2026-12-23 17:26+0200\n"
+"POT-Creation-Date: 2026-12-23 17:47+0200\n"
 "PO-Revision-Date: 2026-12-23 18:00+0200\n"
 "Last-Translator: The vtoken-linux authors\n"
 "Language-Team: Albanian\n"
@@ -497,7 +497,7 @@ msgctxt "@action:button opens a PDF"
 msgid "User manual"
 msgstr "Manuali i përdorimit"
 
-#: src/app/loginwindow.cpp:249 src/app/userinterface.cpp:199
+#: src/app/loginwindow.cpp:249 src/app/userinterface.cpp:200
 #, kde-format
 msgctxt "@action:button"
 msgid "Sign in"
@@ -707,6 +707,12 @@ msgctxt "@action:button without signing out"
 msgid "Just exit"
 msgstr "Vetëm mbyll"
 
+#: src/app/userinterface.cpp:175
+#, kde-format
+msgctxt "@title of a notification"
+msgid "Token connected"
+msgstr "Tokeni u lidh"
+
 #: src/app/userinterface.cpp:176
 #, kde-format
 msgctxt "@info notification"
@@ -719,7 +725,19 @@ msgctxt "@info notification, %1 is a browser"
 msgid "The virtual token is connected. Now go back to %1 and reload the page."
 msgstr "Tokeni virtual është lidhur. Tani kthehuni te %1 dhe ringarkoni faqen."
 
-#: src/app/userinterface.cpp:198
+#: src/app/userinterface.cpp:181
+#, kde-format
+msgctxt "@title of a notification"
+msgid "Problem with the sign-in"
+msgstr "Problem me identifikimin"
+
+#: src/app/userinterface.cpp:197
+#, kde-format
+msgctxt "@title of a notification"
+msgid "Sign-in needed"
+msgstr "Nevojitet identifikimi"
+
+#: src/app/userinterface.cpp:199
 #, kde-format
 msgctxt "@info notification, %1 is a program"
 msgid "%1 needs your certificate. Please sign in to webSIGN."

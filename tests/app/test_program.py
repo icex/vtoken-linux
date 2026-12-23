@@ -47,7 +47,7 @@ class Notifications(dbus.service.Object):
 
     @dbus.service.method(NAME, in_signature="susssasa{sv}i", out_signature="u")
     def Notify(self, app, replaces, icon, title, body, actions, hints, timeout):
-        self.texts.append(str(body))
+        self.texts.append(f"{title}: {body}")
         number = len(self.texts)
         self.shown[number] = str(body)
         return dbus.UInt32(number)
@@ -238,7 +238,7 @@ class TrayTest(DesktopTest):
 
 class NotificationTest(DesktopTest):
     def newest(self):
-        """The text of the next notification, which must be the only new one."""
+        """Title and text of the next notification, which must be the only new one."""
         wait_for(lambda: self.notifications.texts, "a notification")
         text, = self.notifications.texts
         self.notifications.texts.clear()
@@ -249,14 +249,14 @@ class NotificationTest(DesktopTest):
         program.tell("setPhase", "Idle", "<b>Brave</b>")
         program.tell("needSignIn", "<b>Brave</b>", False)
         self.assertEqual(program.windows(), ["loginWindow"])
-        self.assertIn("&lt;b&gt;Brave&lt;/b&gt; needs your certificate", self.newest())
+        self.assertIn("Sign-in needed: &lt;b&gt;Brave&lt;/b&gt; needs your certificate", self.newest())
 
         # It goes away when the user reacts, and the next one says that it worked.
         self.assertTrue(self.notifications.shown)
         program.tell("setPhase", "Connecting", "<b>Brave</b>")
         wait_for(lambda: not self.notifications.shown, "the end of the notification")
         program.tell("setPhase", "SignedIn", "")
-        self.assertEqual(self.newest(), "The virtual token was connected automatically.")
+        self.assertEqual(self.newest(), "Token connected: The virtual token was connected automatically.")
         self.assertEqual(program.windows(), [])
 
     def test_the_program_gives_up_waiting(self):
@@ -290,7 +290,7 @@ class NotificationTest(DesktopTest):
     def test_a_failure_behind_closed_windows(self):
         program = self.start("--background")
         program.tell("setPhase", "Failed", "")
-        self.assertIn("webSIGN cannot be reached", self.newest())
+        self.assertIn("Problem with the sign-in: webSIGN cannot be reached", self.newest())
 
 
 if __name__ == "__main__":

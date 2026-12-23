@@ -172,13 +172,14 @@ void UserInterface::followLogin()
     if (state.phase == LoginState::Phase::SignedIn) {
         const QString program = m_loginWindow->turnedAway();
         m_loginWindow->close();
-        notify(QStringLiteral("ready"),
+        notify(QStringLiteral("ready"), i18nc("@title of a notification", "Token connected"),
                program.isEmpty() ? i18nc("@info notification", "The virtual token was connected automatically.")
                                  : i18nc("@info notification, %1 is a browser",
                                          "The virtual token is connected. Now go back to %1 and reload the page.",
                                          program));
     } else if (state.phase == LoginState::Phase::Failed && !m_loginWindow->isVisible()) {
-        notify(QStringLiteral("problem"), LoginWindow::problemText(state.problem));
+        notify(QStringLiteral("problem"), i18nc("@title of a notification", "Problem with the sign-in"),
+               LoginWindow::problemText(state.problem));
     }
 }
 
@@ -193,18 +194,18 @@ void UserInterface::callForSignIn(const QString &requester, bool mustRetry)
     m_loginGuard->restart();
     if (m_signInCall)
         m_signInCall->close();
-    m_signInCall = notify(QStringLiteral("signInNeeded"),
+    m_signInCall = notify(QStringLiteral("signInNeeded"), i18nc("@title of a notification", "Sign-in needed"),
                           i18nc("@info notification, %1 is a program",
                                 "%1 needs your certificate. Please sign in to webSIGN.", requester));
     KNotificationAction *open = m_signInCall->addDefaultAction(i18nc("@action:button", "Sign in"));
     connect(open, &KNotificationAction::activated, this, &UserInterface::showLoginWindow);
 }
 
-KNotification *UserInterface::notify(const QString &event, const QString &text)
+KNotification *UserInterface::notify(const QString &event, const QString &title, const QString &text)
 {
     // Goes away with the app at the latest; a click on it could do nothing after that.
     auto *notification = new KNotification(event, KNotification::CloseOnTimeout, this);
-    notification->setTitle(QStringLiteral("vTOKEN"));
+    notification->setTitle(title);
     notification->setText(text.toHtmlEscaped()); // names of programs must not be taken for markup
     notification->setIconName(QStringLiteral("vtoken"));
     // Later, so that the caller can still add to it.
