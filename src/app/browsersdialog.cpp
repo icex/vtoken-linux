@@ -6,9 +6,7 @@
 
 #include <KLocalizedString>
 
-#include <QClipboard>
 #include <QEvent>
-#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 

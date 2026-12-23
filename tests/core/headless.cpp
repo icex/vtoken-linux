@@ -23,6 +23,7 @@
 #include "log.h"
 #include "paths.h"
 #include "problemname.h"
+#include "sessionstore.h"
 #include "startup.h"
 
 #include <QCommandLineParser>
@@ -233,6 +234,17 @@ private:
     QJsonObject m_shownPrompt;
 };
 
+/// The user's own password store is none of a test's business, so the session ends
+/// with this program.
+class NoStore : public SessionStore
+{
+public:
+    bool isEmpty() const override { return true; }
+    void load(QObject *, const std::function<void(const Secret &)> &) override {}
+    void save(const Secret &) override {}
+    void remove() override {}
+};
+
 /// Ends the application, instead of the process, at SIGTERM and SIGINT.
 void quitOnSignals(QObject *parent)
 {
@@ -277,7 +289,7 @@ int main(int argc, char *argv[])
 
     CoreOptions options;
     options.refuseUsedCode = false; // the same code answers every prompt
-    CoreAgent agent(options);
+    CoreAgent agent(std::make_unique<NoStore>(), options);
     const Terminal terminal(agent, answers);
     QString error;
     if (!agent.start(&error)) {

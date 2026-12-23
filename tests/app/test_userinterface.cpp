@@ -308,7 +308,7 @@ void TestUserInterface::describesTheStateInTheTray()
     QVERIFY(!menuItem("signIn")->isVisible());
     QVERIFY(menuItem("signOut")->isVisible());
 
-    setPhase(Phase::Idle); // the session has expired, but the certificate is remembered
+    setPhase(Phase::Idle); // the session is over, but the certificate is remembered
     QCOMPARE(menuItem("state")->text(), QStringLiteral("Not signed in"));
     QVERIFY(menuItem("signIn")->isVisible());
     QVERIFY(menuItem("signOut")->isVisible());

@@ -21,7 +21,7 @@ struct HttpRequest {
     Method method = Get;
     QUrl url;
     QString name; ///< for the log: the path, without ids
-    QByteArray body;
+    QByteArray body; ///< may contain a code, so it is overwritten once it has been sent
     // Headers; an empty one is not sent.
     QByteArray contentType;
     QByteArray accept;

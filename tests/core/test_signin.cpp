@@ -140,6 +140,7 @@ private Q_SLOTS:
 
     void whatIsRemembered()
     {
+        m_server.configure({{u"refresh_tokens"_s, true}});
         const auto app = startApp();
         QVERIFY(app->signIn(m_server));
 
@@ -147,11 +148,14 @@ private Q_SLOTS:
         const QByteArray settings = Sandbox::read(Sandbox::config() + u"/vtokenrc"_s);
         QVERIFY(settings.contains("ClientId=11112222-3333-4444-5555-666677778888"));
 
-        // No part of an access token is on disk. It starts with {"alg":…
+        // No part of a token is on disk. The access token starts with {"alg":…
         for (const QString &base : {Sandbox::config(), Sandbox::data(), Sandbox::state(), Sandbox::cache()}) {
             QDirIterator files(base, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-            while (files.hasNext())
-                QVERIFY(!Sandbox::read(files.next()).contains("eyJhbGciOi"));
+            while (files.hasNext()) {
+                const QByteArray content = Sandbox::read(files.next());
+                QVERIFY(!content.contains("eyJhbGciOi"));
+                QVERIFY(!content.contains("refresh+/") && !content.contains("refresh%2B"));
+            }
         }
     }
 

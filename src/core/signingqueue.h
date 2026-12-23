@@ -44,15 +44,14 @@ public:
     void resendCode(quint64 promptId);
     void cancelPrompt(quint64 promptId);
 
+    /// There may be a session in a moment, without the user having to sign in, so
+    /// from now on nobody is told to. beginSession() or endSession() comes next.
+    void awaitSession();
     /// There is an access token now.
     void beginSession();
-    /// It is not valid any more. The program being served has to wait for the
-    /// next sign-in like the others, but that only once.
+    /// It is not valid any more, or there is none after all. The program being
+    /// served has to wait for the next sign-in like the others, but that only once.
     void endSession();
-    /// Its time is up, going by the clock. If a program is being served, that
-    /// goes on until webSIGN objects: the user may have typed the code already.
-    /// Emits unauthorized(), now or later.
-    void endSessionWhenIdle();
     /// The user does not want to sign in, so nobody has to wait for it.
     void refuseSignIn();
     /// The user has signed out: there is nothing left to sign with.
@@ -97,8 +96,8 @@ private:
     const Wallet &m_wallet;
     const CoreOptions m_options;
 
-    bool m_hasSession = false;
-    bool m_isTimeUp = false; ///< for the session
+    enum class Session { None, Awaited, Open };
+    Session m_session = Session::None;
     QList<Request> m_requests;
     bool m_sessionWorked = false;     ///< webSIGN has accepted its access token for a signature
     bool m_lastSessionFailed = false; ///< and has refused that of the one before without ever accepting it

@@ -151,13 +151,12 @@ void OddServer::serve(QTcpSocket *connection)
         connection->abort();
         return;
     }
-    const bool isLast = answer.cutAfter > 0 || request.headers.value("connection").toLower() == "close";
-    QTimer::singleShot(answer.delay, connection, [connection, answer, isLast] {
+    QTimer::singleShot(answer.delay, connection, [connection, answer] {
         connection->write("HTTP/1.1 " + QByteArray::number(answer.status) + " Whatever\r\nContent-Length: "
                           + QByteArray::number(answer.body.size()) + "\r\n"
                           + (answer.header.isEmpty() ? QByteArray() : answer.header + "\r\n") + "\r\n"
                           + answer.body.first(answer.cutAfter < 0 ? answer.body.size() : answer.cutAfter));
-        if (isLast)
+        if (answer.cutAfter > 0)
             connection->disconnectFromHost();
     });
 }

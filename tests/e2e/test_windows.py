@@ -14,6 +14,7 @@ from bench.places import STAGE
 from bench.remote import PageError
 from bench.servers import HOLDER, Anaf, WebSign
 from bench.testcase import BenchTest
+from bench.wallet import open_wallet
 from bench.windows import FOCUSED, Windows
 
 VTOKEN_SIGN = STAGE / "bin/vtoken-sign"
@@ -29,7 +30,8 @@ class WindowsTest(BenchTest):
         self.windows = Windows(self.home.env)
         self.screenshot_numbers = itertools.count(1)
         configure(self.home, self.websign)
-        self.home.start("vtoken", VTOKEN)
+        open_wallet(self.home)
+        self.app = self.home.start("vtoken", VTOKEN)
 
     def tearDown(self):
         self.assertEqual(self.websign.violations(), [])
@@ -60,6 +62,11 @@ class WindowsTest(BenchTest):
         self.take_screenshot("approval")
         page.run("document.getElementById('allow').click()")
         self.windows.wait_until_gone("loginWindow")
+
+    def restart(self):
+        """As when the user logs out of the desktop and in again."""
+        self.app.stop()
+        self.app = self.home.start("vtoken", VTOKEN, "--background")
 
     def wait_for_popup(self, *texts):
         """Returns the field for the code. The user can type at once."""
@@ -108,9 +115,9 @@ class LoginTest(WindowsTest):
         self.enter_code("Brave")
         self.assert_logged_in()
 
-    def test_login_when_the_sign_in_has_expired(self):
-        """The usual case, as a sign-in lasts an hour. The page for the new one
-        opens in the same Brave that is waiting for the signature."""
+    def test_login_when_the_session_is_over(self):
+        """The page for the new one opens in the same Brave that is waiting for the
+        signature."""
         self.websign.expire_sign_in()
         self.go_to_anaf()
         self.windows.wait_for("loginWindow")
@@ -163,11 +170,13 @@ class LoginTest(WindowsTest):
 
 class SigningTest(WindowsTest):
     def test_from_the_file_to_the_download(self):
-        """What the tray menu and the file manager start for a PDF, then the code."""
+        """What the tray menu and the file manager start for a PDF, then the code.
+        The user has signed in some time ago, before the app was restarted."""
         self.require(VTOKEN_SIGN)
         self.connect("chromium")
         self.start_browser()
         self.sign_in()
+        self.restart()
         contract = self.home.path / "contract.pdf"
         contract.write_bytes(pdf.sample())
         self.home.start("vtoken-sign", VTOKEN_SIGN, contract)
@@ -184,3 +193,4 @@ class SigningTest(WindowsTest):
         self.assertIn(HOLDER, pdf.signer(download.read_bytes(), self.websign.pki / "ca.pem"))
         self.assertEqual(contract.read_bytes(), pdf.sample())
         self.assertEqual(self.websign.count("signatures"), 1)
+        self.assertEqual(self.websign.count("device"), 1)  # not another sign-in

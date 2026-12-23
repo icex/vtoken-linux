@@ -3,7 +3,6 @@
 """install.sh, uninstall.sh and the PKGBUILD in throwaway homes, and the desktop files that they install."""
 
 import configparser
-import json
 import os
 import pathlib
 import re

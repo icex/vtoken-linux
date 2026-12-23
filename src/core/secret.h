@@ -21,6 +21,13 @@ void wipe(Text &text)
     text.clear();
 }
 
+/// A copy that has nothing to do with the original, so that wipe() on one of them
+/// does not reach the other.
+inline QByteArray detached(const QByteArray &bytes)
+{
+    return QByteArray(bytes.constData(), bytes.size());
+}
+
 /// Holds a token or a code as long as it is needed, then overwrites it. Copies
 /// in Qt's own buffers are out of reach.
 class Secret

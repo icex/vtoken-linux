@@ -19,6 +19,11 @@ struct CoreOptions {
     /// for another service. The original waits as long.
     Duration apiTransfer = std::chrono::seconds(100);
     Duration issuerFetch = std::chrono::seconds(10); ///< for one issuer certificate
+    /// How often webSIGN is asked whether it still accepts the session, and how
+    /// soon again after there was no answer.
+    Duration sessionCheck = std::chrono::hours(1);
+    Duration sessionRetry = std::chrono::minutes(1);
+    Duration storeUnlock = std::chrono::seconds(30); ///< for the password store, if the user waits for a sign-in
     Duration pollInterval = std::chrono::seconds(5); ///< if webSIGN does not say, and added by "slow_down"
 
     /// An authenticator code works once, so the one accepted last is refused

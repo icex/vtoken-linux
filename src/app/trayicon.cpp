@@ -85,7 +85,7 @@ void TrayIcon::updateEverything()
     m_signIn->setText(i18nc("@action:inmenu", "Sign in…"));
     m_signIn->setVisible(!isSignedIn);
     m_signOut->setText(i18nc("@action:inmenu", "Sign out"));
-    // Certificates are remembered when a sign-in expires; this forgets them.
+    // Certificates are remembered when a session ends; this forgets them.
     m_signOut->setVisible(isSignedIn || !certificates.isEmpty());
     m_signPdf->setText(i18nc("@action:inmenu", "Sign a PDF…"));
     m_connectBrowsers->setText(i18nc("@action:inmenu", "Connect browsers…"));

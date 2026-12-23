@@ -62,7 +62,7 @@ void SigningQueue::add(Caller *caller, const wire::SignRequest &content)
         return answer(request, VTK_ERR_BUSY, "too many are waiting");
 
     connect(caller, &Caller::hungUp, this, [this, caller] { drop(caller); });
-    if (!m_hasSession)
+    if (m_session == Session::None)
         return waitForSignIn(request);
     m_requests.append(request);
     serveNext();
@@ -80,7 +80,7 @@ std::optional<CodePrompt> SigningQueue::prompt() const
 
 QString SigningQueue::waitingForSignIn() const
 {
-    return m_hasSession || m_requests.isEmpty() ? QString() : m_requests.first().requester.name;
+    return m_session != Session::None || m_requests.isEmpty() ? QString() : m_requests.first().requester.name;
 }
 
 // --- the popup --------------------------------------------------------------
@@ -127,11 +127,7 @@ void SigningQueue::refuseProgram(const Request &request)
 
 void SigningQueue::serveNext()
 {
-    if (m_isTimeUp && !isServing()) {
-        Q_EMIT unauthorized();
-        return;
-    }
-    while (m_hasSession && !isServing() && !m_requests.isEmpty()) {
+    while (m_session == Session::Open && !isServing() && !m_requests.isEmpty()) {
         // It was there when the request came, but that may have been before
         // the sign-in.
         const Request request = m_requests.first();
@@ -209,25 +205,26 @@ void SigningQueue::drop(Caller *caller)
 
 // --- sessions ---------------------------------------------------------------
 
+void SigningQueue::awaitSession()
+{
+    // Those who have been told to sign in are not told again if this fails.
+    if (m_requests.isEmpty())
+        m_session = Session::Awaited;
+}
+
 void SigningQueue::beginSession()
 {
-    m_hasSession = true;
+    m_session = Session::Open;
     m_sessionWorked = false;
     m_signInPatience.stop();
     Q_EMIT waitingForSignInChanged();
     serveNext();
 }
 
-void SigningQueue::endSessionWhenIdle()
-{
-    m_isTimeUp = true;
-    serveNext();
-}
-
 void SigningQueue::endSession()
 {
-    m_hasSession = false;
-    m_isTimeUp = false;
+    if (std::exchange(m_session, Session::None) == Session::None)
+        return;
     if (isServing()) {
         // Firefox does not wait but asks anew, so it is not known as interrupted.
         const bool isSecondFailure = !m_sessionWorked && m_lastSessionFailed;
@@ -263,7 +260,7 @@ void SigningQueue::waitForSignIn(const Request &request)
 
 void SigningQueue::refuseSignIn()
 {
-    if (m_hasSession)
+    if (m_session != Session::None)
         return;
     while (!m_requests.isEmpty())
         refuseProgram(m_requests.first());
@@ -272,8 +269,7 @@ void SigningQueue::refuseSignIn()
 
 void SigningQueue::clear()
 {
-    m_hasSession = false;
-    m_isTimeUp = false;
+    m_session = Session::None;
     m_job.reset();
     m_usedCode = {};
     answerAll(VTK_ERR_NO_TOKEN, "the user has signed out");

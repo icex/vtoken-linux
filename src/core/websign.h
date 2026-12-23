@@ -6,14 +6,28 @@
 #include "state.h"
 #include "wire.h"
 
-#include <QTimer>
-
 #include <chrono>
+#include <memory>
 #include <optional>
 
 namespace vtoken {
 
 class JsonFields;
+
+/// Whether an answer with this HTTP status means that the access token is not
+/// accepted any more. 409 says that this session ended because the same user has
+/// started another one, e.g. on the website.
+constexpr bool isUnauthorized(int status)
+{
+    return status == 401 || status == 409;
+}
+
+/// Whether the same call may work later: there was no answer (0), or webSIGN
+/// itself is in trouble.
+constexpr bool mayPass(int status)
+{
+    return status == 0 || status / 100 == 5;
+}
 
 /// What a call to webSIGN gave: a value, or the reason why there is none.
 template<typename T>
@@ -24,13 +38,12 @@ struct Reply {
     QString explanation; ///< of the problem, by webSIGN and for the user; usually empty
 
     explicit operator bool() const { return problem == Problem::None; }
-    /// Whether the user has to sign in again. 409 means that this session ended
-    /// because the same user has started another one, e.g. on the website.
-    bool isUnauthorized() const { return status == 401 || status == 409; }
+    /// Whether the user has to sign in again.
+    bool isUnauthorized() const { return vtoken::isUnauthorized(status); }
 };
 
 /// webSIGN's protocol, one function per call; see docs/design.md. Keeps the
-/// device code and the access token to itself.
+/// device code and the tokens to itself.
 ///
 /// Callbacks come later, never from inside a call, and not at all once the
 /// context is destroyed.
@@ -45,12 +58,15 @@ public:
 
     WebSign(const Settings &settings, const CoreOptions &options);
 
+    /// The server that the access token is for. Without one, that of the settings.
+    QUrl root() const;
+
     /// Where the servers are.
     struct Configuration {
         QUrl api;
         QUrl authorization;
     };
-    void loadConfiguration(const QUrl &root, QObject *context, const Callback<Configuration> &done);
+    void loadConfiguration(QObject *context, const Callback<Configuration> &done);
     void setConfiguration(const Configuration &configuration) { m_configuration = configuration; }
     const std::optional<Configuration> &configuration() const { return m_configuration; }
 
@@ -71,16 +87,20 @@ public:
     struct Decision {
         enum State { Pending, SlowDown, Approved };
         State state = Pending;
-        // If approved, and if the access token contains them:
-        QUrl root;        ///< the server to use from now on
-        QString clientId; ///< for the next sign-in
+        QString clientId; ///< for the next sign-in, if approved and if the access token contains it
     };
     /// Asks what became of the invitation. Once approved there is an access token.
     void poll(QObject *context, const Callback<Decision> &done);
 
     bool hasAccessToken() const { return !m_authorization.isEmpty(); }
-    void dropAccessToken();
-    /// Drops the token and the cookies.
+    /// What it takes to go on later without a new sign-in. Empty without an
+    /// access token.
+    Secret session() const;
+    /// Goes back to an earlier session(). Whether webSIGN still accepts it is
+    /// another question. If this is none, there is no access token afterwards.
+    void setSession(const Secret &session);
+    void dropTokens();
+    /// Drops the tokens and the cookies.
     void forgetSession();
 
     /// The page that ends the session in the browser.
@@ -113,8 +133,10 @@ public:
     void download(const QString &file, QObject *context, const Callback<QByteArray> &done);
 
 Q_SIGNALS:
-    /// Its time is up. It is still there until dropAccessToken().
-    void accessTokenExpired();
+    /// There are other tokens than before, or none any more.
+    void sessionChanged();
+    /// What renew() has led to.
+    void renewed(int status);
 
 private:
     template<typename T>
@@ -126,15 +148,23 @@ private:
     enum class Then { NextCall, User };
     HttpRequest apiGet(Then then, const QByteArray &path, const QString &id = {}) const;
     HttpRequest apiPost(Then then, const QByteArray &path, const QJsonObject &body) const;
-    Decision takeAccessToken(JsonFields &answer);
+    HttpRequest tokenRequest(const QByteArray &grant) const;
 
+    void send(const HttpRequest &request, QObject *context, const HttpClient::Callback &done);
+    void renew(QObject *context, const std::function<void(int status)> &done);
+    Decision takeTokens(JsonFields &answer);
+    QString setAccessToken(QByteArrayView token);
+
+    const Settings &m_settings;
     const CoreOptions::Duration m_apiTimeout;
     HttpClient m_http;
     std::optional<Configuration> m_configuration;
     QByteArray m_account; ///< "group_id=…" or "client_id=…", as in the invitation
     Secret m_deviceCode;
     Secret m_authorization; ///< "Bearer " and the access token
-    QTimer m_expiry;
+    Secret m_refreshToken;  ///< for a new access token; webSIGN may not have given one
+    QUrl m_tokenRoot;       ///< from the access token
+    std::unique_ptr<QObject> m_renewal; ///< while it is under way
 };
 
 } // namespace vtoken

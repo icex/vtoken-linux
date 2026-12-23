@@ -8,7 +8,6 @@
  * their own location, so an installed tree can live in ~/.local or /usr. */
 #define VTOKEN_REL_BINDIR "@CMAKE_INSTALL_BINDIR@"
 #define VTOKEN_REL_LIBDIR "@VTOKEN_LIBDIR@"
-#define VTOKEN_REL_DATADIR "@VTOKEN_DATADIR@"
 
 #define VTOKEN_MODULE_FILE "libvtoken-pkcs11.so"
 

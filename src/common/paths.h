@@ -44,11 +44,6 @@ inline QString module()
     return prefix() + QStringLiteral("/" VTOKEN_REL_LIBDIR "/" VTOKEN_MODULE_FILE);
 }
 
-inline QString data(const QString &name)
-{
-    return prefix() + QStringLiteral("/" VTOKEN_REL_DATADIR "/") + name;
-}
-
 /// $XDG_RUNTIME_DIR/vtoken, created if needed. Empty if it cannot be had as a
 /// private directory of this user.
 inline QString runtimeDir()

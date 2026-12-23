@@ -3,6 +3,7 @@
 
 #include "agent.h"
 #include "coreoptions.h"
+#include "sessionstore.h"
 #include "settings.h"
 #include "signin.h"
 #include "signingqueue.h"
@@ -24,7 +25,8 @@ class CoreAgent : public Agent
     Q_OBJECT
 
 public:
-    explicit CoreAgent(const CoreOptions &options = {}, QObject *parent = nullptr);
+    explicit CoreAgent(std::unique_ptr<SessionStore> store, const CoreOptions &options = {},
+                       QObject *parent = nullptr);
 
     bool start(QString *error) override;
 
@@ -42,10 +44,12 @@ public:
 
 private:
     void handle(Caller *caller, quint16 type, const QByteArray &payload);
+    void keepSession();
     void endSession();
 
     // Destroyed from the last to the first, so each may use those before it.
     Settings m_settings;
+    const std::unique_ptr<SessionStore> m_store;
     WebSign m_webSign;
     Wallet m_wallet;
     SignIn m_signIn;

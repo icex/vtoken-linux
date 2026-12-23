@@ -18,6 +18,7 @@ add_library(vtokencore STATIC
     httpclient.cpp
     issuerfinder.cpp
     jsonfields.cpp
+    keychainstore.cpp
     requester.cpp
     settings.cpp
     signaturejob.cpp
@@ -34,4 +35,5 @@ add_library(vtokencore STATIC
     x509certificate.cpp
 )
 target_include_directories(vtokencore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(vtokencore PUBLIC Qt6::Core vtokenlog PRIVATE Qt6::Network KF6::ConfigCore OpenSSL::Crypto)
+target_link_libraries(vtokencore PUBLIC Qt6::Core vtokenlog PRIVATE
+    Qt6::Network KF6::ConfigCore OpenSSL::Crypto Qt6Keychain::Qt6Keychain)

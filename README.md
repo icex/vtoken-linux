@@ -58,9 +58,10 @@ Now open a site that wants your certificate, such as
 [ANAF's private space](https://www.anaf.ro). The browser asks which certificate
 to use, and vTOKEN asks for the code from your authenticator app, SMS or e-mail.
 
-**Start at login** in the same menu has vTOKEN ready whenever you need it. Your
-certificate stays visible to the browsers after the sign-in at webSIGN has
-expired; vTOKEN asks you to sign in again when a signature needs it.
+**Start at login** in the same menu has vTOKEN ready whenever you need it. You stay
+signed in, also after a restart, until you sign out or webSIGN ends the session;
+then vTOKEN asks you to sign in again when a signature needs it. The session is
+kept encrypted in the password store of your desktop: KWallet or GNOME Keyring.
 
 ### Sign PDFs
 

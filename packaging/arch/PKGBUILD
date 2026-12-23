@@ -30,6 +30,7 @@ depends=(
     openssl
     'poppler-qt6>=26.09'
     qt6-base
+    qtkeychain-qt6
     xdg-utils
     zlib
 )

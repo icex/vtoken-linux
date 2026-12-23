@@ -98,6 +98,7 @@ class MockTest(unittest.TestCase):
         status, reply = self.call("POST", f"{self.auth}/oauth2/token", form=form)
         self.assertEqual(status, 200)
         self.token = reply["access_token"]
+        self.refresh_token = reply.get("refresh_token")
         claims = self.token.split(".")[1]
         return json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
 
@@ -190,6 +191,34 @@ class MockTest(unittest.TestCase):
         self.assertEqual(self.call("GET", self.api + "certificates/get")[0], 427)
         self.control("expire")
         self.assertEqual(self.call("GET", self.api + "certificates/get")[0], 401)
+
+    def test_refresh_token(self):
+        self.control("config", {"refresh_tokens": True})
+        account = {"client_id": self.sign_in()["issued_for"]}
+        self.assertRegex(self.refresh_token, r"\A\S+\Z")
+        form = {"grant_type": "refresh_token", "refresh_token": self.refresh_token, **account}
+        self.control("expire")
+        self.assertEqual(self.call("GET", self.api + "certificates/get")[0], 401)
+
+        status, reply = self.call("POST", f"{self.auth}/oauth2/token", form=form)
+        self.assertEqual(status, 200)
+        self.token = reply["access_token"]
+        self.assertEqual(self.call("GET", self.api + "certificates/get")[0], 200)
+        self.assertNotEqual(reply["refresh_token"], form["refresh_token"])
+        self.assertEqual(self.call("POST", f"{self.auth}/oauth2/token", form=form), (400, {"error": "invalid_grant"}))
+
+        self.control("revoke")
+        form["refresh_token"] = reply["refresh_token"]
+        self.assertEqual(self.call("POST", f"{self.auth}/oauth2/token", form=form), (400, {"error": "invalid_grant"}))
+        self.assertEqual(self.violations(), [])
+
+    def test_token_that_is_accepted_for_longer_than_it_says(self):
+        self.control("config", {"token_lifetime": -1})
+        self.sign_in()
+        self.assertEqual(self.call("GET", self.api + "certificates/get")[0], 401)
+        self.control("config", {"token_grace": 60})
+        self.sign_in()
+        self.assertEqual(self.call("GET", self.api + "certificates/get")[0], 200)
 
     def test_strictness(self):
         self.sign_in()

@@ -11,6 +11,7 @@
 #include <QJsonObject>
 
 #include <algorithm>
+#include <initializer_list>
 
 namespace vtoken {
 
@@ -18,6 +19,7 @@ namespace {
 
 constexpr const char *jsonType = "application/json; charset=utf-8";
 constexpr const char *formType = "application/x-www-form-urlencoded";
+constexpr QByteArrayView bearer = "Bearer ";
 
 Problem problemOf(int status)
 {
@@ -103,6 +105,20 @@ CodePrompt::Method methodOf(JsonFields &signingParams)
     return Method::Unknown;
 }
 
+/// Puts parts together that are secret. If the buffer had to grow, the smaller
+/// ones would stay in memory.
+Secret joined(std::initializer_list<QByteArrayView> parts)
+{
+    qsizetype size = 0;
+    for (const QByteArrayView part : parts)
+        size += part.size();
+    QByteArray whole;
+    whole.reserve(size);
+    for (const QByteArrayView part : parts)
+        whole.append(part);
+    return Secret(std::move(whole));
+}
+
 /// The original only looks at whether the code was accepted. The error codes are
 /// those that webSIGN's own web app knows.
 WebSign::Verdict verdictOf(JsonFields &authorization)
@@ -131,11 +147,61 @@ WebSign::Verdict verdictOf(JsonFields &authorization)
 } // namespace
 
 WebSign::WebSign(const Settings &settings, const CoreOptions &options)
-    : m_apiTimeout(options.apiTransfer)
+    : m_settings(settings)
+    , m_apiTimeout(options.apiTransfer)
     , m_http(settings, options.transfer)
 {
-    m_expiry.setSingleShot(true);
-    connect(&m_expiry, &QTimer::timeout, this, &WebSign::accessTokenExpired);
+}
+
+QUrl WebSign::root() const
+{
+    return m_tokenRoot.isEmpty() ? m_settings.rootUrl() : m_tokenRoot;
+}
+
+/// Sends a request. If webSIGN does not accept the access token any more but has
+/// given us a refresh token, gets a new one and tries again, so that neither the
+/// caller nor the user has to know.
+void WebSign::send(const HttpRequest &request, QObject *context, const HttpClient::Callback &done)
+{
+    if (request.authorization.isEmpty() || m_refreshToken.isEmpty()) {
+        m_http.send(request, context, done);
+        return;
+    }
+    const auto body = std::make_shared<const Secret>(detached(request.body));
+    m_http.send(request, context, [this, again = request, body, context, done](HttpAnswer answer) {
+        if (!isUnauthorized(answer.status))
+            return done(std::move(answer));
+        renew(context, [this, again, body, context, done](int status) mutable {
+            if (status != 200)
+                return done({.status = status, .body = {}});
+            again.authorization = m_authorization.bytes();
+            again.body = detached(body->bytes());
+            m_http.send(again, context, done);
+        });
+    });
+}
+
+/// Exchanges the refresh token for a new access token. The status that comes back
+/// is what to make of the call that needed it: 200 says to try again, 401 that
+/// this is of no use, and 0 that there was no answer.
+void WebSign::renew(QObject *context, const std::function<void(int status)> &done)
+{
+    connect(this, &WebSign::renewed, context, done, Qt::SingleShotConnection);
+    if (m_renewal)
+        return; // already, for another call
+    qCInfo(lcCore, "Using the refresh token");
+    m_renewal = std::make_unique<QObject>();
+    const HttpRequest request =
+        tokenRequest("refresh_token&refresh_token=" + m_refreshToken.bytes().toPercentEncoding());
+    m_http.send(request, m_renewal.get(), [this](HttpAnswer answer) {
+        m_renewal.reset();
+        JsonFields fields(answer.body);
+        wipe(answer.body);
+        if (answer.status == 200 && takeTokens(fields).state == Decision::Approved)
+            Q_EMIT renewed(200);
+        else
+            Q_EMIT renewed(mayPass(answer.status) ? 0 : 401);
+    });
 }
 
 /// Sends a request and lets `read` take the value out of the JSON answer.
@@ -143,7 +209,7 @@ WebSign::WebSign(const Settings &settings, const CoreOptions &options)
 template<typename T>
 void WebSign::call(const HttpRequest &request, QObject *context, const Read<T> &read, const Callback<T> &done)
 {
-    m_http.send(request, context, [name = request.name, read, done](const HttpAnswer &answer) {
+    send(request, context, [name = request.name, read, done](const HttpAnswer &answer) {
         JsonFields fields(answer.body);
         auto reply = replyFor<T>(answer, fields);
         if (reply && read) {
@@ -180,10 +246,10 @@ HttpRequest WebSign::apiPost(Then then, const QByteArray &path, const QJsonObjec
     return request;
 }
 
-void WebSign::loadConfiguration(const QUrl &root, QObject *context, const Callback<Configuration> &done)
+void WebSign::loadConfiguration(QObject *context, const Callback<Configuration> &done)
 {
     HttpRequest request;
-    request.url = extended(root, "assets/data/appConfig.json");
+    request.url = extended(root(), "assets/data/appConfig.json");
     request.name = QStringLiteral("assets/data/appConfig.json");
     const Read<Configuration> read = [](JsonFields &fields) {
         const Configuration configuration = {fields.httpsUrl(QLatin1StringView("apiUrl")),
@@ -243,21 +309,27 @@ void WebSign::invite(const QString &clientId, QObject *context, const Callback<I
     call(request, context, read, done);
 }
 
-void WebSign::poll(QObject *context, const Callback<Decision> &done)
+HttpRequest WebSign::tokenRequest(const QByteArray &grant) const
 {
     HttpRequest request;
     request.method = HttpRequest::Post;
     request.url = extended(m_configuration->authorization, "oauth2/token");
     request.name = QStringLiteral("oauth2/token");
     request.contentType = formType;
-    request.body = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code="
-        + m_deviceCode.bytes() + '&' + m_account;
-    m_http.send(request, context, [this, done](HttpAnswer answer) {
+    request.body = "grant_type=" + grant + '&' + m_account;
+    return request;
+}
+
+void WebSign::poll(QObject *context, const Callback<Decision> &done)
+{
+    const HttpRequest request = tokenRequest(
+        "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=" + m_deviceCode.bytes());
+    send(request, context, [this, done](HttpAnswer answer) {
         JsonFields fields(answer.body);
         wipe(answer.body);
         auto reply = replyFor<Decision>(answer, fields);
         if (reply) {
-            reply.value = takeAccessToken(fields);
+            reply.value = takeTokens(fields);
             if (!hasAccessToken()) {
                 qCWarning(lcCore, "oauth2/token: %s", qUtf8Printable(fields.error()));
                 reply.problem = Problem::ServerError;
@@ -274,45 +346,83 @@ void WebSign::poll(QObject *context, const Callback<Decision> &done)
     });
 }
 
-WebSign::Decision WebSign::takeAccessToken(JsonFields &answer)
+WebSign::Decision WebSign::takeTokens(JsonFields &answer)
 {
-    QString token = answer.text(QLatin1StringView("access_token"));
-    if (token.isEmpty())
+    QString accessToken = answer.text(QLatin1StringView("access_token"));
+    if (accessToken.isEmpty())
         return {};
     m_deviceCode = {};
-    m_authorization = Secret("Bearer " + token.toUtf8());
+    const QString clientId = setAccessToken(Secret(accessToken.toUtf8()).bytes());
+    wipe(accessToken);
+    // If there is no new one, the old one stays valid.
+    QString refreshToken = answer.optional(QLatin1StringView("refresh_token")).toString();
+    if (!refreshToken.isEmpty())
+        m_refreshToken = Secret(refreshToken.toUtf8());
+    wipe(refreshToken);
+
+    // Only for the log: webSIGN has to know how long it accepts what it has made.
+    qCInfo(lcCore, "The access token is meant for %lld seconds, and there is %s refresh token",
+           answer.number(QLatin1StringView("expires_in")), m_refreshToken.isEmpty() ? "no" : "a");
+    Q_EMIT sessionChanged();
+    return {Decision::Approved, clientId};
+}
+
+/// Returns the client id in it.
+QString WebSign::setAccessToken(QByteArrayView token)
+{
+    m_authorization = joined({bearer, token});
 
     // The middle part of a JSON web token. It is only read here; judging it is
     // up to the server that made it.
-    QByteArray claims = QByteArray::fromBase64(token.section(u'.', 1, 1).toLatin1(), QByteArray::Base64UrlEncoding);
+    const qsizetype start = token.indexOf('.') + 1;
+    const qsizetype size = std::max<qsizetype>(token.indexOf('.', start) - start, 0);
+    QByteArray claims = QByteArray::fromBase64(QByteArray::fromRawData(token.data() + start, size),
+                                               QByteArray::Base64UrlEncoding);
     JsonFields fields(QJsonDocument::fromJson(claims).object());
     wipe(claims);
-    wipe(token);
-    const Decision decision = {Decision::Approved, fields.httpsUrl(QLatin1StringView("base_uri")),
-                               fields.text(QLatin1StringView("issued_for"))};
+    m_tokenRoot = fields.httpsUrl(QLatin1StringView("base_uri"));
+    const QString clientId = fields.text(QLatin1StringView("issued_for"));
     if (!fields.error().isEmpty())
         qCWarning(lcCore, "The access token: %s", qUtf8Printable(fields.error()));
-
-    if (const qint64 lifetime = answer.number(QLatin1StringView("expires_in")); lifetime > 0) {
-        qCInfo(lcCore, "The access token is valid for %lld seconds", lifetime);
-        m_expiry.start(duration(lifetime));
-    } else {
-        // It must have been valid when it was made, so this cannot be meant.
-        qCWarning(lcCore, "The access token gets used until webSIGN refuses it. Its lifetime is %lld seconds. %s",
-                  lifetime, qUtf8Printable(answer.error()));
-    }
-    return decision;
+    if (!clientId.isEmpty())
+        m_account = accountParameter(clientId);
+    return clientId;
 }
 
-void WebSign::dropAccessToken()
+Secret WebSign::session() const
 {
-    m_expiry.stop();
+    if (!hasAccessToken())
+        return {};
+    return joined({QByteArrayView(m_authorization.bytes()).sliced(bearer.size()), "\n", m_refreshToken.bytes()});
+}
+
+void WebSign::setSession(const Secret &session)
+{
+    const QByteArrayView bytes = session.bytes();
+    const qsizetype end = bytes.indexOf('\n');
     m_authorization = {};
+    m_refreshToken = {};
+    if (end <= 0)
+        return;
+    m_account = accountParameter(m_settings.clientId());
+    setAccessToken(bytes.first(end));
+    m_refreshToken = Secret(bytes.sliced(end + 1).toByteArray());
+}
+
+void WebSign::dropTokens()
+{
+    m_renewal.reset();
+    m_refreshToken = {};
+    m_tokenRoot.clear();
+    if (!hasAccessToken())
+        return;
+    m_authorization = {};
+    Q_EMIT sessionChanged();
 }
 
 void WebSign::forgetSession()
 {
-    dropAccessToken();
+    dropTokens();
     m_deviceCode = {};
     m_http.forgetCookies();
 }
@@ -377,7 +487,7 @@ void WebSign::sign(const QString &session, const wire::SignRequest &request, QOb
 void WebSign::signingParams(const QString &session, QObject *context, const Callback<SigningParams> &done)
 {
     const HttpRequest request = apiGet(Then::User, "api/paperlessfilessign/signingParams/", session);
-    m_http.send(request, context, [done](const HttpAnswer &answer) {
+    send(request, context, [done](const HttpAnswer &answer) {
         JsonFields fields(answer.body);
         auto reply = replyFor<SigningParams>(answer, fields);
         if (reply) {
@@ -411,7 +521,7 @@ void WebSign::download(const QString &file, QObject *context, const Callback<QBy
 {
     HttpRequest request = apiGet(Then::User, "api/file/download/", file);
     request.accept = "application/octet-stream";
-    m_http.send(request, context, [done](const HttpAnswer &answer) {
+    send(request, context, [done](const HttpAnswer &answer) {
         auto reply = replyFor<QByteArray>(answer, JsonFields(answer.body)); // which it is only if something is wrong
         reply.value = answer.body;
         done(reply);

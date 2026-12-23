@@ -49,18 +49,11 @@ class Windows:
         Brave's. Brave may add a line, such as "Wants access to this site"."""
         return self._first(lambda widget: widget.text().partition("\n")[0] == text)
 
-    def find_field(self, label):
-        """The field for typing that has this label, in a window of KDE."""
-        return self._first(lambda widget: widget.role() == "text" and widget.parent().text() == label)
-
     def wait_for(self, window, name=None, timeout=20):
         return wait_for(lambda: self.find(window, name), f"{name or 'the window'} in {window}", timeout)
 
     def wait_for_text(self, text, timeout=20):
         return wait_for(lambda: self.find_text(text), f'"{text}" on the screen', timeout)
-
-    def wait_for_field(self, label, timeout=20):
-        return wait_for(lambda: self.find_field(label), f'field "{label}"', timeout)
 
     def wait_until_gone(self, window, timeout=20):
         wait_for(lambda: not self.find(window), f"{window} closing", timeout)
@@ -82,12 +75,6 @@ class Widget:
     def children(self):
         return [Widget(self._bus, reference) for reference in self._call(ATSPI + "Accessible", "GetChildren")[0]]
 
-    def parent(self):
-        return Widget(self._bus, self._property("Parent"))
-
-    def role(self):
-        return "" if self._reference == REGISTRY else self._call(ATSPI + "Accessible", "GetRoleName")[0]
-
     def identifier(self):
         return "" if self._reference == REGISTRY else self._property("AccessibleId")
 
@@ -102,9 +89,6 @@ class Widget:
     def content(self):
         """What was typed into a field."""
         return self._call(ATSPI + "Text", "GetText", GLib.Variant("(ii)", (0, -1)))[0]
-
-    def fill_in(self, text):
-        self._call(ATSPI + "EditableText", "SetTextContents", GLib.Variant("(s)", (text,)))
 
     def press(self):
         self._call(ATSPI + "Action", "DoAction", GLib.Variant("(i)", (0,)))

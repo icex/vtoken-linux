@@ -2,7 +2,7 @@
 //
 // Several programs at once, programs that wait for a sign-in, programs that
 // hang up, and users who say no.
-#include "paths.h"
+#include "otherprogram.h"
 #include "sandbox.h"
 #include "testapp.h"
 
@@ -16,51 +16,6 @@
 using namespace vtoken;
 using namespace Qt::StringLiterals;
 using Phase = CodePrompt::Phase;
-
-namespace {
-
-/// Another process that asks for something, and then perhaps for more.
-class Program
-{
-public:
-    Program(const QString &name, const QByteArray &request)
-    {
-        const QString file = m_dir.filePath(name);
-        if (!QFile::copy(QStringLiteral(TEST_FAKE_PROGRAM), file))
-            qFatal("%s cannot be created", qPrintable(file));
-        m_process.start(file, {paths::socketPath()});
-        ask(request);
-    }
-    ~Program()
-    {
-        m_process.kill();
-        m_process.waitForFinished();
-    }
-
-    /// Not before the answer to the last request.
-    void ask(const QByteArray &request)
-    {
-        m_answer.clear();
-        m_process.write(request);
-    }
-
-    /// Of the answer to the last request, or -1 while there is none.
-    int status()
-    {
-        m_answer += m_process.readAllStandardOutput();
-        PayloadReader reader(m_answer.mid(8));
-        const quint32 status = reader.number();
-        reader.blob(); // the payload, after its length
-        return reader.atEnd() ? int(status) : -1;
-    }
-
-private:
-    QTemporaryDir m_dir;
-    QProcess m_process;
-    QByteArray m_answer;
-};
-
-} // namespace
 
 class QueueTest : public QObject
 {
@@ -457,27 +412,6 @@ private Q_SLOTS:
         Program second(u"firefox"_s, ModuleClient::frame(request()));
         QTRY_COMPARE(second.status(), int(VTK_ERR_FAILED));
         QCOMPARE(m_app->prompt().problem, Problem::ServerError);
-    }
-
-    /// Qt would send the next call on a connection that is about to end.
-    void serverClosesWithoutAWord_data()
-    {
-        QTest::addColumn<int>("delay");
-        QTest::newRow("1 ms") << 1;
-        QTest::newRow("20 ms") << 20;
-    }
-    void serverClosesWithoutAWord()
-    {
-        QFETCH(const int, delay);
-        startAndSignIn();
-        m_server.configure({{u"close_late_ms"_s, delay}, {u"reuse_code"_s, true}, {u"mechanism"_s, u"No OTP"_s}});
-        ModuleClient first(request());
-        ModuleClient second(request());
-        for (ModuleClient *client : {&first, &second}) {
-            QTRY_VERIFY(m_app->asksForCode());
-            m_app->enter("123456");
-            QTRY_COMPARE(client->status(), int(VTK_OK));
-        }
     }
 
     void sessionEndsWithFirefoxInTheQueue()

@@ -29,7 +29,7 @@ public:
 
     /// These wait for the answer. Meanwhile the core goes on with its work.
     void configure(const QJsonObject &changes);
-    /// "approve", "deny", "expire" or "reset".
+    /// "approve", "deny", "expire", "revoke" or "reset".
     void command(const char *name);
 
     /// How often the core has called this, e.g. "authorize".

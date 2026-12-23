@@ -27,8 +27,9 @@ again.
 3. Sign in there, compare the code on the page with the one in vTOKEN, and allow
    the access if they are the same.
 
-The window closes and vTOKEN stays in the system tray. The sign-in lasts about an
-hour; after that vTOKEN asks for it again when a signature needs it.
+The window closes and vTOKEN stays in the system tray. You stay signed in, also
+after a restart, until you sign out or webSIGN ends the session. Then vTOKEN asks
+you to sign in again when a signature needs it.
 
 ## 3. Connect the browsers
 
@@ -78,6 +79,7 @@ only its fingerprint (a hash).
 | The same after you have entered a code | The certificate is probably not registered at ANAF. That can also happen after it was renewed. |
 | The browser does not ask for a certificate | As in the first row. A private window rules out old cookies. |
 | A browser from Flatpak or Snap | It cannot use the certificate. Install the browser from the packages of your distribution. |
+| vTOKEN asks you to sign in after every start | It keeps the sign-in in the password store of your desktop. Perhaps you have refused to unlock that. In Plasma it can also be turned off: look in System Settings under **KDE Wallet**. |
 | The tray shows the icon of another program for vTOKEN | Plasma still has old icons in memory. Log out and in again, or run `systemctl --user restart plasma-plasmashell`. |
 | Something else | Look at `~/.local/state/vtoken/vtoken.log`, and run `~/.local/bin/vtoken-setup status`. |
 

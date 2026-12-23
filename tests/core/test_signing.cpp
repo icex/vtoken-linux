@@ -634,26 +634,6 @@ private Q_SLOTS:
         QVERIFY(!m_app->agent().prompt());
     }
 
-    void expiredToken()
-    {
-        configure(u"token_lifetime"_s, 2);
-        startApp();
-        QTRY_COMPARE(m_app->loginPhase(), LoginState::Phase::Idle);
-        QCOMPARE(m_app->agent().certificates().size(), 1);
-
-        // No program has to run into a 401 first.
-        ModuleClient client(pkcs1Request(m_key));
-        QTRY_VERIFY(!m_app->signInCalls.isEmpty());
-        QVERIFY(!m_app->agent().prompt());
-        QCOMPARE(m_server.count("CreateSession"), 0);
-
-        configure(u"token_lifetime"_s, 3600);
-        QVERIFY(m_app->signIn(m_server));
-        QTRY_VERIFY(m_app->asksForCode());
-        m_app->enter("123456");
-        QTRY_COMPARE(client.status(), int(VTK_OK));
-    }
-
     void signatureByAnotherKey_data()
     {
         QTest::addColumn<bool>("pss");

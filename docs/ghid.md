@@ -28,7 +28,8 @@ nou.
    accesul dacă sunt la fel.
 
 Fereastra se închide, iar vTOKEN rămâne în zona de notificare (lângă ceas).
-Autentificarea ține cam o oră; după aceea vTOKEN o cere din nou când este nevoie de o
+Rămâneți autentificat, și după o repornire, până când vă deconectați sau webSIGN
+încheie sesiunea. Atunci vTOKEN cere din nou autentificarea, când este nevoie de o
 semnătură.
 
 ## 3. Conectarea browserelor
@@ -83,6 +84,7 @@ site-urile sunt refuzate, iar adresa funcționează o singură dată. Documentul
 | Același mesaj după ce ați introdus codul | Probabil certificatul nu este înregistrat la ANAF. Se poate întâmpla și după reînnoire. |
 | Browserul nu întreabă ce certificat să folosească | Ca pe primul rând. O fereastră privată exclude cookie-urile vechi. |
 | Un browser din Flatpak sau Snap | Nu poate folosi certificatul. Instalați browserul din pachetele distribuției. |
+| vTOKEN cere autentificarea după fiecare pornire | O păstrează în portofelul de parole al desktopului. Poate ați refuzat să îl deblocați. În Plasma poate fi și dezactivat: căutați în Configurări de sistem **Portofel KDE**. |
 | vTOKEN apare lângă ceas cu pictograma altui program | Plasma mai are în memorie pictogramele vechi. Ieșiți din sesiune și intrați din nou, sau rulați `systemctl --user restart plasma-plasmashell`. |
 | Altceva | Citiți `~/.local/state/vtoken/vtoken.log` și rulați `~/.local/bin/vtoken-setup status`. |
 

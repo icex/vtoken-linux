@@ -24,7 +24,13 @@ public:
     QString clientId() const;
     void setClientId(const QString &id);
 
+    /// Whether the password store has a session of ours.
+    bool isSessionKept() const;
+    void setSessionKept(bool isKept);
+
 private:
+    void save();
+
     const KSharedConfig::Ptr m_config;
 };
 

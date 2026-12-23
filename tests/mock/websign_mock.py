@@ -20,6 +20,7 @@ Control, all without authentication:
     POST /_test/approve    approve the pending sign-in, like a click on "Permite"
     POST /_test/deny       refuse it
     POST /_test/expire     make every access token invalid
+    POST /_test/revoke     make every refresh token invalid
     POST /_test/reset      forget everything, back to the defaults
 """
 
@@ -71,12 +72,13 @@ class Settings:
     auto_approve: bool = False       # sign-in succeeds without anybody clicking
     upgrade: str = "no"              # "can", "must"
     min_version: str = "1.0.0.0"     # older clients get HTTP 427 from the API
-    token_lifetime: int = 3600       # seconds
+    token_lifetime: int = 3600       # seconds, as said by the answer that brings the access token
+    token_grace: int = 0             # seconds for which it is accepted after that
+    refresh_tokens: bool = False     # access tokens come with a refresh token, which is good for one use
     poll_interval: int = 1           # advertised only when send_interval is set
     send_interval: bool = True       # the real server leaves "interval" out
     delay_ms: dict = dataclasses.field(default_factory=dict)  # {"authorize": 500, "*": 20}
-    close_late_ms: int = 0           # so long after "Connection: close" it closes, without having said so
-    fail: dict = dataclasses.field(default_factory=dict)      # {"sign": 500}, applies until cleared
+    fail: dict = dataclasses.field(default_factory=dict)      # {"sign": 500}, applies until cleared; -1: no answer
     fail_once: dict = dataclasses.field(default_factory=dict) # {"uploadjson": 401}, applies one time
 
 
@@ -93,6 +95,7 @@ class State:
             self.counters = {}
             self.devices = {}   # device code -> dict
             self.tokens = {}    # access token -> expiry
+            self.refresh_tokens = set()
             self.sessions = {}  # signing session id -> dict
             self.files = {}     # file id -> signature
             self.used_codes = set()
@@ -108,6 +111,10 @@ class State:
 
 class Violation(Exception):
     """The client did something the original would not do."""
+
+
+class HangUp(Exception):
+    """The connection ends without an answer."""
 
 
 class Reply(Exception):
@@ -170,6 +177,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if entry is not None:
                     entry["violation"] = str(violation)
                 raise Reply(400, {"error": f"mock: {violation}"}) from None
+        except HangUp:
+            self.close_connection = True
         except Reply as reply:
             if entry is not None:
                 entry["status"] = reply.status
@@ -191,9 +200,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_header(key, value)
             self.end_headers()
             self.wfile.write(body)
-            if self.close_connection and self.state.settings.close_late_ms:
-                self.wfile.flush()
-                time.sleep(self.state.settings.close_late_ms / 1000)
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
             self.close_connection = True
 
@@ -205,6 +211,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             time.sleep(delay / 1000)
         with self.state.lock:
             status = settings.fail_once.pop(name, None) or settings.fail.get(name)
+        if status == -1:
+            raise HangUp
         if status:
             if status in (401, 409):  # 409: the same user signed in somewhere else, which ends this session
                 with self.state.lock:
@@ -299,31 +307,52 @@ class Handler(http.server.BaseHTTPRequestHandler):
         require((self.headers.get("Content-Type") or "").startswith("application/x-www-form-urlencoded"),
                 "form expected")
         form = dict(urllib.parse.parse_qsl(self.body.decode(), keep_blank_values=True))
-        require(form.get("grant_type") == "urn:ietf:params:oauth:grant-type:device_code", "wrong grant_type")
         self.check_account(form)
+        redeem = {"urn:ietf:params:oauth:grant-type:device_code": self.redeem_device_code,
+                  "refresh_token": self.redeem_refresh_token}.get(form.get("grant_type"))
+        require(redeem, "wrong grant_type")
         self.behave("token")
         with self.state.lock:
-            device = self.state.devices.get(form.get("device_code"))
-            require(device is not None, "unknown device_code")
-            now = time.time()
-            too_fast = now - device["last_poll"] < self.state.settings.poll_interval * 0.8
-            device["last_poll"] = now
-            if device["expires"] < now:
-                raise Reply(400, {"error": "expired_token"}, headers=no_cache)
-            if device["status"] == "denied":
-                raise Reply(400, {"error": "access_denied"}, headers=no_cache)
-            if device["status"] == "pending":
-                raise Reply(400, {"error": "slow_down" if too_fast else "authorization_pending"}, headers=no_cache)
-            require(device["status"] == "approved", "device code used twice")
-            device["status"] = "used"
-            lifetime = self.state.settings.token_lifetime
-            claims = {"base_uri": self.root, "issued_for": self.state.client_id,
-                      "exp": int(now + lifetime), "jti": secrets.token_hex(8)}
-            access_token = ".".join((b64url(b'{"alg":"RS256","typ":"JWT"}'),
-                                     b64url(json.dumps(claims).encode()), b64url(secrets.token_bytes(64))))
-            self.state.tokens[access_token] = now + lifetime
-        raise Reply(200, {"access_token": access_token, "token_type": "Bearer", "expires_in": lifetime},
-                    headers=no_cache)
+            if error := redeem(form):
+                raise Reply(400, {"error": error}, headers=no_cache)
+            raise Reply(200, self.new_tokens(), headers=no_cache)
+
+    def redeem_device_code(self, form):
+        """Returns why there is no access token, or None."""
+        device = self.state.devices.get(form.get("device_code"))
+        require(device is not None, "unknown device_code")
+        now = time.time()
+        too_fast = now - device["last_poll"] < self.state.settings.poll_interval * 0.8
+        device["last_poll"] = now
+        if device["expires"] < now:
+            return "expired_token"
+        if device["status"] == "denied":
+            return "access_denied"
+        if device["status"] == "pending":
+            return "slow_down" if too_fast else "authorization_pending"
+        require(device["status"] == "approved", "device code used twice")
+        device["status"] = "used"
+
+    def redeem_refresh_token(self, form):
+        """The same for a refresh token."""
+        if form.get("refresh_token") not in self.state.refresh_tokens:
+            return "invalid_grant"
+        self.state.refresh_tokens.remove(form["refresh_token"])
+        self.state.counters["renewals"] = self.state.counters.get("renewals", 0) + 1
+
+    def new_tokens(self):
+        settings, now = self.state.settings, time.time()
+        claims = {"base_uri": self.root, "issued_for": self.state.client_id,
+                  "exp": int(now + settings.token_lifetime), "jti": secrets.token_hex(8)}
+        access_token = ".".join((b64url(b'{"alg":"RS256","typ":"JWT"}'),
+                                 b64url(json.dumps(claims).encode()), b64url(secrets.token_bytes(64))))
+        self.state.tokens[access_token] = now + settings.token_lifetime + settings.token_grace
+        tokens = {"access_token": access_token, "token_type": "Bearer", "expires_in": settings.token_lifetime}
+        if settings.refresh_tokens:
+            # base64 has characters that mean something else in a form
+            tokens["refresh_token"] = "refresh+/" + base64.b64encode(secrets.token_bytes(32)).decode()
+            self.state.refresh_tokens.add(tokens["refresh_token"])
+        return tokens
 
     def approval_page(self, method):
         """The page the user sees in the browser; also webSIGN's logout page."""
@@ -490,6 +519,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self.decide("denied")
                 elif call == "expire":
                     state.tokens.clear()
+                elif call == "revoke":
+                    state.refresh_tokens.clear()
                 elif call == "reset":
                     state.reset()
                 else:

@@ -23,12 +23,20 @@ endfunction()
 add_core_test(certificates OpenSSL::Crypto)
 add_core_test(oddserver OpenSSL::Crypto)
 add_core_test(queue)
+add_core_test(session)
 add_core_test(signin)
 add_core_test(signing OpenSSL::Crypto)
 add_core_test(socket OpenSSL::Crypto)
 add_core_test(startup)
 add_core_test(text)
 add_core_test(visitors)
+
+# On Arch this belongs to the package gnome-keyring, and elsewhere, too.
+find_program(GNOME_KEYRING gnome-keyring-daemon)
+if(GNOME_KEYRING)
+    add_core_test(keychain Qt6Keychain::Qt6Keychain)
+    target_compile_definitions(core-keychain PRIVATE TEST_KEYRING="${GNOME_KEYRING}")
+endif()
 
 add_test(NAME core-headless
     COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_headless.py" "$<TARGET_FILE:vtoken-headless>")

@@ -76,8 +76,6 @@ void HttpClient::send(const HttpRequest &request, QObject *context, Callback don
         if (!value.isEmpty())
             message.setRawHeader(header, value);
     }
-    if (request.closeConnection)
-        message.setRawHeader("Connection", "close");
 
     // What is sent may contain a code. Qt's upload shares these bytes, so they
     // are overwritten there too as soon as the transfer is over.
@@ -98,8 +96,8 @@ void HttpClient::send(const HttpRequest &request, QObject *context, Callback don
             [this, isLast = request.closeConnection, reply, clock, name, body, done = std::move(done)] {
         reply->setParent(nullptr);
         reply->deleteLater();
-        // Unless the server announces that it closes the connection, Qt would
-        // send the next call on it. This ends all transfers, so there may be no other.
+        // The original asks the server to do it. Then the next call may go out on
+        // this connection just before it ends. This would also end other transfers.
         if (isLast && m_transfers == 1)
             m_network.clearConnectionCache();
 

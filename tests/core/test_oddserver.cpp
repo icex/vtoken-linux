@@ -281,12 +281,10 @@ private Q_SLOTS:
 
         const QStringList thenTheUser = {u"certificates"_s, u"signingParams"_s, u"resendAuthorizationCode"_s,
                                          u"authorize"_s, u"download"_s};
-        for (qsizetype i = 0; i < m_server->requests.size(); ++i) {
+        for (qsizetype i = 0; i + 1 < m_server->requests.size(); ++i) {
             const OddServer::Request &request = m_server->requests.at(i);
-            const bool closes = request.headers.value("connection").toLower() == "close";
-            QVERIFY2(closes == thenTheUser.contains(request.call), qPrintable(request.call));
-            if (closes && i + 1 < m_server->requests.size())
-                QVERIFY2(request.connection != m_server->requests.at(i + 1).connection, qPrintable(request.call));
+            const bool isKept = request.connection == m_server->requests.at(i + 1).connection;
+            QVERIFY2(isKept != thenTheUser.contains(request.call), qPrintable(request.call));
         }
     }
 
@@ -566,13 +564,8 @@ private Q_SLOTS:
         QJsonObject device = m_server->usual(u"device"_s);
         device.insert(u"expires_in"_s, 1e300);
         m_server->answer(u"device"_s, device);
-        QJsonObject token = m_server->usual(u"token"_s);
-        token.insert(u"expires_in"_s, 1e300);
-        m_server->answer(u"token"_s, token);
         startApp();
         QVERIFY(signIn());
-        QTest::qWait(50);
-        QCOMPARE(m_app->loginPhase(), LoginPhase::SignedIn); // not expired already
     }
 
     void certificates()
@@ -762,34 +755,53 @@ private Q_SLOTS:
         QCOMPARE(m_app->prompt().explanation, QString());
     }
 
-    // --- the end of the access token -------------------------------------------------
+    // --- the refresh token --------------------------------------------------------------
 
-    /// webSIGN decides whether it still accepts it. The user may have typed the
-    /// code already.
-    void tokenExpiresDuringASignature()
+    /// Nobody has seen one from webSIGN yet. This is how OAuth wants it.
+    void refreshToken()
     {
-        QJsonObject token = m_server->usual(u"token"_s);
-        token.insert(u"expires_in"_s, 1);
-        m_server->answer(u"token"_s, token);
-        m_server->answer(u"download"_s, {Answer{.body = goodSignature()}});
+        QJsonObject tokens = m_server->usual(u"token"_s);
+        tokens.insert(u"refresh_token"_s, u"it's/a+token&more"_s);
+        m_server->answer(u"token"_s, tokens);
+        m_server->answer(u"CreateSession"_s,
+                         {Answer{.status = 401}, answerWith(m_server->usual(u"CreateSession"_s))});
         startApp();
         QVERIFY(signIn());
-        ModuleClient first(pkcs1Request(keyId()));
-        ModuleClient second(pkcs1Request(keyId()));
+        tokens = {{u"access_token"_s, u"another-one"_s}};
+        m_server->answer(u"token"_s, tokens);
+        const ModuleClient client(pkcs1Request(keyId()));
         QTRY_VERIFY(m_app->asksForCode());
-        const quint64 prompt = m_app->prompt().id;
-        QTest::qWait(1500);
-        QCOMPARE(m_app->prompt().id, prompt);
-        QCOMPARE(m_app->loginPhase(), LoginPhase::SignedIn);
-        m_app->enter("123456");
-        QTRY_VERIFY(first.isOver() || second.isOver());
-        QCOMPARE(first.isOver() ? first.status() : second.status(), int(VTK_OK));
 
-        // For the next one the user has to sign in again.
+        const OddServer::Request request = m_server->last(u"token"_s);
+        QCOMPARE(request.line, "POST /auth-server/oauth2/token HTTP/1.1");
+        QCOMPARE(request.headers.value("content-type"), "application/x-www-form-urlencoded");
+        QCOMPARE(request.body,
+                 "grant_type=refresh_token&refresh_token=it%27s%2Fa%2Btoken%26more&client_id=the-account");
+        QVERIFY(!request.headers.contains("authorization"));
+        QCOMPARE(m_server->last(u"CreateSession"_s).headers.value("authorization"), "Bearer another-one");
+    }
+
+    void refreshTokenThatDoesNotHelp_data()
+    {
+        QTest::addColumn<QList<Answer>>("tokens");
+        QTest::newRow("no access token") << QList<Answer>{answerWith({{u"token_type"_s, u"Bearer"_s}})};
+        QTest::newRow("nonsense") << QList<Answer>{Answer{.body = "<html>"}};
+        QTest::newRow("the same again") << QList<Answer>{answerWith(m_server->usual(u"token"_s))};
+    }
+    void refreshTokenThatDoesNotHelp()
+    {
+        QFETCH(const QList<Answer>, tokens);
+        QJsonObject first = m_server->usual(u"token"_s);
+        first.insert(u"refresh_token"_s, u"refresh"_s);
+        m_server->answer(u"token"_s, first);
+        m_server->answer(u"CreateSession"_s, {Answer{.status = 401}});
+        startApp();
+        QVERIFY(signIn());
+        m_server->answer(u"token"_s, tokens);
+        const ModuleClient client(pkcs1Request(keyId()));
         QTRY_COMPARE(m_app->loginPhase(), LoginPhase::Idle);
-        QVERIFY(!first.isOver() || !second.isOver());
         QCOMPARE(m_app->agent().login().requester, QCoreApplication::applicationName());
-        QCOMPARE(m_server->count(u"CreateSession"_s), 1);
+        QCOMPARE(m_server->count(u"token"_s), 2);
     }
 };
 

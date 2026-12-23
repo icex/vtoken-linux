@@ -33,7 +33,7 @@ a build the logins with the module are skipped, the other tests run.
 | `test_software_certificate.py` | that simulator and browsers get along, with an ordinary certificate and none of our code | Brave, Firefox, KWin |
 | `test_module.py` | logins with the certificate in the cloud, and what can go wrong on the way | Brave, Firefox; `src/module`, `src/core`, `tests/core` |
 | `test_pdf_signing.py` | signing a PDF in Brave, from the file to the signed copy | Brave; also `src/sign` |
-| `test_windows.py` | the whole way with real windows and a keyboard: connecting the browser, signing in, choosing the certificate, typing the code; and signing a PDF from a file | Brave, KWin; also `src/app`, `src/setup`, `src/sign` |
+| `test_windows.py` | the whole way with real windows and a keyboard: connecting the browser, signing in, choosing the certificate, typing the code; and signing a PDF from a file, after a restart of the app | Brave, KWin, KWallet 6.10; also `src/app`, `src/setup`, `src/sign` |
 
 All of them need bubblewrap 0.11 or later, unprivileged user namespaces, `ip`
 and the kernel's `dummy` network interface, the NSS tools (`certutil`,
@@ -63,8 +63,8 @@ given with `--out`. Each run of a test replaces those of the run before.
 
 `bench/` has a module for each thing that a test uses: `home` starts programs in
 a throwaway home, `servers` the two servers, `app` the app, `brave` and `firefox`
-the browsers, `desktop` a screen with a keyboard, `windows` finds and presses
-what is on it, `pdf` judges signed PDFs. Derive from `BenchTest`; it cleans up,
+the browsers, `desktop` a screen with a keyboard, `wallet` opens KWallet,
+`windows` finds and presses what is on the screen, `pdf` judges signed PDFs. Derive from `BenchTest`; it cleans up,
 and gives each test its own home and log directory.
 
 ## What the browsers do by themselves

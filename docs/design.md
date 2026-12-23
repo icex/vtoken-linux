@@ -62,6 +62,7 @@ User data:
 | `$XDG_STATE_HOME/vtoken/vtoken.log` | log of `vtoken` and `vtoken-sign`, 0600, rotated at 1 MiB to `.1` |
 | `$XDG_RUNTIME_DIR/vtoken/` | mode 0700: `agent.sock` (0600), PDFs on their way to the signing page |
 | `$XDG_CONFIG_HOME/vtoken.notifyrc` | written by KDE when the user changes the notifications |
+| password store of the desktop, `vTOKEN` / `webSIGN session` | the tokens, see "The session" |
 
 `packaging/install.sh` also writes `share/vtoken/installed-files.txt`, the list
 by which `uninstall.sh` removes what was installed. It leaves the user data. An
@@ -75,6 +76,7 @@ has the module loaded would crash.
 Language=            ; en, ro, fr, sq; empty follows the desktop
 [Session]
 ClientId=            ; account GUID remembered by webSIGN's sign-in
+Kept=false           ; whether the password store has a session of ours
 [Server]
 RootUrl=https://websign.ro
 CompatVersion=1.0.9581.20968   ; version of the original app we speak like
@@ -100,11 +102,10 @@ The interface between the core and the windows is `src/core/agent.h` and
 
 ### Certificates outlive the sign-in
 
-webSIGN's access token lives in memory only and expires. The *public*
-certificates are remembered on disk until sign-out, so the token stays visible
-to browsers while the app runs, and a sign-in happens when a signature needs
-one. Without this, a site would answer "no certificate" whenever the sign-in had
-lapsed, with no hint why.
+The *public* certificates are remembered on disk until sign-out, so the token
+stays visible to browsers while the app runs, and a sign-in happens when a
+signature needs one. Without this, a site would answer "no certificate" whenever
+the session is over, with no hint why.
 
 - Token present ⇔ the app runs and has at least one certificate.
 - `generation` in the protocol is derived from the certificate ids, so
@@ -129,6 +130,35 @@ OAuth device flow, so the app never sees the password.
    from that root and remember the client id.
 4. Load the certificates, then their issuers. Show the notification "The virtual
    token was connected automatically."
+
+### The session
+
+The user signs in once. After that the session goes on until the user signs out or
+webSIGN refuses it.
+
+- **webSIGN decides how long.** Its access token says that it is meant for an hour.
+  That goes to the log and nowhere else: like the original, the app uses the token
+  until an answer is 401 or 409. How long webSIGN really accepts it is not known.
+- **Refresh token**: nobody has seen one from webSIGN yet. If there is one, the app
+  uses it when a call is answered with 401 or 409, and repeats that call. Neither
+  the user nor the program that waits for a signature notices.
+- **Exit and restart**: both tokens are kept in the password store of the desktop,
+  through QtKeychain: KWallet in Plasma, elsewhere the Secret Service, such as
+  GNOME Keyring. `Kept` in `vtokenrc` says whether there is something in it. If not,
+  the store is left alone, because opening it may ask the user for a password. It
+  is also left alone until the next start if it says no. Nothing takes its place:
+  without a password store the session ends with the app.
+- **Going on with it** when the app starts: like a sign-in, but without steps 2 and
+  3. If webSIGN refuses the session, or has no certificate for it, that is the end
+  of it, and the user is told as soon as a program needs a signature. Without an
+  answer the app tries again, after a minute, when a program asks for a signature,
+  or when the user presses "Sign in". Programs that ask while this is going on
+  wait, also Firefox, and nobody is told to sign in before it is clear.
+- **No old session keeps the user from signing in.** If they press "Sign in" and
+  webSIGN does not give the certificates, for whatever reason, the browser is next.
+- Once an hour the signed-in app asks for the certificates, only to learn whether
+  webSIGN still accepts the session. So the tray icon tells the truth, and a
+  refresh token does not grow old.
 
 ### Signing
 
@@ -164,13 +194,10 @@ One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
    certificates made it, that is reported as `CertificateMismatch`, and the log
    says which one; anything else is a `ServerError`.
 
-- HTTP 401 or 409 at any step: drop the access token, take the popup away, sign
+- HTTP 401 or 409 at any step: drop the tokens, take the popup away, sign
   in as in step 2, restart the request. The second time the request fails. For
   Firefox, which asks anew each time, it is the second access token in a row that
   webSIGN refuses without ever having accepted it for a signature.
-- When the access token's lifetime is over, the user counts as signed out, but
-  not before the request that is being served has ended. The code may have been
-  typed already, and webSIGN decides whether it still accepts the token.
 - When webSIGN gives a reason in words, the popup shows that instead of our own
   text; see "Messages for the user" below.
 - The popup gives up 5 minutes after the code prompt appeared; "Resend" starts
@@ -307,11 +334,11 @@ Redirects are not followed; cookies are kept until sign-out or exit.
 
 The user is busy after some calls: with the code after `signingParams`,
 `resendAuthorizationCode` and a refused `authorize`, or with something else after
-`certificates/get` and `download`. These are sent with `Connection: close`, as by
-the original, because until the next call the connection can die without anybody
-noticing. The app does not use that connection again even if the server does not
-announce that it closes it. Without a byte from webSIGN the app gives up after 30 s during the
-sign-in, and after 100 s in the API, as the original does.
+`certificates/get` and `download`. The app closes the connection after these,
+because until the next call it can die without anybody noticing. (The original
+asks webSIGN to do that, with `Connection: close`.) Without a byte from webSIGN the
+app gives up after 30 s during the sign-in, and after 100 s in the API, as the
+original does.
 
 **Configuration**: `GET {root}/assets/data/appConfig.json` → `apiUrl`,
 `authorizationServerUrl` (and more).
@@ -331,7 +358,11 @@ the update, and the server decides anyway (427).
 - `POST {auth}/oauth2/token`, form encoded: `grant_type=urn:ietf:params:oauth:grant-type:device_code`,
   `device_code`, and `group_id` or `client_id` as above. 400 with `error`
   `authorization_pending` → keep polling; `slow_down` → 5 s longer interval;
-  anything else is final. 200 → `access_token` (a JWT), `expires_in`.
+  anything else is final. 200 → `access_token` (a JWT), `expires_in`, perhaps
+  `refresh_token`.
+- `POST {auth}/oauth2/token` with `grant_type=refresh_token`, `refresh_token`, and
+  `group_id` or `client_id`: how OAuth gets a new access token. Not yet seen with
+  webSIGN, which mentions this grant type in its OpenID configuration.
 - Sign-out: open `{auth}/account/forcelogout?{group_id|client_id}=…&disableLoginRedirect=True`
   in the browser.
 
@@ -613,9 +644,12 @@ vtoken-setup autostart on | off
 
 ## Security rules
 
-- Access token, device code and 2FA codes: in memory only, never logged, never
-  on a command line, wiped when no longer needed. Core dumps are disabled:
-  `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump` from getting one.
+- Tokens, device code and 2FA codes: never logged, never on a command line, wiped
+  from memory when no longer needed. The access token and the refresh token are also
+  in the password store of the desktop, encrypted, and nowhere else. Whoever gets
+  hold of them counts as signed in, but every signature still takes a code. Core
+  dumps are disabled: `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump`
+  from getting one.
 - The log has methods, paths, status codes, timing, error texts from the server,
   the programs that use the module and our decisions. Tokens, codes, account ids
   and certificate contents are left out; personal names appear in the UI, not in

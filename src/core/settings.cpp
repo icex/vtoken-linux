@@ -55,13 +55,29 @@ void Settings::setClientId(const QString &id)
         group.deleteEntry("ClientId");
     else
         group.writeEntry("ClientId", id);
+    save();
+}
+
+bool Settings::isSessionKept() const
+{
+    return session(m_config).readEntry("Kept", false);
+}
+
+void Settings::setSessionKept(bool isKept)
+{
+    session(m_config).writeEntry("Kept", isKept);
+    save();
+}
+
+void Settings::save()
+{
 #if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
     const bool written = m_config->syncNow();
 #else
     const bool written = m_config->sync();
 #endif
     if (!written)
-        qCWarning(lcCore, "vtokenrc cannot be written, so it still has the old account id");
+        qCWarning(lcCore, "vtokenrc cannot be written, so it still says what it said before");
 }
 
 } // namespace vtoken

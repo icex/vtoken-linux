@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "coreagent.h"
 
+#include "keychainstore.h"
 #include "log.h"
 #include "paths.h"
 
 namespace vtoken {
 
-CoreAgent::CoreAgent(const CoreOptions &options, QObject *parent)
+CoreAgent::CoreAgent(std::unique_ptr<SessionStore> store, const CoreOptions &options, QObject *parent)
     : Agent(parent)
+    , m_store(std::move(store))
     , m_webSign(m_settings, options)
     , m_wallet(options)
-    , m_signIn(m_settings, m_webSign, m_wallet, options)
+    , m_signIn(m_settings, m_webSign, m_wallet, *m_store, options)
     , m_socket(options)
     , m_queue(m_webSign, m_wallet, options)
 {
     connect(&m_socket, &SocketServer::requested, this, &CoreAgent::handle);
+    connect(&m_webSign, &WebSign::sessionChanged, this, &CoreAgent::keepSession);
+    connect(&m_signIn, &SignIn::resuming, &m_queue, &SigningQueue::awaitSession);
+    connect(&m_signIn, &SignIn::notResumed, &m_queue, &SigningQueue::endSession);
     connect(&m_signIn, &SignIn::succeeded, &m_queue, &SigningQueue::beginSession);
-    connect(&m_webSign, &WebSign::accessTokenExpired, this, [this] {
-        qCInfo(lcCore, "The access token has expired");
-        m_queue.endSessionWhenIdle();
-    });
+    connect(&m_signIn, &SignIn::refused, this, &CoreAgent::endSession);
     connect(&m_queue, &SigningQueue::unauthorized, this, &CoreAgent::endSession);
     connect(&m_queue, &SigningQueue::updateRequired, &m_signIn, &SignIn::requireUpdate);
 
@@ -37,6 +39,7 @@ bool CoreAgent::start(QString *error)
     if (!m_socket.listen(paths::socketPath(), error))
         return false;
     m_wallet.load();
+    m_signIn.resume();
     return true;
 }
 
@@ -82,9 +85,9 @@ void CoreAgent::signOut()
     qCInfo(lcCore, "Signing out");
     const QString clientId = m_settings.clientId();
     m_queue.clear();
-    m_signIn.cancel(); // if it is under way
-    m_signIn.end();    // if it is complete
+    m_signIn.end();
     m_webSign.forgetSession();
+    m_store->remove(); // even if we have not been able to look into it
     m_settings.setClientId({});
     m_wallet.clear();
 
@@ -96,7 +99,7 @@ void CoreAgent::signOut()
     // Nobody has signed in since the app started, but the browser may still
     // remember an earlier time.
     m_logout = std::make_unique<QObject>();
-    m_webSign.loadConfiguration(m_settings.rootUrl(), m_logout.get(), [this, clientId](const auto &reply) {
+    m_webSign.loadConfiguration(m_logout.get(), [this, clientId](const auto &reply) {
         if (reply)
             Q_EMIT openUrlRequested(WebSign::logoutPage(reply.value, clientId));
     });
@@ -117,9 +120,17 @@ void CoreAgent::cancelPrompt(quint64 promptId)
     m_queue.cancelPrompt(promptId);
 }
 
+void CoreAgent::keepSession()
+{
+    if (m_webSign.hasAccessToken())
+        m_store->save(m_webSign.session());
+    else
+        m_store->remove();
+}
+
 void CoreAgent::endSession()
 {
-    m_webSign.dropAccessToken();
+    m_webSign.dropTokens();
     m_signIn.end();
     m_queue.endSession();
 }
@@ -134,6 +145,7 @@ void CoreAgent::handle(Caller *caller, quint16 type, const QByteArray &payload)
         m_visitors.hasRead(ProcessId::of(caller->pid()), token);
         caller->answer(token.isEmpty() ? VTK_ERR_NO_TOKEN : VTK_OK, token.listing());
     } else if (const auto request = wire::parseSignRequest(payload); request && type == VTK_SIGN) {
+        m_signIn.resume(); // if there was no connection the last time
         m_queue.add(caller, *request);
     } else {
         qCWarning(lcCore, "Refused a request of process %d: type %d with %lld bytes does not make sense",
@@ -144,7 +156,7 @@ void CoreAgent::handle(Caller *caller, quint16 type, const QByteArray &payload)
 
 Agent *createAgent(QObject *parent)
 {
-    return new CoreAgent({}, parent);
+    return new CoreAgent(std::make_unique<KeychainStore>(), {}, parent);
 }
 
 } // namespace vtoken

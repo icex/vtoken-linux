@@ -23,14 +23,15 @@ public:
     using QObject::QObject;
     ~Agent() override = default;
 
-    /// Loads the remembered certificates and opens the socket. On failure
-    /// returns false and describes the reason, in English, for the log.
+    /// Opens the socket, loads the remembered certificates and tries to go on with
+    /// the session of the last time. If there can be no socket, returns false
+    /// and describes the reason, in English, for the log.
     virtual bool start(QString *error) = 0;
 
     virtual LoginState login() const = 0;
     virtual std::optional<CodePrompt> prompt() const = 0;
 
-    /// Known since the last sign-in, even if that sign-in has expired.
+    /// Known since the last sign-in, even if that is over.
     virtual QList<Certificate> certificates() const = 0;
 
 public Q_SLOTS:

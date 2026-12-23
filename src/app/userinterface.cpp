@@ -136,7 +136,7 @@ void UserInterface::askToExit()
         m_exitQuestion = new KMessageDialog(
             KMessageDialog::QuestionTwoActionsCancel,
             i18nc("@info", "Do you want to sign out of webSIGN before vTOKEN exits? If you do not, vTOKEN remembers "
-                           "your certificate for the next time."));
+                           "your sign-in for the next time."));
         m_exitQuestion->setObjectName(QStringLiteral("exitQuestion"));
         m_exitQuestion->setAttribute(Qt::WA_DeleteOnClose);
         m_exitQuestion->setCaption(i18nc("@title:window", "Exit vTOKEN"));

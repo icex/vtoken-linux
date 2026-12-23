@@ -4,6 +4,7 @@
 #include "coreagent.h"
 #include "mockserver.h"
 #include "moduleclient.h"
+#include "sessionstore.h"
 
 #include <QObject>
 
@@ -11,6 +12,16 @@
 #include <utility>
 
 namespace vtoken {
+
+/// Stands in for the password store of the desktop. It is still there when the
+/// app starts again.
+struct FakeKeychain {
+    QByteArray session;
+    bool isLocked = false; ///< it answers when that is over
+    int saves = 0;
+
+    std::unique_ptr<SessionStore> store();
+};
 
 /// The core, and a record of what it tells the user interface.
 class TestApp : public QObject
@@ -21,7 +32,8 @@ public:
     /// Polls more often than the real thing.
     static CoreOptions quickOptions();
 
-    explicit TestApp(const CoreOptions &options = quickOptions());
+    /// Without a keychain the session ends with the app.
+    explicit TestApp(const CoreOptions &options = quickOptions(), FakeKeychain *keychain = nullptr);
 
     CoreAgent &agent() { return *m_agent; }
     /// As when the app exits.
@@ -45,6 +57,7 @@ public:
     QList<std::pair<QString, QString>> deliveries; ///< requester, document
 
 private:
+    FakeKeychain m_ownKeychain;
     std::unique_ptr<CoreAgent> m_agent;
 };
 

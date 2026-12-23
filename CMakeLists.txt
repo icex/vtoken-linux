@@ -41,6 +41,7 @@ foreach(module StatusNotifierItem Notifications I18n CoreAddons Config DBusAddon
     # 6.14 has KStatusNotifierItem::setIsMenu(): a left click opens the menu.
     find_package(KF6${module} 6.14 REQUIRED)
 endforeach()
+find_package(Qt6Keychain REQUIRED)
 find_package(Gettext REQUIRED)
 find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
 find_package(Threads REQUIRED)
@@ -53,7 +54,6 @@ pkg_check_modules(MICROHTTPD REQUIRED IMPORTED_TARGET libmicrohttpd)
 
 # Directories only this app uses.
 set(VTOKEN_LIBDIR "${CMAKE_INSTALL_LIBDIR}/vtoken")
-set(VTOKEN_DATADIR "${CMAKE_INSTALL_DATADIR}/vtoken")
 
 # Everything that talks about paths or versions includes this header.
 configure_file(cmake/vtoken_config.h.in "${CMAKE_BINARY_DIR}/generated/vtoken_config.h" @ONLY)

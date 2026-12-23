@@ -4,8 +4,50 @@
 #include "sandbox.h"
 
 #include <QCryptographicHash>
+#include <QTimer>
 
 namespace vtoken {
+
+namespace {
+
+class FakeStore : public SessionStore
+{
+public:
+    explicit FakeStore(FakeKeychain &keychain) : m_keychain(keychain) {}
+
+    bool isEmpty() const override { return m_keychain.session.isEmpty(); }
+
+    void load(QObject *context, const std::function<void(const Secret &)> &done) override
+    {
+        QTimer::singleShot(1, context, [this, context, done] {
+            if (m_keychain.isLocked)
+                load(context, done);
+            else
+                done(copy(m_keychain.session));
+        });
+    }
+
+    void save(const Secret &session) override
+    {
+        m_keychain.session = QByteArray(session.bytes().constData(), session.bytes().size());
+        ++m_keychain.saves;
+    }
+
+    void remove() override { m_keychain.session.clear(); }
+
+private:
+    /// A Secret overwrites what it was made of.
+    static Secret copy(const QByteArray &bytes) { return Secret(QByteArray(bytes.constData(), bytes.size())); }
+
+    FakeKeychain &m_keychain;
+};
+
+} // namespace
+
+std::unique_ptr<SessionStore> FakeKeychain::store()
+{
+    return std::make_unique<FakeStore>(*this);
+}
 
 CoreOptions TestApp::quickOptions()
 {
@@ -14,8 +56,8 @@ CoreOptions TestApp::quickOptions()
     return options;
 }
 
-TestApp::TestApp(const CoreOptions &options)
-    : m_agent(std::make_unique<CoreAgent>(options))
+TestApp::TestApp(const CoreOptions &options, FakeKeychain *keychain)
+    : m_agent(std::make_unique<CoreAgent>((keychain ? *keychain : m_ownKeychain).store(), options))
 {
     connect(m_agent.get(), &Agent::loginChanged, this, [this] { logins.append(m_agent->login()); });
     connect(m_agent.get(), &Agent::promptChanged, this, [this] {
