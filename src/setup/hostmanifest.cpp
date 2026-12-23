@@ -36,7 +36,11 @@ State state(const QString &file)
 {
     if (!QFile::exists(file))
         return State::NotConnected;
-    return QJsonDocument::fromJson(readFile(file)).object() == manifest() ? State::Connected : State::Outdated;
+    const QJsonObject installed = QJsonDocument::fromJson(readFile(file)).object();
+    if (installed == manifest())
+        return State::Connected;
+    const State host = compare(installed.value(QLatin1StringView("path")).toString(), paths::browserHost());
+    return host == State::Connected ? State::Outdated : host;
 }
 
 void connect(const QString &file)

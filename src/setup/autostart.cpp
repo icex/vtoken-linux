@@ -3,9 +3,11 @@
 
 #include "files.h"
 #include "paths.h"
+#include "state.h"
 
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
 
@@ -35,6 +37,22 @@ QString execLine()
     return QStringLiteral("Exec=%1 --background").arg(program.contains(unusual) ? quoted(program) : program);
 }
 
+QStringList readLines()
+{
+    return QString::fromUtf8(readFile(desktopFile())).split(QLatin1Char('\n'));
+}
+
+/// Empty if it is not installed any more.
+QString startedProgram()
+{
+    const QString key = QStringLiteral("Exec=");
+    for (const QString &line : readLines()) {
+        if (line.startsWith(key))
+            return QStandardPaths::findExecutable(QProcess::splitCommand(line.sliced(key.size())).value(0));
+    }
+    return {};
+}
+
 } // namespace
 
 bool isOn()
@@ -42,7 +60,7 @@ bool isOn()
     if (!QFile::exists(desktopFile()))
         return false;
     // "Hidden" is how a desktop switches an entry off without deleting it.
-    const QStringList lines = QString::fromUtf8(readFile(desktopFile())).split(QLatin1Char('\n'));
+    const QStringList lines = readLines();
     return lines.contains(execLine()) && !lines.contains(QStringLiteral("Hidden=true"));
 }
 
@@ -62,11 +80,16 @@ void turnOn()
                   .toUtf8());
 }
 
-void turnOff()
+bool turnOff()
 {
     QFile file(desktopFile());
-    if (file.exists() && !file.remove())
+    if (!file.exists())
+        return true;
+    if (compare(startedProgram(), paths::program(QStringLiteral("vtoken"))) == State::OtherInstallation)
+        return false;
+    if (!file.remove())
         throw Failure(QStringLiteral("Cannot remove %1: %2").arg(file.fileName(), file.errorString()));
+    return true;
 }
 
 } // namespace vtoken::setup::autostart

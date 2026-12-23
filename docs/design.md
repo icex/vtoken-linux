@@ -577,8 +577,8 @@ vtoken-setup autostart on | off
   "targets": [
     { "id": "chromium", "name": "Brave, Chromium", "kind": "nss",
       "paths": ["/home/…/.pki/nssdb"], "connected": false, "outdated": false },
-    { "id": "firefox:a1b2c3d4.default-release", "name": "Firefox (default-release)", "kind": "nss",
-      "paths": ["…"], "connected": false, "outdated": false },
+    { "id": "firefox", "name": "Firefox", "kind": "nss",
+      "paths": ["…/a1b2c3d4.default-release", "…"], "connected": false, "outdated": false },
     { "id": "extension", "name": "Brave, Chromium", "kind": "extension",
       "paths": ["…/NativeMessagingHosts/local.vtoken.sign.json"], "connected": false, "outdated": false,
       "folder": "/home/…/share/vtoken/extension" }
@@ -588,18 +588,28 @@ vtoken-setup autostart on | off
 - `chromium`: every shared NSS database that exists. Chromium 159 uses
   `~/.pki/nssdb` when it exists, else `$XDG_DATA_HOME/pki/nssdb` (measured with
   Brave). If neither exists, create the second.
-- `firefox:<profile directory>`: profiles from `profiles.ini` in
-  `~/.mozilla/firefox` and `$XDG_CONFIG_HOME/mozilla/firefox`, except Flatpak
-  and Snap, which cannot load the module.
+- `firefox`: all profiles that Firefox has used, of those that `profiles.ini` names
+  in `~/.mozilla/firefox` and `$XDG_CONFIG_HOME/mozilla/firefox`, and of the other
+  folders next to it. It names only one of the profiles made in Firefox's own
+  profile menu, the one used last. The sign of use is `cert9.db`; `prefs.js` is
+  there before such a profile is opened (measured with Firefox 162). Flatpak and
+  Snap are left out, as they cannot load the module.
 - `extension`: native messaging manifests for the installed Chromium-family
   browsers. Loading the extension itself takes a click in the browser.
 - `outdated`: registered, but pointing to a different file.
+- A target is connected or outdated only if all its paths are. If they differ,
+  `connect` does what is missing.
+- `disconnect --all` and `autostart off` are for removing this installation. They
+  leave alone what belongs to another one that is still there, and say so.
+  `disconnect ID` disconnects in any case.
 - Registers the module in `pkcs11.txt`, under the name "Paperless vToken
   (Linux)". `modutil` writes the entry, but into an empty database of ours, which
   also proves that NSS can load the module; then the entry is copied over and
   the file replaced in one step. On the browser's own database `modutil -add` can
   delete the entries of other modules. Before the first change `pkcs11.txt` is
-  copied to `pkcs11.txt.before-vtoken`. Disconnect removes only our entry.
+  copied to `pkcs11.txt.before-vtoken`. Disconnect removes only our entry. As
+  in NSS, a last entry without a line end does not count; if it is somebody
+  else's, it stays last and ignored.
 - Exit status 0 on success, 1 on failure with the reason on stderr, 2 for wrong
   usage. A failure with one browser does not keep the others from being
   connected; an unknown ID changes nothing at all.

@@ -21,7 +21,7 @@ QByteArray status(const char *chromium, const char *firefox, const char *extensi
     return QByteArray(R"json({"module": "/usr/lib/vtoken/libvtoken-pkcs11.so", "moduleExists": true, "autostart": false,
         "targets": [
           {"id": "chromium", "name": "Brave, Chromium", "kind": "nss", "paths": [], %1},
-          {"id": "firefox:a1b2c3d4.default-release", "name": "Firefox (default-release)", "kind": "nss", "paths": [], %2},
+          {"id": "firefox", "name": "Firefox", "kind": "nss", "paths": [], %2},
           {"id": "extension", "name": "Brave, Chromium", "kind": "extension", "paths": [], %3,
            "folder": "/home/ion/.local/share/vtoken/extension"}]})json")
         .replace("%1", chromium)

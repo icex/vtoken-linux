@@ -63,7 +63,7 @@ void printStatusAsJson()
              target.kind == Target::Kind::Nss ? QStringLiteral("nss") : QStringLiteral("extension")},
             {QStringLiteral("paths"), QJsonArray::fromStringList(target.paths)},
             {QStringLiteral("connected"), state == State::Connected},
-            {QStringLiteral("outdated"), state == State::Outdated},
+            {QStringLiteral("outdated"), state == State::Outdated || state == State::OtherInstallation},
         };
         if (target.kind == Target::Kind::Extension)
             entry.insert(QStringLiteral("folder"), extensionFolder());
@@ -84,6 +84,7 @@ QString describe(State state)
     case State::Connected:
         return QStringLiteral("connected");
     case State::Outdated:
+    case State::OtherInstallation:
         return QStringLiteral("connected to another installation of vTOKEN");
     case State::NotConnected:
         break;
@@ -105,25 +106,31 @@ void printStatus()
 ExitStatus changeConnections(const QStringList &ids, bool connected)
 {
     QList<Target> chosen = targets();
-    if (ids != QStringList{allTargets}) {
+    const bool all = ids == QStringList{allTargets};
+    if (!all) {
         QStringList known;
         for (const Target &target : std::as_const(chosen))
             known.append(target.id);
         for (const QString &id : ids) {
             if (!known.contains(id)) {
                 err << "There is no browser with the ID " << id
-                    << ". Known IDs: " << known.join(QStringLiteral(", ")) << '\n';
+                    << ", or it has never been started. Known IDs: " << known.join(QStringLiteral(", ")) << '\n';
                 return Failed;
             }
         }
         chosen.removeIf([&](const Target &target) { return !ids.contains(target.id); });
     }
 
+    // uninstall.sh disconnects all, and must not break another installation.
+    const Change change = connected ? Change::Connect : all ? Change::DisconnectOurs : Change::Disconnect;
     ExitStatus result = Success;
     bool changed = false;
     for (const Target &target : std::as_const(chosen)) {
         try {
-            setConnected(target, connected);
+            if (!apply(change, target)) {
+                out << title(target) << ": still connected to another installation of vTOKEN\n";
+                continue;
+            }
         } catch (const Failure &failure) {
             err << title(target) << ": " << failure.what() << '\n';
             result = Failed;
@@ -145,10 +152,16 @@ ExitStatus changeConnections(const QStringList &ids, bool connected)
 
 constexpr char usage[] =
     "Usage:\n"
-    "  vtoken-setup status [--json]            show what is connected, with the IDs\n"
+    "  vtoken-setup status [--json]            show what is connected\n"
     "  vtoken-setup connect --all | ID...      let browsers use the certificate\n"
     "  vtoken-setup disconnect --all | ID...   undo that\n"
-    "  vtoken-setup autostart on | off         start vTOKEN at login, or not\n";
+    "  vtoken-setup autostart on | off         start vTOKEN at login, or not\n"
+    "\"disconnect --all\" and \"autostart off\" leave another installation of vTOKEN alone.\n"
+    "\n"
+    "IDs:\n"
+    "  chromium    Brave, Chromium and other browsers based on it\n"
+    "  firefox     Firefox, in all profiles that it has used\n"
+    "  extension   the PDF signing button in Brave, Chromium and so on\n";
 
 ExitStatus wrongUsage()
 {
@@ -185,12 +198,14 @@ ExitStatus run(QStringList arguments)
         return changeConnections(arguments, command == QLatin1StringView("connect"));
     }
     if (command == QLatin1StringView("autostart")) {
-        if (arguments == QStringList{QStringLiteral("on")})
+        if (arguments == QStringList{QStringLiteral("on")}) {
             autostart::turnOn();
-        else if (arguments == QStringList{QStringLiteral("off")})
-            autostart::turnOff();
-        else
+        } else if (arguments == QStringList{QStringLiteral("off")}) {
+            if (!autostart::turnOff())
+                out << "Start at login: unchanged, because it belongs to another installation of vTOKEN\n";
+        } else {
             return wrongUsage();
+        }
         return Success;
     }
     return wrongUsage();

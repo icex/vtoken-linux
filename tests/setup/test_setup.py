@@ -8,6 +8,7 @@ Expects in the environment
 """
 
 import contextlib
+import itertools
 import json
 import os
 import pathlib
@@ -34,18 +35,22 @@ class SetupTest(unittest.TestCase):
         self.home = ThrowawayHome()
         self.addCleanup(self.home.cleanup)
         self.prefix = self.home.path / ".local"
-        self.module = self.prefix / "lib/vtoken/libvtoken-pkcs11.so"
-        self.host = self.prefix / "lib/vtoken/vtoken-browser-host"
-        self.module.parent.mkdir(parents=True)
-        (self.prefix / "bin").mkdir()
-        shutil.copy(os.environ["VTOKEN_SETUP"], self.prefix / "bin/vtoken-setup")
-        shutil.copy(os.environ["VTOKEN_TEST_MODULE"], self.module)
-        self.home.write(self.prefix / "bin/vtoken", "#!/bin/sh\n", 0o755)
-        self.home.write(self.host, "#!/bin/sh\n", 0o755)
+        self.module, self.host = self.install(self.prefix)
         self.legacy = self.home.path / ".pki/nssdb"
         self.current = self.home.data / "pki/nssdb"
 
     # Helpers
+
+    def install(self, prefix):
+        """vtoken-setup and what it expects next to it. Returns the paths of the module and the host."""
+        module, host = (prefix / "lib/vtoken" / name for name in ("libvtoken-pkcs11.so", "vtoken-browser-host"))
+        module.parent.mkdir(parents=True)
+        (prefix / "bin").mkdir()
+        shutil.copy(os.environ["VTOKEN_SETUP"], prefix / "bin/vtoken-setup")
+        shutil.copy(os.environ["VTOKEN_TEST_MODULE"], module)
+        for program in (host, prefix / "bin/vtoken"):
+            self.home.write(program, "#!/bin/sh\n", 0o755)
+        return module, host
 
     def setup(self, *arguments):
         return self.home.run(self.prefix / "bin/vtoken-setup", *arguments)
@@ -73,34 +78,41 @@ class SetupTest(unittest.TestCase):
         found = self.targets()[target]
         self.assertEqual((found["connected"], found["outdated"]), (connected, outdated))
 
-    def make_database(self, directory, extra=""):
+    def make_database(self, directory, extra="", line_end="\n"):
         directory.mkdir(parents=True)
         result = self.home.run("modutil", "-force", "-dbdir", f"sql:{directory}", "-create")
         self.assertEqual(result.returncode, 0, result.stderr)
-        with open(directory / "pkcs11.txt", "a") as modules:
-            modules.write(extra)
-        return directory / "pkcs11.txt"
-
-    def loaded_modules(self, directory):
-        """Name and library of the modules that NSS itself finds in the database and can load."""
-        listing = self.home.run("modutil", "-force", "-dbdir", f"sql:{directory}", "-list").stdout
-        modules = {}
-        for block in listing.split("\n\n"):
-            lines = [line.strip() for line in block.splitlines()]
-            if "status: loaded" in lines and lines[0].split(".")[0].isdigit():
-                library = [line.removeprefix("library name: ") for line in lines if line.startswith("library name: ")]
-                modules[lines[0].split(". ", 1)[1]] = library[0] if library else None
+        modules = directory / "pkcs11.txt"
+        modules.write_text(modules.read_text() + extra, newline=line_end)
         return modules
 
-    def make_firefox(self, root, *profiles):
-        """Each profile is (name, path as written to profiles.ini); the directories are created."""
+    def listed_modules(self, directory):
+        """Name, library and status of the modules that NSS itself finds in the database, besides its own."""
+        listing = self.home.run("modutil", "-force", "-dbdir", f"sql:{directory}", "-list").stdout
+        modules = []
+        for block in listing.split("\n\n"):
+            lines = [line.strip() for line in block.splitlines()]
+            if lines and lines[0].split(".")[0].isdigit():
+                values = dict(line.split(": ", 1) for line in lines if ": " in line)
+                modules.append((lines[0].split(". ", 1)[1], values.get("library name"), values["status"]))
+        return modules
+
+    def loaded_modules(self, directory):
+        """Name and library of those that it can load."""
+        return {name: library for name, library, status in self.listed_modules(directory) if status == "loaded"}
+
+    def make_firefox(self, root, *used, unused=()):
+        """Makes a profiles.ini with these paths, and the profiles as Firefox leaves them."""
         ini = "[Install4F96D1932A9F858E]\nDefault=whatever\nLocked=1\n\n"
-        for number, (name, path) in enumerate(profiles):
+        for number, path in enumerate([*used, *unused]):
             relative = int(not os.path.isabs(path))
-            ini += f"[Profile{number}]\nName={name}\nIsRelative={relative}\nPath={path}\n\n"
-            (root / path).mkdir(parents=True, exist_ok=True)
+            ini += f"[Profile{number}]\nName=default\nIsRelative={relative}\nPath={path}\n\n"
         ini += "[General]\nStartWithLastProfile=1\nVersion=2\n"
         self.home.write(root / "profiles.ini", ini)
+        for path in used:
+            self.make_database(root / path)
+        for path in unused:
+            self.home.write(root / path / "times.json", "{}")
 
     # Where the Chromium family keeps its certificates
 
@@ -162,16 +174,35 @@ class SetupTest(unittest.TestCase):
                   f"library={self.module}\nname=Added by hand\n\n"
                   f"library={self.module}.old\nname=An old copy\n\n"
                   f"library=/usr/lib/other.so\nname={MODULE_NAME} of somebody else")
-        for ending in ("", "\n", "\n\n"):
-            with self.subTest(ending=ending):
-                modules = self.make_database(self.legacy, others + ending)
-                original = modules.read_text()
+        for line_end, ending in itertools.product(("\n", "\r\n"), ("", "\n", "\n\n")):
+            with self.subTest(line_end=line_end, ending=ending):
+                shutil.rmtree(self.legacy, ignore_errors=True)
+                modules = self.make_database(self.legacy, others + ending, line_end)
+                original = modules.read_bytes()
+                listed = self.listed_modules(self.legacy)
+                self.assertIn(("Added by hand", str(self.module), "loaded"), listed)
                 self.succeed("connect", "chromium")
-                self.assertTrue(modules.read_text().startswith(original + "\n\n"[len(ending):]))
-                self.assertLessEqual({"Added by hand", MODULE_NAME}, self.loaded_modules(self.legacy).keys())
+                self.assertCountEqual(self.listed_modules(self.legacy),
+                                      [*listed, (MODULE_NAME, str(self.module), "loaded")])
                 self.succeed("disconnect", "chromium")
-                self.assertEqual(modules.read_text().rstrip("\n"), original.rstrip("\n"))
-                shutil.rmtree(self.legacy)
+                self.assertCountEqual(self.listed_modules(self.legacy), listed)
+                self.assertEqual(modules.read_bytes().rstrip(b"\n"), original.rstrip(b"\n"))
+
+    def test_own_entry_counts_if_nss_reads_it(self):
+        """NSS accepts CR LF, but ignores the last entry if the last line has no end."""
+        entry = f"library={self.module}\nname={MODULE_NAME}"
+        for line_end, ending in itertools.product(("\n", "\r\n"), ("", "\n", "\n\n")):
+            with self.subTest(line_end=line_end, ending=ending):
+                shutil.rmtree(self.legacy, ignore_errors=True)
+                modules = self.make_database(self.legacy, entry + ending, line_end)
+                ours = [(MODULE_NAME, str(self.module), "loaded")]
+                self.assertEqual(self.listed_modules(self.legacy), ours if ending else [])
+                self.assertState("chromium", connected=ending != "")
+                self.succeed("connect", "chromium")
+                self.assertState("chromium", connected=True)
+                self.assertEqual(self.listed_modules(self.legacy), ours)
+                self.succeed("disconnect", "chromium")
+                self.assertNotIn(MODULE_NAME, modules.read_text())
 
     def test_block_shared_with_another_module_is_left_alone(self):
         glued = f"library=/usr/lib/other.so\nname=Other\nlibrary={self.module}\nname={MODULE_NAME}\n\n"
@@ -266,16 +297,18 @@ class SetupTest(unittest.TestCase):
         modules.chmod(0o600)
 
     def test_one_failure_does_not_stop_the_rest(self):
-        self.make_database(self.legacy)
         self.make_database(self.current)
-        self.make_firefox(self.home.path / ".mozilla/firefox", ("default", "a.default"))
-        self.legacy.chmod(0o500)
+        firefox = self.home.path / ".mozilla/firefox"
+        self.make_firefox(firefox, "a.one", "b.two", "c.three")
+        (firefox / "b.two").chmod(0o500)
         result = self.setup("connect", "--all")
         self.assertEqual(result.returncode, 1)
-        self.assertIn(str(self.legacy), result.stderr)
-        self.assertNotIn(str(self.current), result.stderr)
-        self.assertIn(MODULE_NAME, self.loaded_modules(self.current))
-        self.assertState("firefox:a.default", connected=True)
+        self.assertRegex(result.stderr, r"\AFirefox: .*/b\.two/pkcs11\.txt.*\n\Z")
+        self.assertState("firefox", connected=False)
+        self.assertState("chromium", connected=True)
+        (firefox / "b.two").chmod(0o700)
+        for profile, connected in {"a.one": True, "b.two": False, "c.three": True}.items():
+            self.assertEqual(MODULE_NAME in self.loaded_modules(firefox / profile), connected, profile)
 
     def test_modutil_missing(self):
         self.make_database(self.legacy)
@@ -295,38 +328,54 @@ class SetupTest(unittest.TestCase):
 
     # Firefox
 
-    def test_firefox_profiles_in_both_locations(self):
+    def test_firefox_means_all_profiles_that_it_has_used(self):
         old, new = self.home.path / ".mozilla/firefox", self.home.config / "mozilla/firefox"
-        elsewhere = self.home.path / "Profiles/for work"
-        self.make_firefox(old, ("default-release", "a1b2c3d4.default-release"), ('Work, "private"', str(elsewhere)))
-        self.make_firefox(new, ("default-release", "a1b2c3d4.default-release"), ("dev", "Profiles/x1.dev"),
-                          ("deleted", "x2.deleted"))
-        (new / "x2.deleted").rmdir()
-        profiles = {id: (target["name"], target["paths"]) for id, target in self.targets().items() if id != "chromium"}
-        self.assertEqual(profiles, {
-            "firefox:a1b2c3d4.default-release": ("Firefox (default-release)", [f"{old}/a1b2c3d4.default-release"]),
-            "firefox:for work": ('Firefox (Work, "private")', [str(elsewhere)]),
-            f"firefox:{new}/a1b2c3d4.default-release":
-                ("Firefox (default-release)", [f"{new}/a1b2c3d4.default-release"]),
-            "firefox:x1.dev": ("Firefox (dev)", [f"{new}/Profiles/x1.dev"]),
-        })
+        elsewhere = self.home.path / 'Profiles/for work, "private"'
+        self.make_firefox(old, "a1.default-release", str(elsewhere))
+        self.make_firefox(new, "a1.default-release", "Profiles/b2.dev", "c3.deleted", unused=["d4.default"])
+        shutil.rmtree(new / "c3.deleted")
+        # Made in Firefox's own profile menu: profiles.ini does not name them.
+        # The second has not been opened yet.
+        self.make_database(new / "e5.Profile 1")
+        self.home.write(new / "f6.Profile 2/prefs.js", "")
+        used = [old / "a1.default-release", elsewhere, new / "a1.default-release", new / "Profiles/b2.dev",
+                new / "e5.Profile 1"]
 
-    def test_only_the_named_profile_is_touched(self):
-        firefox = self.home.path / ".mozilla/firefox"
-        self.make_firefox(firefox, ("one", "a.one"), ("two", "b.two"))
+        firefox = self.targets()["firefox"]
+        self.assertEqual(firefox["name"], "Firefox")
+        self.assertCountEqual(firefox["paths"], map(str, used))
         before = self.home.snapshot()
-        self.succeed("connect", "firefox:b.two")
-        changed = self.home.changes_since(before)
-        self.assertEqual({path.name for path in changed},
-                         {"cert9.db", "key4.db", "pkcs11.txt", "pkcs11.txt.before-vtoken"})
-        self.assertEqual({path.parent for path in changed}, {firefox / "b.two"})
-        self.assertEqual(self.loaded_modules(firefox / "b.two")[MODULE_NAME], str(self.module))
+        self.succeed("connect", "firefox")
+        self.assertState("firefox", connected=True)
+        self.assertEqual(self.home.changes_since(before),
+                         {profile / file for profile in used for file in ("pkcs11.txt", "pkcs11.txt.before-vtoken")})
+        for profile in used:
+            self.assertEqual(self.loaded_modules(profile)[MODULE_NAME], str(self.module))
+        self.succeed("disconnect", "firefox")
+        for profile in used:
+            self.assertNotIn(MODULE_NAME, self.loaded_modules(profile))
 
-    def test_location_that_links_to_the_other_is_listed_once(self):
+    def test_one_more_profile(self):
+        firefox = self.home.path / ".mozilla/firefox"
+        self.make_firefox(firefox, "a1.default-release")
+        self.succeed("connect", "firefox")
+        for extra in ("", f"library=/usr/lib/other/libvtoken-pkcs11.so\nname={MODULE_NAME}\n\n"):
+            with self.subTest(extra=extra):
+                shutil.rmtree(firefox / "e5.Profile 1", ignore_errors=True)
+                self.make_database(firefox / "e5.Profile 1", extra)
+                self.assertState("firefox", connected=False)
+                self.succeed("connect", "firefox")
+                self.assertState("firefox", connected=True)
+
+    def test_firefox_without_a_used_profile(self):
+        self.make_firefox(self.home.path / ".mozilla/firefox", unused=["d4.default"])
+        self.assertEqual(self.targets().keys(), {"chromium"})
+
+    def test_location_that_links_to_the_other_counts_once(self):
         new = self.home.config / "mozilla/firefox"
-        self.make_firefox(new, ("default", "a.default"))
+        self.make_firefox(new, "a1.default-release")
         (self.home.path / ".mozilla").symlink_to(new.parent)
-        self.assertEqual(self.targets().keys(), {"chromium", "firefox:a.default"})
+        self.assertEqual(self.targets()["firefox"]["paths"], [str(new / "a1.default-release")])
 
     # The extension's native messaging host
 
@@ -395,6 +444,54 @@ class SetupTest(unittest.TestCase):
         (self.prefix / "bin/vtoken").unlink()
         self.fail_with("bin/vtoken is missing", "autostart", "on")
 
+    # Another installation of vTOKEN
+
+    def install_another(self):
+        """One that is connected and started at login in place of ours."""
+        other = self.home.path / "other"
+        self.install(other)
+        for command in (("connect", "--all"), ("autostart", "on")):
+            result = self.home.run(other / "bin/vtoken-setup", *command)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return other
+
+    def assertNothingIsConnected(self):
+        self.assertEqual({(target["connected"], target["outdated"]) for target in self.targets().values()},
+                         {(False, False)})
+
+    def test_disconnecting_all_leaves_another_installation_alone(self):
+        """uninstall.sh does it, and the user may have moved on to the package."""
+        (self.home.config / "chromium").mkdir()
+        firefox = self.home.path / ".mozilla/firefox"
+        self.make_firefox(firefox, "a1.one", "b2.two")
+        self.succeed("connect", "firefox")
+        ours = (firefox / "b2.two/pkcs11.txt").read_text()
+        self.install_another()
+        (firefox / "b2.two/pkcs11.txt").write_text(ours)
+
+        before = self.home.snapshot()
+        self.assertEqual(self.succeed("disconnect", "--all"),
+                         "Chromium: still connected to another installation of vTOKEN\n"
+                         "Firefox: still connected to another installation of vTOKEN\n"
+                         "PDF signing button in Chromium: still connected to another installation of vTOKEN\n")
+        self.assertIn("another installation", self.succeed("autostart", "off"))
+        self.assertEqual(self.home.changes_since(before), {firefox / "b2.two/pkcs11.txt"})
+        self.assertNotIn(MODULE_NAME, self.loaded_modules(firefox / "b2.two"))
+        for target in ("chromium", "extension"):
+            self.assertState(target, outdated=True)
+        # Whoever names a browser wants it to be disconnected.
+        self.succeed("disconnect", "chromium", "firefox", "extension")
+        self.assertNothingIsConnected()
+
+    def test_disconnecting_all_removes_what_an_installation_that_is_gone_has_left(self):
+        (self.home.config / "chromium").mkdir()
+        shutil.rmtree(self.install_another())
+        self.assertState("chromium", outdated=True)
+        self.succeed("disconnect", "--all")
+        self.assertNothingIsConnected()
+        self.assertEqual(self.succeed("autostart", "off"), "")
+        self.assertFalse((self.home.config / "autostart/vtoken.desktop").exists())
+
     # The command line
 
     def test_status_describes_the_installation(self):
@@ -419,7 +516,8 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.home.changes_since(before), set())
 
     def test_unknown_id_changes_nothing(self):
-        self.fail_with("firefox:gone", "connect", "chromium", "firefox:gone")
+        self.fail_with("the ID firefox, or it has never been started. Known IDs: chromium",
+                       "connect", "chromium", "firefox")
 
 
 if __name__ == "__main__":

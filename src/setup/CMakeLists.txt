@@ -5,6 +5,7 @@ add_executable(vtoken-setup
     hostmanifest.cpp
     main.cpp
     nssdatabase.cpp
+    state.cpp
     targets.cpp
 )
 target_include_directories(vtoken-setup PRIVATE "${CMAKE_SOURCE_DIR}/src/browser/host")

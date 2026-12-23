@@ -84,6 +84,8 @@ describe. The other one is PAdES, the European standard.
   Firefox asks once more by itself when ANAF has given up waiting.
 - **Firefox needs you to be signed in before** it asks for a signature. If you are
   not, vTOKEN opens its window; sign in, then reload the page.
+- **A new Firefox profile** is not connected by itself. Open it once, then press
+  **Connect** for Firefox again.
 - **If a site says that there is no certificate** although vTOKEN is running,
   restart the browser. Brave remembers that there was none.
 - **Browsers from Flatpak or Snap** cannot use the certificate, because they
@@ -105,7 +107,9 @@ packaging/uninstall.sh          # or: sudo pacman -R vtoken-linux
 ```
 
 The script disconnects the browsers first. Before you use pacman, do that yourself
-with `vtoken-setup disconnect --all` and `vtoken-setup autostart off`.
+with `vtoken-setup disconnect --all` and `vtoken-setup autostart off`. Browsers that
+are connected to another installation stay connected, for example to the package
+while you remove the copy in `~/.local`.
 
 ## Working on it
 

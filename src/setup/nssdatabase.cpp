@@ -29,8 +29,9 @@ QString moduleListFile(const QString &directory)
 }
 
 struct ModuleList {
-    QByteArray ours;   ///< our block; empty if we are not registered
-    QByteArray others; ///< all the rest, byte for byte
+    QByteArray ours;    ///< our block; empty if we are not registered
+    QByteArray others;  ///< all the rest, byte for byte
+    QByteArray ignored; ///< the last block, if it is not ours and NSS ignores it
 };
 
 ModuleList split(const QByteArray &text)
@@ -38,11 +39,11 @@ ModuleList split(const QByteArray &text)
     ModuleList list;
     QByteArray block;
     QByteArrayList names;
+    // Two names mean that somebody forgot the blank line between two blocks.
+    // Better leave ours in there than take the other one along.
+    const auto isOurs = [&] { return names == QByteArrayList{moduleName}; };
     const auto finishBlock = [&] {
-        // Two names mean that somebody forgot the blank line between two
-        // blocks. Better leave ours in there than take the other one along.
-        const bool isOurs = names == QByteArrayList{moduleName};
-        (isOurs ? list.ours : list.others) += std::exchange(block, {});
+        (isOurs() ? list.ours : list.others) += std::exchange(block, {});
         names.clear();
     };
     for (qsizetype start = 0; start < text.size();) {
@@ -51,12 +52,16 @@ ModuleList split(const QByteArray &text)
         const QByteArray line = text.sliced(start, end - start);
         start = end;
         block += line;
-        if (line == "\n")
+        if (line == "\n" || line == "\r\n") // some editors write the second, and NSS accepts it
             finishBlock();
         else if (line.startsWith(nameKey))
             names += line.sliced(nameKey.size()).trimmed();
     }
-    finishBlock();
+    // NSS drops a block when the file ends in the middle of a line.
+    if (block.endsWith('\n'))
+        finishBlock();
+    else if (!isOurs())
+        list.ignored = block;
     return list;
 }
 
@@ -64,15 +69,9 @@ QString libraryOf(const QByteArray &block)
 {
     for (const QByteArray &line : block.split('\n')) {
         if (line.startsWith(libraryKey))
-            return QFile::decodeName(line.sliced(libraryKey.size()));
+            return QFile::decodeName(line.sliced(libraryKey.size()).trimmed());
     }
     return {};
-}
-
-bool isSameFile(const QString &a, const QString &b)
-{
-    const QString canonical = QFileInfo(a).canonicalFilePath(); // empty if there is no such file
-    return a == b || (!canonical.isEmpty() && canonical == QFileInfo(b).canonicalFilePath());
 }
 
 void runModutil(const QString &directory, const QStringList &arguments)
@@ -133,7 +132,7 @@ State state(const QString &directory)
     const QByteArray ours = split(readFile(file)).ours;
     if (ours.isEmpty())
         return State::NotConnected;
-    return isSameFile(libraryOf(ours), paths::module()) ? State::Connected : State::Outdated;
+    return compare(libraryOf(ours), paths::module());
 }
 
 void connect(const QString &directory)
@@ -156,18 +155,23 @@ void connect(const QString &directory)
     if (!QFile::exists(backup))
         writeFile(backup, before);
 
-    QByteArray list = split(before).others;
-    while (!list.isEmpty() && !list.endsWith("\n\n"))
-        list += '\n';
-    writeFile(file, list + block);
+    ModuleList list = split(before);
+    if (!list.others.isEmpty() && !list.others.endsWith("\n\n") && !list.others.endsWith("\n\r\n"))
+        list.others += '\n';
+    // What NSS ignores stays at the end, or it would be active from now on.
+    writeFile(file, list.others + block + list.ignored);
 }
 
 void disconnect(const QString &directory)
 {
-    if (state(directory) == State::NotConnected)
-        return;
     const QString file = moduleListFile(directory);
-    writeFile(file, split(readFile(file)).others);
+    if (!QFile::exists(file))
+        return;
+    const QByteArray before = readFile(file);
+    const ModuleList list = split(before);
+    // This also takes away a block of ours that NSS ignores.
+    if (const QByteArray after = list.others + list.ignored; after != before)
+        writeFile(file, after);
 }
 
 } // namespace vtoken::setup::nssdatabase

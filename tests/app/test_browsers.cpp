@@ -21,7 +21,7 @@ using namespace vtoken;
 namespace {
 
 const QString Chromium = QStringLiteral("chromium");
-const QString Firefox = QStringLiteral("firefox:a1b2c3d4.default-release");
+const QString Firefox = QStringLiteral("firefox");
 
 } // namespace
 
@@ -102,7 +102,7 @@ void TestBrowsers::readsTheStatus()
     QVERIFY(!status.autostart);
     QCOMPARE(status.targets.size(), 3);
     QCOMPARE(status.targets.at(1).id, Firefox);
-    QCOMPARE(status.targets.at(1).name, QStringLiteral("Firefox (default-release)"));
+    QCOMPARE(status.targets.at(1).name, QStringLiteral("Firefox"));
     QVERIFY(status.targets.at(1).connected);
     QVERIFY(status.targets.at(1).outdated);
     QVERIFY(!status.targets.at(1).isExtension);

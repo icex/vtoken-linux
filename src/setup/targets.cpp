@@ -8,7 +8,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QHash>
 #include <QSet>
 #include <QStandardPaths>
 
@@ -54,64 +53,42 @@ QStringList sharedDatabases()
     return databases.isEmpty() ? QStringList{current} : databases;
 }
 
-struct Profile {
-    QString name;
-    QString directory;
-};
-
-/// Reads profiles.ini. Not with QSettings, which would interpret commas,
-/// quotes and backslashes that Firefox takes literally.
-QList<Profile> firefoxProfiles(const QString &firefoxHome)
+/// The folders that profiles.ini names. Not read with QSettings, which would
+/// interpret commas, quotes and backslashes that Firefox takes literally.
+QStringList namedProfiles(const QString &firefoxHome)
 {
     const QString ini = firefoxHome + QStringLiteral("/profiles.ini");
     if (!QFile::exists(ini))
         return {};
-
-    QList<Profile> profiles;
-    QHash<QString, QString> values;
-    const auto finishSection = [&] {
-        // Only [Profile…] sections have a path; [Install…] and [General] do not.
-        if (const QString path = values.value(QStringLiteral("Path")); !path.isEmpty()) {
-            const QString directory = QDir::cleanPath(QDir(firefoxHome).absoluteFilePath(path));
-            if (QFileInfo(directory).isDir())
-                profiles.append({values.value(QStringLiteral("Name")), directory});
-        }
-        values.clear();
-    };
+    const QString pathKey = QStringLiteral("Path=");
+    QStringList paths;
     for (const QString &line : QString::fromUtf8(readFile(ini)).split(QLatin1Char('\n'))) {
         const QString trimmed = line.trimmed();
-        if (trimmed.startsWith(QLatin1Char('[')))
-            finishSection();
-        else if (const qsizetype equals = trimmed.indexOf(QLatin1Char('=')); equals > 0)
-            values.insert(trimmed.first(equals), trimmed.sliced(equals + 1));
+        if (trimmed.startsWith(pathKey))
+            paths.append(trimmed.sliced(pathKey.size()));
     }
-    finishSection();
-    return profiles;
+    return paths;
 }
 
-QList<Target> firefoxTargets()
+/// The folders of all profiles that Firefox has used. It makes a certificate
+/// database when it opens a profile for the first time, and every new Firefox
+/// comes with one profile that it never opens.
+QStringList usedProfiles()
 {
-    QList<Target> targets;
-    QSet<QString> ids;
-    QSet<QString> directories;
+    QStringList used;
     for (const QString &firefoxHome : {QDir::homePath() + QStringLiteral("/.mozilla/firefox"),
                                        configHome() + QStringLiteral("/mozilla/firefox")}) {
-        for (const Profile &profile : firefoxProfiles(firefoxHome)) {
-            // One location may be a symbolic link to the other.
-            const QString canonical = QFileInfo(profile.directory).canonicalFilePath();
-            if (directories.contains(canonical))
-                continue;
-            directories.insert(canonical);
-
-            QString id = QStringLiteral("firefox:") + QFileInfo(profile.directory).fileName();
-            if (ids.contains(id))
-                id = QStringLiteral("firefox:") + profile.directory;
-            ids.insert(id);
-            targets.append(
-                {id, QStringLiteral("Firefox (%1)").arg(profile.name), Target::Kind::Nss, {profile.directory}});
+        const QDir home(firefoxHome);
+        // Of the profiles from Firefox's own profile menu, profiles.ini names
+        // only the one used last. The others are next to it.
+        for (const QString &path : namedProfiles(firefoxHome) + home.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const QString directory = home.absoluteFilePath(path);
+            if (QFile::exists(directory + QStringLiteral("/cert9.db")))
+                used.append(QFileInfo(directory).canonicalFilePath());
         }
     }
-    return targets;
+    used.removeDuplicates();
+    return used;
 }
 
 State stateOf(Target::Kind kind, const QString &path)
@@ -141,7 +118,8 @@ QList<Target> targets()
     const QString allNames = names.isEmpty() ? QStringLiteral("Brave, Chromium") : names.join(QStringLiteral(", "));
 
     QList<Target> targets{{QStringLiteral("chromium"), allNames, Target::Kind::Nss, sharedDatabases()}};
-    targets += firefoxTargets();
+    if (const QStringList profiles = usedProfiles(); !profiles.isEmpty())
+        targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), Target::Kind::Nss, profiles});
     if (!browsers.isEmpty()) {
         Target extension{QStringLiteral("extension"), allNames, Target::Kind::Extension, {}};
         for (const Browser &browser : browsers) {
@@ -155,22 +133,22 @@ QList<Target> targets()
 
 State state(const Target &target)
 {
-    QList<State> states;
+    QSet<State> states;
     for (const QString &path : target.paths)
-        states.append(stateOf(target.kind, path));
-    for (const State worst : {State::Outdated, State::NotConnected}) {
-        if (states.contains(worst))
-            return worst;
-    }
-    return State::Connected;
+        states.insert(stateOf(target.kind, path));
+    return states.size() == 1 ? *states.cbegin() : State::NotConnected;
 }
 
-void setConnected(const Target &target, bool connected)
+bool apply(Change change, const Target &target)
 {
     QStringList failures;
+    bool complete = true;
     for (const QString &path : target.paths) {
         try {
-            setPathConnected(target.kind, path, connected);
+            if (change == Change::DisconnectOurs && stateOf(target.kind, path) == State::OtherInstallation)
+                complete = false;
+            else
+                setPathConnected(target.kind, path, change == Change::Connect);
         } catch (const Failure &failure) {
             failures.append(QString::fromUtf8(failure.what()));
         }
@@ -178,6 +156,7 @@ void setConnected(const Target &target, bool connected)
     failures.removeDuplicates();
     if (!failures.isEmpty())
         throw Failure(failures.join(QLatin1Char('\n')));
+    return complete;
 }
 
 } // namespace vtoken::setup

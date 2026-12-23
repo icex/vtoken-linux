@@ -30,7 +30,7 @@ QIcon targetIcon(const SetupTool::Target &target)
     QStringList names;
     if (target.isExtension)
         names = {QStringLiteral("application-pdf")};
-    else if (target.id.startsWith(QLatin1StringView("firefox")))
+    else if (target.id == QLatin1StringView("firefox"))
         names = {QStringLiteral("firefox"), QStringLiteral("firefox-esr")};
     else
         names = {QStringLiteral("brave-desktop"), QStringLiteral("brave-browser"), QStringLiteral("chromium"),

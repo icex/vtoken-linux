@@ -24,11 +24,17 @@ struct Target {
 
 QList<Target> targets();
 
-/// Connected only if every path is.
+/// The state of every path; NotConnected if they differ, as something is missing then.
 State state(const Target &target);
 
-/// Connects or disconnects every path of the target and checks the result.
-/// Does as much as possible before it throws Failure.
-void setConnected(const Target &target, bool connected);
+enum class Change {
+    Connect,
+    Disconnect,
+    DisconnectOurs, ///< not what belongs to another installation that is still there
+};
+
+/// Changes every path of the target and checks the result. Does as much as
+/// possible before it throws Failure. False if something was left alone.
+bool apply(Change change, const Target &target);
 
 } // namespace vtoken::setup

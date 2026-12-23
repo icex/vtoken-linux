@@ -211,6 +211,24 @@ class UninstallTest(Packaging):
         self.run_script("uninstall.sh")
         self.assertEqual(self.changes_since(before), set())
 
+    def test_leaves_another_installation_connected(self):
+        (self.home.config / "chromium").mkdir()
+        self.run_script("install.sh")
+        other = self.home.path / "other"
+        self.home.write(other / "bin/vtoken", "", mode=0o755)
+        for command in (("cmake", "--install", self.build, "--prefix", other),
+                        (other / "bin/vtoken-setup", "connect", "--all"),
+                        (other / "bin/vtoken-setup", "autostart", "on")):
+            result = self.home.run(*command)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        before = self.home.snapshot()
+        output = self.run_script("uninstall.sh").stdout
+        self.assertIn("Chromium: still connected to another installation of vTOKEN\n", output)
+        self.assertFalse(self.setup.exists())
+        self.assertEqual({path for path in self.changes_since(before)
+                          if path.startswith((".config/", ".local/share/pki/"))}, set())
+
     def test_says_so_if_there_is_nothing_to_remove(self):
         self.assertIn("is not installed", self.run_script("uninstall.sh", expect=1).stderr)
 
