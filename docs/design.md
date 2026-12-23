@@ -377,9 +377,9 @@ HTTP errors carry `{"error":"<text>"}`, which is logged. 401: sign in again. 404
 not found. 409: another session has taken over and ended this one, sign in
 again. 424: a service behind webSIGN has failed. 427: update required.
 
-Nothing after the sign-in page has been tried against the real server yet, so
-answers must be parsed defensively and problems logged in enough detail to fix
-them from the log alone.
+The sign-in, logging in to ANAF and signing PDFs work with the real server. How it
+reports most problems is still unknown, so answers must be parsed defensively and
+problems logged in enough detail to fix them from the log alone.
 
 ## Between module and app
 
