@@ -64,7 +64,11 @@ User data:
 | `$XDG_DATA_HOME/vtoken/certificates.json` | public certificates from the last sign-in, mode 0600 |
 | `$XDG_CACHE_HOME/vtoken/issuers/<sha256>.der` | issuer certificates |
 | `$XDG_STATE_HOME/vtoken/vtoken.log` | log, 0600, rotated at 1 MiB to `.1` |
-| `$XDG_RUNTIME_DIR/vtoken/` | mode 0700: `agent.sock` (0600), temporary PDFs |
+| `$XDG_RUNTIME_DIR/vtoken/` | mode 0700: `agent.sock` (0600), PDFs on their way to the signing page |
+| `$XDG_CONFIG_HOME/vtoken.notifyrc` | written by KDE when the user changes the notifications |
+
+`packaging/install.sh` also writes `share/vtoken/installed-files.txt`, the list
+by which `uninstall.sh` removes what was installed. It leaves the user data.
 
 `vtokenrc`:
 
@@ -134,29 +138,37 @@ One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
    256, 384 or 512; for PSS a hash of the right length, and mgf hash equal to
    hash. Anything else is `VTK_ERR_BAD_DATA`, without a popup.
 2. If there is no valid access token, emit `signInNeeded` and wait for the
-   sign-in; the sign-in window says who is waiting, and there is no popup yet.
-   Exception: **Firefox** (see below).
+   sign-in, for up to 10 minutes; the sign-in window says who is waiting, and
+   there is no popup yet. A sign-in that fails does not end the wait, the user
+   can try again. Closing the sign-in window or "Cancel" ends it with
+   `VTK_ERR_CANCELLED`. Exception: **Firefox** (see below).
 3. Show the popup **at once** in phase `Preparing`, so the user sees who is
    asking while webSIGN is contacted.
 4. CreateSession → uploadjson → sign → signingParams → phase `EnterCode`.
-5. The code: spaces are stripped. The code accepted last is refused locally with
-   `CodeAlreadyUsed`, because an authenticator code works only once.
-6. authorize. If refused: `WrongCode`, up to 3 tries on the same session. The
-   original gives up after one. If webSIGN answers a later try with an HTTP
-   error, start over with a new session.
+5. The code: spaces are stripped. Unless the method is `No OTP`, the code
+   accepted last is refused locally with `CodeAlreadyUsed`, because one-time
+   codes work only once.
+6. authorize. If webSIGN does not accept the code, the user gets up to 3 tries;
+   the original gives up after one. What the refusal means depends on
+   `errorCode`, see the protocol below: a wrong code (`WrongCode`) and a code
+   that could not be checked (`ServerError`, still in phase `EnterCode`) are
+   tried again in the same session; when the session allows no more tries, a new
+   one is opened; and if the documents cannot be authorized, the request fails.
+   A status in the 400s, or any HTTP error after the first try, also counts as a
+   wrong code and leads to a new session.
 7. Download the signature and verify it with the requested certificate's public
    key before handing it out. The request does not tell webSIGN which
    certificate to use, so a mismatch is possible in principle; it is reported as
    `CertificateMismatch` and the log says which certificate matched, if any.
 
-- HTTP 401 at any step: drop the access token, take the popup away, sign in as
-  in step 2, restart the request. Once per request.
+- HTTP 401 or 409 at any step: drop the access token, take the popup away, sign
+  in as in step 2, restart the request. The second time the request fails.
 - The popup gives up 5 minutes after the code prompt appeared; "Resend" starts
-  the 5 minutes again.
+  the 5 minutes again. The program gets `VTK_ERR_FAILED`.
 - If the program hangs up, the popup closes.
-- After the user refuses a request, further requests from the same process
-  within 3 seconds are refused too, so that a browser's automatic retry does not
-  bring the popup straight back.
+- After the user refuses a request, all other requests of the same process are
+  refused too, those that wait and those of the next 3 seconds, so that a
+  browser's automatic retry does not bring the popup straight back.
 - On failure the program is told immediately; the popup stays in phase `Failed`
   with the reason until dismissed or replaced by the next request.
 
@@ -171,6 +183,14 @@ emitted.
 (measured). For a browser request the popup says so when that time is up: the
 page has probably stopped waiting.
 
+What browsers do when there is no signature (measured with the simulator in
+`tests/anaf`; nothing in the module can change it):
+
+- Firefox leaves the page loading until ANAF hangs up, and then tries again by
+  itself, up to ten times. Reloading the page is quicker.
+- Brave shows an error page at once. If a site asked for a certificate while
+  there was none, Brave remembers that until it is restarted.
+
 ### Who is asking
 
 From `SO_PEERCRED`: pid → `/proc/<pid>/exe` → a friendly name and icon (Brave,
@@ -183,8 +203,11 @@ and long names shortened. This informs the user; it is not an access check.
 
 KDE palette, fonts and icons, so it follows light and dark themes. Layout and
 wording follow the original. Primary buttons keep the original's look: #007FFF,
-hover #003FBF, disabled #BFBFBF, white text, radius 5. Languages: English,
-Romanian, French, Albanian.
+hover #003FBF, disabled #BFBFBF (#46494C in dark themes), white text, radius 5.
+Languages: English, Romanian, French, Albanian.
+
+Windows that appear by themselves ignore Return and Space for the first second,
+so that somebody who is typing elsewhere does not answer them unread.
 
 **Sign-in window.** 500×540, fixed, centred. Language selector top right. Centre
 column 340 wide: logo and "vTOKEN" (24 px, medium), the description, the "Sign
@@ -194,22 +217,25 @@ translucent overlay covers the window, with eight dots fading in a circle
 (1.6 s); while waiting for approval it also shows what to do, the user code,
 "Open the page again" and "Cancel". An optional panel at the bottom, with a line
 above it, carries one message at a time: a required update (red), browsers not
-connected yet, or an optional update (grey).
+connected yet, or an optional update (grey). It adds to the height.
 
 **2FA popup.** Always on top, centred, in the task bar, on all desktops, focus in
 the code field. Margin 24, content 360 wide. From top to bottom: who asks and
 for what; the instruction for the kind of code; for e-mail and SMS an orange
 clock and a mm:ss countdown from 5:00; the code field (120×40, 18 px), which
-accepts digits only and needs at least 4 (red border and tooltip otherwise); a
-red line for problems; OK (60×40, the default button, disabled while the code is
-missing or invalid); "Resend Code" for e-mail and SMS. Closing the window or
-pressing Esc refuses the request.
+accepts digits only and needs exactly 6 from an authenticator, else at least 4
+(red border and tooltip otherwise); a red line for problems; OK (60×40, the
+default button, disabled while the code is missing or invalid); "Resend Code"
+for e-mail and SMS; "Refuse". Closing the window or pressing Esc refuses the
+request as well.
 
 Wayland does not let a program put its own window on top, so the popup asks KWin
 through its scripting interface (`org.kde.kwin.Scripting`): find the window by
 pid and caption, set `keepAbove` and `onAllDesktops`, activate it. The script is
-unloaded a second or more later; unloading it immediately stops it from running.
-Where that interface is missing the popup is an ordinary window.
+unloaded two seconds later; unloading it immediately stops it from running. It
+is started with `start`, which starts all scripts that are loaded: KWin's number
+for a single script can belong to another one. Where that interface is missing
+the popup is an ordinary window.
 
 **Tray menu.** State line ("Signed in as …" / "Not signed in"), Sign in… / Sign
 out, Sign a PDF…, Connect browsers…, Start at login (checkbox), User manual,
@@ -224,7 +250,9 @@ never changes a browser's certificate store without that click.
 
 ## webSIGN protocol
 
-Observed from the original app, version 1.0.9581.20968. All URLs must be https.
+Observed from the original app, version 1.0.9581.20968, and from the public web
+app at websign.ro, which talks to the same `api/paperlessfilessign`. All URLs
+must be https.
 
 Every request carries
 
@@ -234,7 +262,7 @@ Every request carries
 - `X-Machine-Id: value <64 hex digits>`: SHA-256 of `/etc/machine-id` and the
   text "vtoken-linux", so the real machine id is not disclosed.
 
-Redirects are not followed; cookies are kept for the lifetime of the app.
+Redirects are not followed; cookies are kept until sign-out or exit.
 
 **Configuration**: `GET {root}/assets/data/appConfig.json` → `apiUrl`,
 `authorizationServerUrl` (and more).
@@ -249,7 +277,8 @@ the update, and the server decides anyway (427).
 - `POST {auth}/oauth2/device?group_id=FC8CBC92-38FC-439D-A3B2-E063E1F82181&applicationName=paperLESS%20vTOKEN`
   with an empty body. With a remembered client id, `client_id=<id>` replaces
   `group_id`. → `device_code`, `user_code`, `verification_uri`,
-  `verification_uri_complete`, `expires_in`; `interval` is missing, use 5 s.
+  `verification_uri_complete`, `expires_in`; `interval` is missing, use 5 s. If
+  the remembered client id is refused, forget it and use the group id.
 - `POST {auth}/oauth2/token`, form encoded: `grant_type=urn:ietf:params:oauth:grant-type:device_code`,
   `device_code`, and `group_id` or `client_id` as above. 400 with `error`
   `authorization_pending` → keep polling; `slow_down` → 5 s longer interval;
@@ -257,25 +286,40 @@ the update, and the server decides anyway (427).
 - Sign-out: open `{auth}/account/forcelogout?{group_id|client_id}=…&disableLoginRedirect=True`
   in the browser.
 
-**API**, with `Authorization: Bearer <token>`. JSON unless noted; responses wrap
-their data in `response`.
+**API**, with `Authorization: Bearer <token>`. JSON unless noted, with
+`Accept: application/json; charset=utf-8`. Most answers wrap their data in an
+object called `response`, `signingParams` does not. The app takes them either
+way.
 
 | Call | Body → answer |
 |---|---|
-| `GET api/certificates/get` | → `response.certificates[]`: `value` (base64 DER), `keyId.value`, `issuer.value`, `serial.value`, `subject.value` |
-| `POST api/signingsession/CreateSession` | `{}` → `response.signingSessionId` |
-| `POST api/file/uploadjson` | `{signingSessionId, files:[{name, content}]}` → `response.fileId`. PKCS#1 v1.5: name `data.digestinfo.pkcs1`, content the DigestInfo. PSS: name `data.hash.pkcs1`, content the hash. Content is base64. |
+| `GET api/certificates/get` | → `certificates[]`: `value` (base64 DER), `keyId.value`, `issuer.value`, `serial.value`, `subject.value` |
+| `POST api/signingsession/CreateSession` | `{}` → `signingSessionId` |
+| `POST api/file/uploadjson` | `{signingSessionId, files:[{name, content}]}` → `fileId`. PKCS#1 v1.5: name `data.digestinfo.pkcs1`, content the DigestInfo. PSS: name `data.hash.pkcs1`, content the hash. Content is base64. |
 | `POST api/paperlessfilessign/sign` | `{signingSessionId}`, for PSS also `pssparams:{hashalgorithm:"sha256", maskalgorithm:"mgf1sha256", saltlength:"32"}` (a string) |
-| `GET api/paperlessfilessign/signingParams/{session}` | → `authorizationMechanism`: `TOTP`, `OTP over email`, `OTP over SMS`, `No OTP`; `censoredPhoneNumber`. **Not** wrapped in `response`. |
+| `GET api/paperlessfilessign/signingParams/{session}` | → `authorizationMechanism`: `TOTP`, `OTP over email`, `OTP over SMS`, `No OTP`; `censoredPhoneNumber`. Codes sent by e-mail and SMS are valid for 300 s. |
 | `POST api/paperlessfilessign/resendAuthorizationCode` | `{signingSessionId}` |
-| `POST api/paperlessfilessign/authorize` | `{signingSessionId, authorizationCode}` → `response.authorizationSucceded` (sic) |
+| `POST api/paperlessfilessign/authorize` | `{signingSessionId, authorizationCode}` → `authorizationSucceded` (sic), `errorCode` |
 | `GET api/file/download/{fileId}` | `Accept: application/octet-stream` → the raw signature |
 
-401: sign in again. 404: not found. 427: update required.
+`errorCode` when `authorizationSucceded` is false:
 
-Nothing after the sign-in page has been tried against the real server yet.
-Everything there is from reading the original, so answers must be parsed
-defensively and problems logged in enough detail to fix them from the log alone.
+| Code | Meaning |
+|---|---|
+| `authorization_failed` | wrong code |
+| `max_invalid_codes` | no more tries in this session |
+| `service_unavailable`, `generic_error` | the code could not be checked, try later |
+| `invalid_files` | these files cannot be authorized |
+
+Any other code is taken for a wrong code, and logged.
+
+HTTP errors carry `{"error":"<text>"}`, which is logged. 401: sign in again. 404:
+not found. 409: another session has taken over and ended this one, sign in
+again. 424: a service behind webSIGN has failed. 427: update required.
+
+Nothing after the sign-in page has been tried against the real server yet, so
+answers must be parsed defensively and problems logged in enough detail to fix
+them from the log alone.
 
 ## Between module and app
 
@@ -294,7 +338,25 @@ Per user certificate: a certificate, a private and a public key object with the
 same `CKA_ID`; per issuer: a certificate with category "authority". Mechanisms:
 `CKM_RSA_PKCS` and `CKM_RSA_PKCS_PSS`, signing only. The module never starts the
 app. When the app goes away or the generation changes, open sessions become
-invalid, which is how NSS notices a changed token.
+invalid, which is how NSS notices a changed token. A `C_Sign` that is waiting
+for the user is not interrupted by a new generation.
+
+`C_Sign` returns for the app's answers:
+
+| Answer | Returns |
+|---|---|
+| `VTK_ERR_NO_TOKEN` | `CKR_DEVICE_REMOVED` |
+| `VTK_ERR_UNKNOWN_KEY` | `CKR_KEY_HANDLE_INVALID` |
+| `VTK_ERR_BAD_DATA` | `CKR_DATA_INVALID` |
+| `VTK_ERR_CANCELLED` | `CKR_FUNCTION_CANCELED` |
+| `VTK_ERR_LOGIN_REQUIRED` | `CKR_USER_NOT_LOGGED_IN` |
+| `VTK_ERR_BUSY` | `CKR_TOKEN_RESOURCE_EXCEEDED` |
+| `VTK_ERR_FAILED` | `CKR_FUNCTION_FAILED` |
+| anything else | `CKR_DEVICE_ERROR` |
+
+The module is linked with `-z nodelete`: NSS unloads it right after `C_Finalize`,
+which may release a thread from `C_Sign` that has yet to run its last
+instructions there.
 
 ## PDF signing
 
@@ -312,19 +374,33 @@ invalid, which is how NSS notices a changed token.
 - Starts `vtoken --background` if the app is not running.
 - Exits 15 s after the page said goodbye, or after 10 minutes without a request,
   but not while a signature is under way.
+- If FILE cannot be opened, the page says so: `fileProblem` in the state.
 
 NSS is initialised with `NSS_NoDB_Init` and `SECMOD_LoadUserModule` before
 Poppler first uses it. Poppler's own initialisation then changes nothing, so no
 browser certificate store is opened. Checked with Poppler 26.12 and NSS 3.135.
-NSS and Poppler calls run on one worker thread.
+Poppler documents never leave the thread they were opened on. There are two: one
+draws pages while the other waits for the user's code. Poppler writes the signed
+document to a path, which is a file in memory (`memfd_create`), not on disk.
 
 Two formats. The default is `adbe.pkcs7.detached`, what Adobe Reader produces by
 default and what ANAF's instructions assume. The other is PAdES
-(`ETSI.CAdES.detached`), the EU standard. Signing appends to the file, so earlier
-signatures stay valid.
+(`ETSI.CAdES.detached`), the EU standard; the choice needs Poppler 26.09. Signing
+appends to the file, so earlier signatures stay valid. Before a signed document
+is handed out it is read again: it must begin with the original, and have one
+more signature, which is valid, covers everything and is made with the chosen
+certificate.
+
+Poppler writes along the paper, even if the page is turned. New signature fields
+do not turn with their page, so their text is upright. For existing fields the
+same is done, but only while the document has no signatures, which such a change
+could invalidate. Otherwise the text is turned, and the preview shows that.
 
 ### Loopback protections
 
+- Only connections of the same user are accepted: `/proc/net/tcp` and `tcp6` say
+  whose socket is at the other end. The address of the page is on the command
+  line of the browser, which all users of the computer can read.
 - `Host` must be exactly `127.0.0.1:<port>`. `Origin`, if sent, must be
   `http://127.0.0.1:<port>`. `Sec-Fetch-Site`, if sent, must be `same-origin` or
   `none`. Otherwise 403.
@@ -347,11 +423,11 @@ Errors are `{"error":"<code>"}` with a 4xx or 5xx status.
 |---|---|
 | `POST /api/session` `{"code":"…"}` | → `{"key":"…"}`; 403 `bad-code` |
 | `GET /api/state` | → State, below. The page calls it at least once a minute; that is the sign of life. |
-| `PUT /api/document?name=…` | body: the PDF, at most 200 MiB → Document; 413 `too-large`, 415 `not-a-pdf` |
-| `POST /api/document/password` `{"password":"…"}` | → Document; 403 `wrong-password` |
-| `DELETE /api/document` | → 204 |
-| `GET /api/pages/<index>?width=<50…3000>` | → PNG of the page, index from 0 |
-| `POST /api/sign` | body: SignRequest → 202; 409 `busy`; 400 `bad-request`; 404 `unknown-certificate` |
+| `PUT /api/document?name=…` | body: the PDF, at most 200 MiB → Document; 413 `too-large`, 415 `not-a-pdf`, 409 `busy` |
+| `POST /api/document/password` `{"password":"…"}` | → Document; 403 `wrong-password`, 409 `busy` |
+| `DELETE /api/document` | → 204; 409 `busy` |
+| `GET /api/pages/<index>?document=<id>&width=<50…3000>` | → PNG of the page, index from 0; 409 `other-document` |
+| `POST /api/sign` | body: SignRequest → 202; 409 `busy`, `other-document`; 400 `bad-request`; 404 `unknown-certificate` |
 | `GET /api/sign` | → SignStatus |
 | `DELETE /api/sign` | cancel → 204 |
 | `GET /api/result` | the signed PDF as an attachment; 404 `no-result` |
@@ -359,6 +435,11 @@ Errors are `{"error":"<code>"}` with a 4xx or 5xx status.
 | `PUT /api/prefs` | body: any JSON object up to 16 KiB, returned in State → 204 |
 | `POST /api/app` `{"action":"sign-in"}` | open the app's sign-in window → 202 |
 | `POST /api/bye` | the page is closing → 204 |
+
+`busy` means that a signature is under way. The page can be open twice, and one
+copy can open another document at any time; `other-document` keeps the other copy
+from signing something else than it displays. Further codes: 403 `forbidden`, 404
+`not-found` and `no-document`, 405 `wrong-method`.
 
 ```jsonc
 // State
@@ -368,26 +449,31 @@ Errors are `{"error":"<code>"}` with a 4xx or 5xx status.
   "certificates": [{ "id": "<hex>", "label": "…", "name": "…", "issuer": "…",
                      "notAfter": "2027-03-01T10:00:00Z", "expired": false }],
   "document": null,                       // or Document
+  "fileProblem": null,                    // or, if FILE could not be opened,
+                                          // { "name": "contract.pdf", "error": "not-a-pdf" }
   "prefs": {} }
 
 // Document
-{ "name": "contract.pdf", "size": 48213, "canSaveNextToOriginal": true,
+{ "id": 1,                                // another one for every document that is opened
+  "name": "contract.pdf", "size": 48213, "canSaveNextToOriginal": true,
   "needsPassword": false,                 // true: nothing below is present
   "pages": [{ "width": 595.3, "height": 841.9 }],          // points, as displayed
   "signatures": [{ "field": "…", "signer": "…", "time": "…Z", "reason": "", "location": "",
                    "status": "valid",     // "invalid", "unknown"
                    "coversWholeDocument": true }],
-  "fields": [{ "name": "…", "page": 0, "rect": Rect }] }    // empty signature fields
+  "fields": [{ "name": "…", "page": 0, "rect": Rect,       // empty signature fields
+               "rotation": 0 }] }         // how far text in them will be turned, clockwise
 
 // Rect: fractions of the displayed page, origin top left
 { "x": 0.6, "y": 0.85, "width": 0.33, "height": 0.08 }
 
 // SignRequest
-{ "certificate": "<hex>", "format": "pkcs7",               // or "pades"
+{ "document": 1, "certificate": "<hex>",
+  "format": "pkcs7",                      // or "pades"
   "reason": "", "location": "",
-  "field": null,                          // name of an existing empty field, or
-  "appearance": { "page": 0, "rect": Rect, "text": "Semnat digital de …", "fontSize": 9 } }
-                                          // field and appearance both null: invisible signature
+  "field": null,                          // name of an existing empty field, else a new one is made
+  "appearance": { "page": 0, "rect": Rect, "text": "Semnat digital de\n…", "fontSize": 9 } }
+                                          // null: nothing to see; page and rect are for new fields
 
 // SignStatus
 { "state": "idle",                        // "working", "done", "failed"
@@ -402,10 +488,15 @@ Errors are `{"error":"<code>"}` with a 4xx or 5xx status.
 Manifest V3, name "vTOKEN PDF signing", with a fixed id through `key`.
 Permissions: `activeTab`, `contextMenus`, `nativeMessaging`, `scripting`; no
 permanent host permissions. A click on the button, or "Sign this PDF with
-vTOKEN" in the context menu, reads the PDF of the current tab with the user's
-cookies and hands it to the native host. If the tab is not a PDF, it opens the
-signing page empty. If the PDF cannot be read again (one-time links), it says so
-and opens the empty page, where the downloaded file can be dropped.
+vTOKEN" in the context menu of a PDF, reads the PDF of the current tab and hands
+it to the native host. Links to PDFs have a menu entry, too. If the tab is not a
+PDF, it opens the signing page empty.
+
+A script inside the page reads the PDF. There the request is the page's own, with
+its cookies, and the browser answers it from its cache, so links that work only
+once are no problem. If the PDF cannot be read all the same, a small window at
+the button says why, and offers the empty signing page, where a downloaded file
+can be dropped.
 
 Host name `local.vtoken.sign`. Messages, over `connectNative`:
 
@@ -424,9 +515,9 @@ Host name `local.vtoken.sign`. Messages, over `connectNative`:
 
 ```
 vtoken-setup status [--json]
-vtoken-setup connect [--all | ID…]
-vtoken-setup disconnect [--all | ID…]
-vtoken-setup autostart on|off
+vtoken-setup connect --all | ID…
+vtoken-setup disconnect --all | ID…
+vtoken-setup autostart on | off
 ```
 
 ```jsonc
@@ -453,17 +544,21 @@ vtoken-setup autostart on|off
 - `extension`: native messaging manifests for the installed Chromium-family
   browsers. Loading the extension itself takes a click in the browser.
 - `outdated`: registered, but pointing to a different file.
-- Registers with `modutil`, under the name "Paperless vToken (Linux)". Before the
-  first change `pkcs11.txt` is copied to `pkcs11.txt.before-vtoken`. Disconnect
-  removes only our entry.
+- Registers the module in `pkcs11.txt`, under the name "Paperless vToken
+  (Linux)". `modutil` writes the entry, but into an empty database of ours, which
+  also proves that NSS can load the module; then the entry is copied over and
+  the file replaced in one step. On the browser's own database `modutil -add` can
+  delete the entries of other modules. Before the first change `pkcs11.txt` is
+  copied to `pkcs11.txt.before-vtoken`. Disconnect removes only our entry.
 - Exit status 0 on success, 1 on failure with the reason on stderr, 2 for wrong
-  usage.
+  usage. A failure with one browser does not keep the others from being
+  connected; an unknown ID changes nothing at all.
 
 ## Security rules
 
 - Access token, device code and 2FA codes: in memory only, never logged, never
-  on a command line, wiped when no longer needed. Core dumps are disabled
-  (`RLIMIT_CORE`).
+  on a command line, wiped when no longer needed. Core dumps are disabled:
+  `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump` from getting one.
 - The log has methods, paths, status codes, timing, error texts from the server
   and our decisions. Tokens, codes, account ids and certificate contents are
   left out; personal names appear in the UI, not in the log.
@@ -495,6 +590,8 @@ their `objectName`:
 
 | Window | Names |
 |---|---|
-| sign-in, `loginWindow` | `languageBox`, `signInButton`, `signInProblem`, `userCode`, `openPageAgainButton`, `cancelSignInButton`, `manualLink`, `panelText`, `panelButton` |
-| popup, `codeWindow` | `requesterText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `closeButton` (phase `Failed`) |
-| `browsersDialog` | `connect:<target id>`, `disconnect:<target id>` |
+| sign-in, `loginWindow` | `languageBox`, `signInButton`, `signInProblem`, `userCode`, `openPageAgainButton`, `cancelSignInButton`, `signOutButton`, `manualLink`, `panelText`, `panelButton` |
+| popup, `codeWindow` | `requesterText`, `certificateText`, `waitingText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `refuseButton`, `lateText`; in phase `Failed` `failureText`, `closeButton` |
+| `browsersDialog` | `connect:<target id>`, `disconnect:<target id>`, `browsersProblem`, `closeButton` |
+| `aboutWindow` | `unofficialText`, `logLink` |
+| question at exit | `exitQuestion` |
