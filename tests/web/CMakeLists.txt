@@ -11,3 +11,5 @@ foreach(topic opening viewing placing signing texts background)
         SKIP_REGULAR_EXPRESSION "OK \\(skipped"
         TIMEOUT 300)
 endforeach()
+# A browser slows down a hidden page only once the computer is quiet.
+set_tests_properties(web-background PROPERTIES RUN_SERIAL TRUE)
