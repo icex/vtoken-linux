@@ -90,11 +90,18 @@ void HttpClient::send(const HttpRequest &request, QObject *context, Callback don
             qCWarning(lcCore, "%s: TLS: %s", qUtf8Printable(name), qUtf8Printable(masked(error.errorString())));
     });
 
+    ++m_transfers;
+    connect(reply, &QObject::destroyed, this, [this] { --m_transfers; });
     QElapsedTimer clock;
     clock.start();
-    connect(reply, &QNetworkReply::finished, context, [reply, clock, name, body, done = std::move(done)] {
+    connect(reply, &QNetworkReply::finished, context,
+            [this, isLast = request.closeConnection, reply, clock, name, body, done = std::move(done)] {
         reply->setParent(nullptr);
         reply->deleteLater();
+        // Unless the server announces that it closes the connection, Qt would
+        // send the next call on it. This ends all transfers, so there may be no other.
+        if (isLast && m_transfers == 1)
+            m_network.clearConnectionCache();
 
         HttpAnswer answer;
         if (isComplete(reply->error())) {

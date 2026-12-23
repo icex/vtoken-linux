@@ -91,6 +91,10 @@ void UserInterface::run(const Command &command)
 
 void UserInterface::showLoginWindow()
 {
+    // Whoever has minimized the popup looks for it here, as it is not in the
+    // menu. On Wayland an app does not learn that a window is minimized.
+    if (m_codeWindow->isVisible() && m_agent.login().phase == LoginState::Phase::SignedIn)
+        return bringToFront(m_codeWindow.get(), Stay::OnTop);
     m_setup.refresh();
     bringToFront(m_loginWindow.get(), Stay::Ordinary);
 }
@@ -148,7 +152,7 @@ void UserInterface::askToExit()
                 QCoreApplication::exit();
         });
     }
-    bringToFront(m_exitQuestion, Stay::Ordinary);
+    bringToFront(m_exitQuestion, Stay::OnTop); // or it would be hidden behind the popup, but get the keys
 }
 
 void UserInterface::exitAfterSignOut()
@@ -171,13 +175,14 @@ void UserInterface::followLogin()
 
     if (state.phase == LoginState::Phase::SignedIn) {
         const QString program = m_loginWindow->turnedAway();
+        m_loginWindow->setTurnedAway({}); // a window that is closed already would not do that now
         m_loginWindow->close();
         notify(QStringLiteral("ready"), i18nc("@title of a notification", "Token connected"),
                program.isEmpty() ? i18nc("@info notification", "The virtual token was connected automatically.")
                                  : i18nc("@info notification, %1 is a browser",
                                          "The virtual token is connected. Now go back to %1 and reload the page.",
                                          program));
-    } else if (state.phase == LoginState::Phase::Failed && !m_loginWindow->isVisible()) {
+    } else if (state.phase == LoginState::Phase::Failed && !m_loginWindow->isActiveWindow()) {
         notify(QStringLiteral("problem"), i18nc("@title of a notification", "Problem with the sign-in"),
                LoginWindow::problemText(state));
     }
@@ -187,11 +192,15 @@ void UserInterface::callForSignIn(const QString &requester, bool mustRetry)
 {
     if (mustRetry)
         m_loginWindow->setTurnedAway(requester);
-    if (BusyOverlay::isBusy(m_agent.login().phase))
-        return; // the user is signing in, and may be typing the password in the browser just now
-
-    showLoginWindow();
-    m_loginGuard->restart();
+    // Nothing may cover the browser in which the user is signing in just now.
+    const bool isBusy = BusyOverlay::isBusy(m_agent.login().phase);
+    if (isBusy && m_loginWindow->isVisible())
+        return;
+    if (!isBusy) {
+        m_setup.refresh();
+        bringToFront(m_loginWindow.get(), Stay::Ordinary);
+        m_loginGuard->restart();
+    }
     if (m_signInCall)
         m_signInCall->close();
     m_signInCall = notify(QStringLiteral("signInNeeded"), i18nc("@title of a notification", "Sign-in needed"),

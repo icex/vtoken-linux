@@ -44,6 +44,8 @@ private Q_SLOTS:
     void ignoresKeysMeantForAnotherProgram();
     void doesNotInterruptASignIn();
     void hidesTheWindowAfterTheSignIn();
+    void forgetsWhoCouldNotWait();
+    void bringsAMinimizedPopupBack();
 
     void describesTheStateInTheTray();
     void opensPagesAndWindowsFromTheTray();
@@ -261,6 +263,34 @@ void TestUserInterface::hidesTheWindowAfterTheSignIn()
     QVERIFY(isShown("loginWindow"));
     setPhase(Phase::SignedIn);
     QVERIFY(!isShown("loginWindow"));
+}
+
+/// Also if the window was closed, so that nobody closes it again.
+void TestUserInterface::forgetsWhoCouldNotWait()
+{
+    m_interface->run({});
+    window("loginWindow")->close();
+    setPhase(Phase::WaitingForApproval);
+    Q_EMIT m_agent->signInNeeded(QStringLiteral("Firefox"), true);
+    setPhase(Phase::SignedIn);
+    setPhase(Phase::Idle);
+    Q_EMIT m_agent->signInNeeded(QStringLiteral("Brave"), false);
+    const QList<QLabel *> labels = window("loginWindow")->findChildren<QLabel *>();
+    for (const QLabel *label : labels)
+        QVERIFY2(!label->text().contains(QStringLiteral("Firefox")), qPrintable(label->text()));
+}
+
+void TestUserInterface::bringsAMinimizedPopupBack()
+{
+    setPhase(Phase::SignedIn);
+    CodePrompt prompt;
+    prompt.id = 1;
+    prompt.phase = CodePrompt::Phase::EnterCode;
+    m_agent->setPrompt(prompt);
+    window("codeWindow")->showMinimized();
+    m_interface->run({});
+    QVERIFY(!window("codeWindow")->isMinimized());
+    QVERIFY(!isShown("loginWindow")); // would take the focus from it
 }
 
 void TestUserInterface::describesTheStateInTheTray()

@@ -198,6 +198,8 @@ const QList<UiState> &uiStates()
                  useFirefox(prompt);
                  sendByEmail(prompt);
              }),
+        code("waiting", CodePhase::EnterCode,
+             [](CodePrompt &prompt) { prompt.startedAt = QDateTime::currentDateTimeUtc().addSecs(-40); }),
         code("late", CodePhase::EnterCode,
              [](CodePrompt &prompt) { prompt.startedAt = QDateTime::currentDateTimeUtc().addSecs(-200); }),
         failure("failed-connection", Problem::NoConnection),

@@ -122,6 +122,35 @@ class LoginTest(WindowsTest):
         self.enter_code("Brave")
         self.assert_logged_in()
 
+    def test_popup_that_was_minimized(self):
+        """The app's entry in the menu brings it back, with the focus."""
+        self.go_to_anaf()
+        field = self.wait_for_popup("Brave")
+        self.desktop.minimize_active_window()
+        wait_for(lambda: not field.has_state(FOCUSED), "the popup losing the focus")
+        self.home.start("vtoken-again", VTOKEN)
+        self.enter_code("Brave")
+        self.assert_logged_in()
+
+    def test_refusing_with_the_link(self):
+        """Tab goes from the complete code past OK to "Refuse"."""
+        self.go_to_anaf()
+        self.wait_for_popup("Brave")
+        self.desktop.keyboard.type(CODE)
+        time.sleep(1)
+        refuse = self.windows.find("codeWindow", "refuseButton")
+        for _ in range(5):
+            if refuse.has_state(FOCUSED):
+                break
+            self.desktop.keyboard.type("Tab")
+            time.sleep(0.2)
+        self.assertTrue(refuse.has_state(FOCUSED))
+        self.desktop.keyboard.type("Return")
+        self.windows.wait_until_gone("codeWindow")
+        with self.assertRaises(PageError):
+            self.login.result()
+        self.assertEqual(self.websign.count("signatures"), 0)
+
     def test_refusing_with_escape(self):
         self.go_to_anaf()
         self.wait_for_popup("Brave")

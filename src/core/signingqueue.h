@@ -100,6 +100,8 @@ private:
     bool m_hasSession = false;
     bool m_isTimeUp = false; ///< for the session
     QList<Request> m_requests;
+    bool m_sessionWorked = false;     ///< webSIGN has accepted its access token for a signature
+    bool m_lastSessionFailed = false; ///< and has refused that of the one before without ever accepting it
     QTimer m_signInPatience;
     QHash<pid_t, QDeadlineTimer> m_refused; ///< browsers that the user does not want to hear from
     Secret m_usedCode; ///< accepted last

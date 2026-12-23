@@ -30,6 +30,8 @@ constexpr int PageHeight = 236;
 /// ANAF closes the connection this long after asking for the certificate
 /// (measured, see docs/design.md).
 constexpr std::chrono::seconds AnafPatience{180};
+/// Browsers do so with sites that ask for it when the connection begins.
+constexpr std::chrono::seconds BrowserPatience{30};
 
 QLabel *centered(QLabel *label, int pixels, QFont::Weight weight = QFont::Normal)
 {
@@ -37,6 +39,22 @@ QLabel *centered(QLabel *label, int pixels, QFont::Weight weight = QFont::Normal
     label->setAlignment(Qt::AlignCenter);
     label->setWordWrap(true);
     return label;
+}
+
+/// A label breaks lines at spaces only. The end of a long file name with
+/// underscores would be cut off, and "…_1.pdf" would look like "…_2.pdf".
+QString breakable(const QString &text)
+{
+    constexpr qsizetype usualWord = 20;
+    QStringList words = text.split(QLatin1Char(' '));
+    for (QString &word : words) {
+        for (qsizetype i = word.size() - 1; i > 0 && word.size() > usualWord; --i) {
+            const bool isGoodPlace = !word.at(i - 1).isLetterOrNumber() || i % 10 == 0;
+            if (isGoodPlace && !word.at(i).isLowSurrogate() && !word.at(i).isMark())
+                word.insert(i, QChar(0x200b)); // a space without width
+        }
+    }
+    return words.join(QLatin1Char(' '));
 }
 
 QString requestText(const CodePrompt &prompt)
@@ -74,6 +92,18 @@ QString instructionText(const CodePrompt &prompt)
 bool expires(CodePrompt::Method method)
 {
     return method == CodePrompt::Method::Email || method == CodePrompt::Method::Sms;
+}
+
+/// Why the program that asks does not react. Empty if it does.
+QString standstillText(const CodePrompt &prompt)
+{
+    if (!prompt.requesterStandsStill)
+        return {};
+    const QString text = i18nc("@info %1 is a browser", "%1 stands still until you enter the code or refuse.",
+                               prompt.requester);
+    if (prompt.method != CodePrompt::Method::Email)
+        return text;
+    return text + QLatin1Char(' ') + i18nc("@info", "Read the e-mail on your phone or in another program.");
 }
 
 /// What was wrong with the last try, or why the request is over.
@@ -142,6 +172,11 @@ CodeWindow::CodeWindow(Agent &agent, QWidget *parent)
     m_pages->addWidget(m_codePage = createCodePage());
     m_pages->addWidget(m_failedPage = createFailedPage());
 
+    m_standstillText = new SignalLabel(KColorScheme::InactiveText);
+    m_standstillText->setObjectName(QStringLiteral("standstillText"));
+    m_standstillText->setTextFormat(Qt::PlainText);
+    m_standstillText->setFixedWidth(ContentWidth);
+    centered(m_standstillText, 14);
     m_resendButton = new LinkButton(14);
     m_resendButton->setObjectName(QStringLiteral("resendButton"));
     connect(m_resendButton, &QPushButton::clicked, this, &CodeWindow::resend);
@@ -163,6 +198,7 @@ CodeWindow::CodeWindow(Agent &agent, QWidget *parent)
     content->setSpacing(12);
     content->addWidget(createHeader());
     content->addWidget(m_pages, 1);
+    content->addWidget(m_standstillText);
     content->addLayout(links);
 
     auto *layout = new QVBoxLayout(this);
@@ -333,7 +369,8 @@ void CodeWindow::followAgent()
     const bool isAnother = prompt->id != m_prompt.id;
     const QWidget *previousFocus = focusWidget();
     m_prompt = *prompt;
-    if (isAnother || (m_codeSent && m_prompt.phase == CodePrompt::Phase::EnterCode)) {
+    if (isAnother || m_prompt.phase == CodePrompt::Phase::Failed
+        || (m_codeSent && m_prompt.phase == CodePrompt::Phase::EnterCode)) {
         m_codeSent = false; // the code belonged to another request, or was not accepted
         m_codeField->wipe();
     }
@@ -377,16 +414,15 @@ void CodeWindow::updateTexts()
     m_requesterIcon->setIcon(QIcon::fromTheme(m_prompt.requesterIcon,
                                               QIcon::fromTheme(QStringLiteral("application-x-executable"))));
     m_requesterIcon->setAccessibleName(m_prompt.requester);
-    m_requesterText->setText(requestText(m_prompt));
-    m_certificateText->setText(i18nc("@info %1 is the name of a certificate, usually that of a person",
-                                     "Certificate: %1", m_prompt.certificate));
+    m_requesterText->setText(breakable(requestText(m_prompt)));
+    m_certificateText->setText(breakable(i18nc("@info %1 is the name of a certificate, usually that of a person",
+                                               "Certificate: %1", m_prompt.certificate)));
     m_certificateText->setVisible(!m_prompt.certificate.isEmpty());
     m_waitingText->setText(i18ncp("@info", "One more request is waiting.", "%1 more requests are waiting.",
                                   m_prompt.waiting));
     m_waitingText->setVisible(m_prompt.waiting > 0);
-    m_lateText->setText(i18nc("@info ANAF is the Romanian tax authority",
-                              "3 minutes have passed, and ANAF's website does not wait longer than that. If the page "
-                              "shows an error, reload it and try again."));
+    m_standstillText->setText(standstillText(m_prompt));
+    m_standstillText->setVisible(!isFailed && !m_standstillText->text().isEmpty());
 
     m_preparingText->setText(i18nc("@info:status", "Contacting webSIGN…"));
     m_preparingDots->setAccessibleName(i18nc("@info accessible name of an animation", "In progress"));
@@ -396,7 +432,8 @@ void CodeWindow::updateTexts()
     m_countdownIcon->setAccessibleName(i18nc("@info accessible name of a clock", "Time left"));
     m_codeField->setAccessibleName(i18nc("@label:textbox", "Authorization code"));
     // A screen reader starts with the field and would not mention what is around it.
-    const QStringList around{problemText(m_prompt), requestText(m_prompt), instructionText(m_prompt)};
+    const QStringList around{problemText(m_prompt), requestText(m_prompt), instructionText(m_prompt),
+                             standstillText(m_prompt)};
     m_codeField->setAccessibleDescription(around.join(QLatin1Char(' ')).trimmed());
     if (m_prompt.method == CodePrompt::Method::Authenticator)
         m_codeField->setDigits(CodeField::Length::Exactly, 6);
@@ -438,9 +475,23 @@ void CodeWindow::updateClock()
     m_countdownText->setText(Countdown::text(m_prompt.codeExpiresAt));
 
     const bool isWebsiteLogin = m_prompt.requesterIsBrowser && m_prompt.document.isEmpty();
-    const bool isLate = m_prompt.startedAt.isValid()
-        && m_prompt.startedAt.addDuration(AnafPatience) <= QDateTime::currentDateTimeUtc();
-    m_lateNotice->setVisible(isWebsiteLogin && isLate && m_prompt.phase != CodePrompt::Phase::Failed);
+    const auto hasWaited = [this](std::chrono::seconds time) {
+        return m_prompt.startedAt.isValid()
+            && m_prompt.startedAt.addDuration(time) <= QDateTime::currentDateTimeUtc();
+    };
+    if (hasWaited(AnafPatience)) {
+        m_lateText->setText(i18nc("@info ANAF is the Romanian tax authority",
+                                  "3 minutes have passed, and ANAF's website does not wait longer than that. If the page "
+                                  "shows an error, reload it and try again."));
+        m_lateNotice->setRole(KColorScheme::NeutralBackground);
+    } else {
+        // No warning, because ANAF is not one of them.
+        m_lateText->setText(i18nc("@info", "Many websites wait only 30 seconds. If the page shows an error, refuse here "
+                                           "and open it again."));
+        m_lateNotice->setRole(KColorScheme::AlternateBackground);
+    }
+    m_lateNotice->setVisible(isWebsiteLogin && hasWaited(BrowserPatience)
+                             && m_prompt.phase != CodePrompt::Phase::Failed);
 }
 
 void CodeWindow::updateColors()

@@ -94,11 +94,13 @@ The interface between the core and the windows is `src/core/agent.h` and
 
 - Single instance (`KDBusService::Unique`, D-Bus name `local.vtoken.vtoken`). A
   second start hands its arguments to the first and exits.
-- `vtoken`: tray icon plus the sign-in window, like the original.
+- `vtoken`: tray icon plus the sign-in window, like the original. While a popup is
+  open it is the popup that comes to the front, as it may have been minimized.
 - `vtoken --background`: tray icon only. Used for autostart and by `vtoken-sign`.
 - `vtoken --sign-in`, `--sign-pdf [FILE]`, `--connect-browsers`: do that, now.
 - Exit from the tray menu asks "Do you want to log out …?" when signed in:
-  yes signs out first, no just exits, cancel stays.
+  yes signs out first, no just exits, cancel stays. The question stays on top like
+  the popup, or it would be hidden behind it and get the code that is typed.
 
 ### Certificates outlive the sign-in
 
@@ -167,7 +169,9 @@ One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
    says which one; anything else is a `ServerError`.
 
 - HTTP 401 or 409 at any step: drop the access token, take the popup away, sign
-  in as in step 2, restart the request. The second time the request fails.
+  in as in step 2, restart the request. The second time the request fails. For
+  Firefox, which asks anew each time, it is the second access token in a row that
+  webSIGN refuses without ever having accepted it for a signature.
 - When the access token's lifetime is over, the user counts as signed out, but
   not before the request that is being served has ended. The code may have been
   typed already, and webSIGN decides whether it still accepts the token.
@@ -193,6 +197,16 @@ emitted.
 **ANAF** closes the connection 180 seconds after asking for the certificate
 (measured). For a browser request the popup says so when that time is up: the
 page has probably stopped waiting.
+
+**Other sites** ask for the certificate at the beginning of the connection. Both
+browsers give up such a connection after 30 seconds (measured with a server that
+asks in the first handshake). After that time the popup says so, not as a warning,
+because at ANAF it is the normal case.
+
+**Firefox** also loads nothing else while it waits, not even a page with the e-mail
+that brings the code, and if it is closed then, it hangs and crashes after about 70
+seconds (measured with Firefox 162). The module cannot prevent that. For the Firefox
+family the popup says that the program stands still.
 
 What browsers do when there is no signature (measured with the simulator in
 `tests/anaf`; nothing in the module can change it):
@@ -256,7 +270,9 @@ accepts digits only and needs exactly 6 from an authenticator, else at least 4
 (red border and tooltip otherwise); a red line for problems; OK (60×40, the
 default button, disabled while the code is missing or invalid); "Resend Code"
 for e-mail and SMS; "Refuse". Closing the window or pressing Esc refuses the
-request as well.
+request as well. Return on "Resend Code" and "Refuse" does what they say, and does
+not press OK. The field is emptied as soon as the code is of no more use. Names
+break across lines anywhere, as the end of a file name can be what matters.
 
 Wayland does not let a program put its own window on top, so the popup asks KWin
 through its scripting interface (`org.kde.kwin.Scripting`): find the window by
@@ -297,7 +313,8 @@ The user is busy after some calls: with the code after `signingParams`,
 `resendAuthorizationCode` and a refused `authorize`, or with something else after
 `certificates/get` and `download`. These are sent with `Connection: close`, as by
 the original, because until the next call the connection can die without anybody
-noticing. Without a byte from webSIGN the app gives up after 30 s during the
+noticing. The app does not use that connection again even if the server does not
+announce that it closes it. Without a byte from webSIGN the app gives up after 30 s during the
 sign-in, and after 100 s in the API, as the original does.
 
 **Configuration**: `GET {root}/assets/data/appConfig.json` → `apiUrl`,
@@ -563,16 +580,25 @@ PDF, it opens the signing page empty.
 
 A script inside the page reads the PDF. There the request is the page's own, with
 its cookies, and the browser answers it from its cache, so links that work only
-once are no problem. If the PDF cannot be read all the same, a small window at
+once are no problem. It can be another PDF than the one on display if the site
+forbids to cache it, or if the address was opened again since: then the answer's
+`Date` is more than 2 seconds later than the start of the answer that the tab
+shows. In both cases `refetched` is set and the signing page asks the user to look
+again. A server whose clock is fast causes needless warnings, one whose clock is
+slow can prevent them. If the PDF cannot be read all the same, a small window at
 the button says why, and offers the empty signing page, where a downloaded file
 can be dropped.
+
+The browser keeps its copies of the extension's files until the version changes. So
+the build adds a fourth part to the version, made from the content of all files,
+and the old worker loads the extension again when it sees another version.
 
 Host name `local.vtoken.sign`. Messages, over `connectNative`:
 
 ```jsonc
 {"type":"open"}                                   // empty page
 {"type":"file","path":"/home/…/x.pdf"}            // for file:// tabs
-{"type":"begin","name":"x.pdf","size":48213}      // then
+{"type":"begin","name":"x.pdf","size":48213,"refetched":false}  // then
 {"type":"data","base64":"…"}                      // at most 512 KiB of PDF each, then
 {"type":"end"}
 // each of open, file, end is answered by one of
@@ -601,12 +627,16 @@ vtoken-setup autostart on | off
     { "id": "extension", "name": "Brave, Chromium", "kind": "extension",
       "paths": ["…/NativeMessagingHosts/local.vtoken.sign.json"], "connected": false, "outdated": false,
       "folder": "/home/…/share/vtoken/extension" }
-  ] }
+  ],
+  "sandboxed": [{ "name": "Brave", "system": "Flatpak" }] }
 ```
 
 - `chromium`: every shared NSS database that exists. Chromium 159 uses
   `~/.pki/nssdb` when it exists, else `$XDG_DATA_HOME/pki/nssdb` (measured with
   Brave). If neither exists, create the second.
+- `sandboxed`: browsers from Flatpak and Snap that have left a folder in the home
+  directory. They cannot load the module, and the user is told. If they are the only
+  ones of the Chromium family, there is no target `chromium`, unless it is connected.
 - `firefox`: all profiles that Firefox has used, of those that `profiles.ini` names
   in `~/.mozilla/firefox` and `$XDG_CONFIG_HOME/mozilla/firefox`, and of the other
   folders next to it. It names only one of the profiles made in Firefox's own
@@ -672,7 +702,7 @@ their `objectName`:
 | Window | Names |
 |---|---|
 | sign-in, `loginWindow` | `languageBox`, `signInButton`, `signInProblem`, `userCode`, `openPageAgainButton`, `cancelSignInButton`, `signOutButton`, `manualLink`, `panelText`, `panelButton` |
-| popup, `codeWindow` | `requesterText`, `certificateText`, `waitingText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `refuseButton`, `lateText`; in phase `Failed` `failureText`, `closeButton` |
-| `browsersDialog` | `connect:<target id>`, `disconnect:<target id>`, `browsersProblem`, `closeButton` |
+| popup, `codeWindow` | `requesterText`, `certificateText`, `waitingText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `refuseButton`, `standstillText`, `lateText`; in phase `Failed` `failureText`, `closeButton` |
+| `browsersDialog` | `connect:<target id>`, `disconnect:<target id>`, `sandboxedText`, `browsersProblem`, `closeButton` |
 | `aboutWindow` | `unofficialText`, `logLink` |
 | question at exit | `exitQuestion` |

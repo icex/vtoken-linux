@@ -52,8 +52,12 @@ private Q_SLOTS:
     void saysThatFirefoxStandsStill();
     void explainsFailures_data();
     void explainsFailures();
-    void warnsWhenAnafHasGivenUp_data();
-    void warnsWhenAnafHasGivenUp();
+    void refusesWithTheKeyboard_data();
+    void refusesWithTheKeyboard();
+    void forgetsTheCodeAfterAFailure();
+    void breaksLongNames();
+    void saysHowLongWebsitesWait_data();
+    void saysHowLongWebsitesWait();
 
 private:
     template<typename Widget>
@@ -498,30 +502,83 @@ void TestCodeWindow::saysThatFirefoxStandsStill()
     QVERIFY(!note->isVisible());
 }
 
-void TestCodeWindow::warnsWhenAnafHasGivenUp_data()
+void TestCodeWindow::refusesWithTheKeyboard_data()
+{
+    QTest::addColumn<Qt::Key>("key");
+    QTest::newRow("Return") << Qt::Key_Return;
+    QTest::newRow("Enter") << Qt::Key_Enter;
+    QTest::newRow("Space") << Qt::Key_Space;
+}
+
+/// The code is complete, so OK is the button that Return presses otherwise.
+void TestCodeWindow::refusesWithTheKeyboard()
+{
+    QFETCH(Qt::Key, key);
+    show(examplePrompt());
+    QTest::qWait(StrayKeyGuard::Delay.count() + 50);
+    type(QStringLiteral("123456"));
+    find<QPushButton>("refuseButton")->setFocus();
+    press(key);
+    QCOMPARE(m_agent->takeCalls(), QStringList{QStringLiteral("cancelPrompt 1")});
+}
+
+void TestCodeWindow::forgetsTheCodeAfterAFailure()
+{
+    show(examplePrompt());
+    QTest::qWait(StrayKeyGuard::Delay.count() + 50);
+    type(QStringLiteral("123456"));
+    press(Qt::Key_Return);
+    QCOMPARE(m_field->text(), QStringLiteral("123456"));
+    m_agent->setPrompt(examplePrompt(Phase::Failed));
+    QCOMPARE(m_field->text(), QString());
+}
+
+/// Or the end of a name without spaces would be cut off, and with it the
+/// difference between two files.
+void TestCodeWindow::breaksLongNames()
+{
+    CodePrompt prompt = examplePrompt();
+    prompt.document = QStringLiteral("Contract_de_prestari_servicii_de_consultanta_2026_varianta_finala_semnata_2.pdf");
+    show(prompt);
+    const auto *label = find<QLabel>("requesterText");
+    const QRect needed = label->fontMetrics().boundingRect(QRect(0, 0, label->width(), 1000), Qt::TextWordWrap,
+                                                           label->text());
+    QVERIFY(needed.width() <= label->width());
+    QVERIFY(m_field->accessibleDescription().contains(prompt.document));
+}
+
+void TestCodeWindow::saysHowLongWebsitesWait_data()
 {
     QTest::addColumn<bool>("isBrowser");
     QTest::addColumn<QString>("document");
-    QTest::addColumn<bool>("isWarned");
+    QTest::addColumn<bool>("isTold");
     QTest::newRow("website") << true << "" << true;
     QTest::newRow("document") << true << "a.pdf" << false;
     QTest::newRow("program") << false << "" << false;
 }
 
-void TestCodeWindow::warnsWhenAnafHasGivenUp()
+void TestCodeWindow::saysHowLongWebsitesWait()
 {
     QFETCH(bool, isBrowser);
     QFETCH(QString, document);
-    QFETCH(bool, isWarned);
+    QFETCH(bool, isTold);
     CodePrompt prompt = examplePrompt();
     prompt.requesterIsBrowser = isBrowser;
     prompt.document = document;
-    prompt.startedAt = QDateTime::currentDateTimeUtc().addSecs(-179);
+    prompt.startedAt = QDateTime::currentDateTimeUtc().addSecs(-29);
     show(prompt);
-    auto *warning = find<QLabel>("lateText");
-    QVERIFY(!warning->isVisible());
+    auto *note = find<QLabel>("lateText");
+    QVERIFY(!note->isVisible());
     QTest::qWait(1500); // without any news from the agent
-    QCOMPARE(warning->isVisible(), isWarned);
+    QCOMPARE(note->isVisible(), isTold);
+    QVERIFY(note->text().contains(QStringLiteral("30 seconds")));
+
+    prompt.startedAt = QDateTime::currentDateTimeUtc().addSecs(-179);
+    m_agent->setPrompt(prompt);
+    QVERIFY(note->text().contains(QStringLiteral("30 seconds")));
+    QTest::qWait(1500);
+    QCOMPARE(note->isVisible(), isTold);
+    QVERIFY(note->text().contains(QStringLiteral("ANAF")));
 }
 
 SANDBOXED_TEST_MAIN(TestCodeWindow)

@@ -131,6 +131,7 @@ workspace.windowAdded.connect(present);
 void bringToFront(QWidget *window, Stay stay)
 {
     new KWinScript(presentWindow(window->windowTitle(), stay), window);
+    window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
     window->show();
     KWindowSystem::updateStartupId(window->windowHandle());
     KWindowSystem::activateWindow(window->windowHandle());

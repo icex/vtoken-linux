@@ -75,6 +75,7 @@ class Settings:
     poll_interval: int = 1           # advertised only when send_interval is set
     send_interval: bool = True       # the real server leaves "interval" out
     delay_ms: dict = dataclasses.field(default_factory=dict)  # {"authorize": 500, "*": 20}
+    close_late_ms: int = 0           # so long after "Connection: close" it closes, without having said so
     fail: dict = dataclasses.field(default_factory=dict)      # {"sign": 500}, applies until cleared
     fail_once: dict = dataclasses.field(default_factory=dict) # {"uploadjson": 401}, applies one time
 
@@ -190,6 +191,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_header(key, value)
             self.end_headers()
             self.wfile.write(body)
+            if self.close_connection and self.state.settings.close_late_ms:
+                self.wfile.flush()
+                time.sleep(self.state.settings.close_late_ms / 1000)
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
             self.close_connection = True
 

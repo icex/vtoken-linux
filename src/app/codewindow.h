@@ -88,6 +88,7 @@ private:
     SignalLabel *m_retryText;
     PrimaryButton *m_closeButton;
 
+    SignalLabel *m_standstillText;
     LinkButton *m_refuseButton;
     Tile *m_lateNotice;
     QLabel *m_lateText;

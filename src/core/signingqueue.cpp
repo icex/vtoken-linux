@@ -151,13 +151,20 @@ void SigningQueue::startJob(const Request &request, const Token::Entry &key)
     prompt.requester = request.requester.name;
     prompt.requesterIcon = request.requester.icon;
     prompt.requesterIsBrowser = request.requester.isBrowser;
+    prompt.requesterStandsStill = request.requester.isFirefoxFamily;
     prompt.document = displayText(request.content.document);
     prompt.certificate = key.label;
     prompt.startedAt = request.arrivedAt;
 
     qCInfo(lcCore, "Request %llu: it is its turn", request.number);
     m_job = std::make_unique<SignatureJob>(prompt, request.content, m_wallet.token(), m_webSign, m_usedCode, m_options);
-    connect(m_job.get(), &SignatureJob::promptChanged, this, &SigningQueue::promptChanged);
+    connect(m_job.get(), &SignatureJob::promptChanged, this, [this] {
+        if (m_job->prompt().phase == CodePrompt::Phase::EnterCode) {
+            m_sessionWorked = true;
+            m_lastSessionFailed = false;
+        }
+        Q_EMIT promptChanged();
+    });
     connect(m_job.get(), &SignatureJob::succeeded, this, &SigningQueue::deliver);
     connect(m_job.get(), &SignatureJob::failed, this, &SigningQueue::giveUp);
     connect(m_job.get(), &SignatureJob::unauthorized, this, &SigningQueue::unauthorized);
@@ -205,6 +212,7 @@ void SigningQueue::drop(Caller *caller)
 void SigningQueue::beginSession()
 {
     m_hasSession = true;
+    m_sessionWorked = false;
     m_signInPatience.stop();
     Q_EMIT waitingForSignInChanged();
     serveNext();
@@ -221,8 +229,11 @@ void SigningQueue::endSession()
     m_hasSession = false;
     m_isTimeUp = false;
     if (isServing()) {
-        if (m_requests.first().wasInterrupted) {
-            // It has had a new session, and that did not help.
+        // Firefox does not wait but asks anew, so it is not known as interrupted.
+        const bool isSecondFailure = !m_sessionWorked && m_lastSessionFailed;
+        m_lastSessionFailed = !m_sessionWorked;
+        if (m_requests.first().wasInterrupted || isSecondFailure) {
+            // There has been a new session, and that did not help.
             m_job->fail(Problem::ServerError);
         } else {
             m_requests.first().wasInterrupted = true;

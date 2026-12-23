@@ -5,6 +5,7 @@
 
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QPainter>
 #include <QStyleOptionButton>
 
@@ -108,6 +109,16 @@ LinkButton::LinkButton(int textPixels, QWidget *parent)
 QSize LinkButton::sizeHint() const
 {
     return fontMetrics().size(Qt::TextShowMnemonic, text()) + QSize(0, 8);
+}
+
+/// Return on a link follows the link. QPushButton would leave the key to the
+/// window, and that presses its main button: OK instead of "Refuse".
+void LinkButton::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() != Qt::Key_Return && event->key() != Qt::Key_Enter)
+        QPushButton::keyPressEvent(event);
+    else if (!event->isAutoRepeat())
+        click();
 }
 
 void LinkButton::paintEvent(QPaintEvent *)

@@ -35,6 +35,14 @@ class Desktop:
         subprocess.run([BUILD / "tests/tools/kwinshot", self._home.logs / f"{name}.png"],
                        env=self._home.env, check=True, capture_output=True)
 
+    def minimize_active_window(self):
+        script = self._home.directory / "minimize.js"
+        script.write_text("workspace.activeWindow.minimized = true;")
+        for method, *arguments in (("loadScript", script, "minimize"), ("start",), ("unloadScript", "minimize")):
+            subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", "/Scripting",
+                            "--method", f"org.kde.kwin.Scripting.{method}", *map(str, arguments)],
+                           env=self._home.env, check=True, capture_output=True)
+
 
 class Keyboard:
     """Presses keys through KWin's fake input protocol. The window with the

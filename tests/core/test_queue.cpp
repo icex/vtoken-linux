@@ -445,6 +445,41 @@ private Q_SLOTS:
         QTRY_COMPARE(again.status(), int(VTK_OK));
     }
 
+    /// webSIGN lets the user sign in, but then never accepts the token. Firefox
+    /// asks anew each time, and each time the user would be sent to sign in.
+    void signingInDoesNotHelpFirefox()
+    {
+        startAndSignIn();
+        m_server.configure({{u"fail"_s, QJsonObject{{u"CreateSession"_s, 401}}}});
+        Program first(u"firefox"_s, ModuleClient::frame(request()));
+        QTRY_COMPARE(first.status(), int(VTK_ERR_LOGIN_REQUIRED));
+        QVERIFY(m_app->signIn(m_server));
+        Program second(u"firefox"_s, ModuleClient::frame(request()));
+        QTRY_COMPARE(second.status(), int(VTK_ERR_FAILED));
+        QCOMPARE(m_app->prompt().problem, Problem::ServerError);
+    }
+
+    /// Qt would send the next call on a connection that is about to end.
+    void serverClosesWithoutAWord_data()
+    {
+        QTest::addColumn<int>("delay");
+        QTest::newRow("1 ms") << 1;
+        QTest::newRow("20 ms") << 20;
+    }
+    void serverClosesWithoutAWord()
+    {
+        QFETCH(const int, delay);
+        startAndSignIn();
+        m_server.configure({{u"close_late_ms"_s, delay}, {u"reuse_code"_s, true}, {u"mechanism"_s, u"No OTP"_s}});
+        ModuleClient first(request());
+        ModuleClient second(request());
+        for (ModuleClient *client : {&first, &second}) {
+            QTRY_VERIFY(m_app->asksForCode());
+            m_app->enter("123456");
+            QTRY_COMPARE(client->status(), int(VTK_OK));
+        }
+    }
+
     void sessionEndsWithFirefoxInTheQueue()
     {
         startAndSignIn();

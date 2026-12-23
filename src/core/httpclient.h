@@ -62,6 +62,7 @@ private:
     const QByteArray m_userAgent;
     const QByteArray m_machineId;
     const CoreOptions::Duration m_timeout;
+    int m_transfers = 0; ///< going on; outlives m_network, which ends them
     QNetworkAccessManager m_network;
     QSslConfiguration m_tls;
 };
