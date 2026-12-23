@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "signingqueue.h"
+
+#include "caller.h"
+#include "displaytext.h"
+#include "log.h"
+#include "signdata.h"
+#include "wallet.h"
+
+#include <utility>
+
+namespace vtoken {
+
+namespace {
+
+/// Besides the one that is served.
+constexpr qsizetype maxWaiting = 8;
+
+} // namespace
+
+SigningQueue::SigningQueue(WebSign &webSign, const Wallet &wallet, const CoreOptions &options)
+    : m_webSign(webSign)
+    , m_wallet(wallet)
+    , m_options(options)
+{
+    m_signInPatience.setSingleShot(true);
+    m_signInPatience.setInterval(options.signInWait);
+    connect(&m_signInPatience, &QTimer::timeout, this, [this] {
+        answerAll(VTK_ERR_LOGIN_REQUIRED, "nobody has signed in");
+        Q_EMIT waitingForSignInChanged();
+    });
+}
+
+SigningQueue::~SigningQueue()
+{
+    answerAll(VTK_ERR_CANCELLED, "vTOKEN exits");
+}
+
+void SigningQueue::add(Caller *caller, const wire::SignRequest &content)
+{
+    const Request request = {.number = ++m_lastNumber,
+                             .caller = caller,
+                             .content = content,
+                             .requester = identifyRequester(caller->pid()),
+                             .arrivedAt = QDateTime::currentDateTimeUtc()};
+    qCInfo(lcCore,
+           "Request %llu by %s, process %d: certificate %s, mechanism %u, hash %u, MGF hash %u, salt %u, %lld bytes",
+           request.number, qUtf8Printable(request.requester.name), int(caller->pid()),
+           content.keyId.first(4).toHex().constData(), content.mechanism, content.hash, content.mgfHash,
+           content.saltLength, qlonglong(content.data.size()));
+
+    if (m_wallet.token().isEmpty())
+        return answer(request, VTK_ERR_NO_TOKEN, "there are no certificates");
+    const Token::Entry *key = m_wallet.token().findKey(content.keyId);
+    if (!key)
+        return answer(request, VTK_ERR_UNKNOWN_KEY, "there is no such certificate");
+    if (!isSignable(content, key->certificate))
+        return answer(request, VTK_ERR_BAD_DATA, "this cannot be signed");
+    if (!m_refused.value(caller->pid()).hasExpired())
+        return answer(request, VTK_ERR_CANCELLED, "the user has just refused this program");
+    if (m_requests.size() > maxWaiting)
+        return answer(request, VTK_ERR_BUSY, "too many are waiting");
+
+    connect(caller, &Caller::hungUp, this, [this, caller] { drop(caller); });
+    if (!m_hasSession)
+        return waitForSignIn(request);
+    m_requests.append(request);
+    serveNext();
+    Q_EMIT promptChanged(); // at least the number of those waiting
+}
+
+std::optional<CodePrompt> SigningQueue::prompt() const
+{
+    if (!m_job)
+        return {};
+    CodePrompt prompt = m_job->prompt();
+    prompt.waiting = int(m_requests.size()) - (isServing() ? 1 : 0);
+    return prompt;
+}
+
+QString SigningQueue::waitingForSignIn() const
+{
+    return m_hasSession || m_requests.isEmpty() ? QString() : m_requests.first().requester.name;
+}
+
+// --- the popup --------------------------------------------------------------
+
+void SigningQueue::submitCode(quint64 promptId, const QString &code)
+{
+    if (isCurrent(promptId))
+        m_job->submitCode(code);
+}
+
+void SigningQueue::resendCode(quint64 promptId)
+{
+    if (isCurrent(promptId))
+        m_job->resendCode();
+}
+
+void SigningQueue::cancelPrompt(quint64 promptId)
+{
+    if (!isCurrent(promptId))
+        return;
+    const bool wasServing = isServing();
+    m_job.reset();
+    if (wasServing)
+        refuseProcess(m_requests.first().caller->pid());
+    Q_EMIT promptChanged();
+    serveNext();
+}
+
+/// Also for the next few seconds: browsers try again by themselves, and that
+/// would bring the popup straight back.
+void SigningQueue::refuseProcess(pid_t pid)
+{
+    m_refused.removeIf([](const auto &entry) { return entry.value().hasExpired(); });
+    m_refused.insert(pid, QDeadlineTimer(m_options.refusalEcho));
+    answerIf([pid](const Request &request) { return request.caller->pid() == pid; }, VTK_ERR_CANCELLED,
+             "refused by the user");
+}
+
+// --- one after the other ----------------------------------------------------
+
+void SigningQueue::serveNext()
+{
+    while (m_hasSession && !isServing() && !m_requests.isEmpty()) {
+        // It was there when the request came, but that may have been before
+        // the sign-in.
+        const Request request = m_requests.first();
+        if (const Token::Entry *key = m_wallet.token().findKey(request.content.keyId)) {
+            startJob(request, *key);
+        } else {
+            m_requests.removeFirst();
+            answer(request, VTK_ERR_UNKNOWN_KEY, "there is no such certificate any more");
+        }
+    }
+}
+
+void SigningQueue::startJob(const Request &request, const Token::Entry &key)
+{
+    CodePrompt prompt;
+    prompt.id = ++m_lastPromptId;
+    prompt.requester = request.requester.name;
+    prompt.requesterIcon = request.requester.icon;
+    prompt.requesterIsBrowser = request.requester.isBrowser;
+    prompt.document = displayText(request.content.document);
+    prompt.certificate = key.label;
+    prompt.startedAt = request.arrivedAt;
+
+    qCInfo(lcCore, "Request %llu: it is its turn", request.number);
+    m_job = std::make_unique<SignatureJob>(prompt, request.content, m_wallet.token(), m_webSign, m_usedCode, m_options);
+    connect(m_job.get(), &SignatureJob::promptChanged, this, &SigningQueue::promptChanged);
+    connect(m_job.get(), &SignatureJob::succeeded, this, &SigningQueue::deliver);
+    connect(m_job.get(), &SignatureJob::failed, this, &SigningQueue::giveUp);
+    connect(m_job.get(), &SignatureJob::unauthorized, this, &SigningQueue::unauthorized);
+    m_job->start();
+    Q_EMIT promptChanged();
+}
+
+void SigningQueue::deliver(const QByteArray &signature)
+{
+    const std::unique_ptr<SignatureJob> job = std::move(m_job);
+    const Request request = m_requests.takeFirst();
+    answer(request, VTK_OK, "signed", wire::Writer().blob(signature).payload());
+    Q_EMIT delivered(job->prompt().requester, job->prompt().document);
+    Q_EMIT promptChanged();
+    serveNext();
+}
+
+void SigningQueue::giveUp()
+{
+    if (m_job->prompt().problem == Problem::UpdateRequired)
+        Q_EMIT updateRequired();
+    answer(m_requests.takeFirst(), VTK_ERR_FAILED, "not signed");
+    serveNext();
+}
+
+/// The program has hung up.
+void SigningQueue::drop(Caller *caller)
+{
+    const bool isServed = isServing() && m_requests.first().caller == caller;
+    m_requests.removeIf([caller](const Request &request) {
+        if (request.caller != caller)
+            return false;
+        qCInfo(lcCore, "Request %llu: the program has hung up", request.number);
+        return true;
+    });
+    if (isServed)
+        m_job.reset();
+    Q_EMIT promptChanged();
+    Q_EMIT waitingForSignInChanged();
+    serveNext();
+}
+
+// --- sessions ---------------------------------------------------------------
+
+void SigningQueue::beginSession()
+{
+    m_hasSession = true;
+    m_signInPatience.stop();
+    Q_EMIT waitingForSignInChanged();
+    serveNext();
+}
+
+void SigningQueue::endSession()
+{
+    m_hasSession = false;
+    if (isServing()) {
+        if (m_requests.first().wasInterrupted) {
+            // It has had a new session, and that did not help.
+            m_job->fail(Problem::ServerError);
+        } else {
+            m_requests.first().wasInterrupted = true;
+            m_job.reset();
+            Q_EMIT promptChanged();
+        }
+    }
+    const QList<Request> interrupted = std::exchange(m_requests, {});
+    for (const Request &request : interrupted)
+        waitForSignIn(request);
+}
+
+void SigningQueue::waitForSignIn(const Request &request)
+{
+    if (request.requester.isFirefoxFamily) {
+        // While it waits it cannot show the page on which the user signs in.
+        answer(request, VTK_ERR_LOGIN_REQUIRED, "the user has to sign in first");
+        Q_EMIT signInNeeded(request.requester.name, true);
+        return;
+    }
+    qCInfo(lcCore, "Request %llu: waits for a sign-in", request.number);
+    m_requests.append(request);
+    m_signInPatience.start();
+    Q_EMIT waitingForSignInChanged();
+    Q_EMIT signInNeeded(request.requester.name, false);
+}
+
+void SigningQueue::refuseSignIn()
+{
+    if (m_hasSession)
+        return;
+    while (!m_requests.isEmpty())
+        refuseProcess(m_requests.first().caller->pid());
+    Q_EMIT waitingForSignInChanged();
+}
+
+void SigningQueue::clear()
+{
+    m_hasSession = false;
+    m_job.reset();
+    m_usedCode = {};
+    answerAll(VTK_ERR_NO_TOKEN, "the user has signed out");
+    Q_EMIT promptChanged();
+    Q_EMIT waitingForSignInChanged();
+}
+
+// --- answers ----------------------------------------------------------------
+
+void SigningQueue::answer(const Request &request, vtk_status status, const char *reason, const QByteArray &payload)
+{
+    qCInfo(lcCore, "Request %llu: %s", request.number, reason);
+    request.caller->answer(status, payload);
+}
+
+template<typename Condition>
+void SigningQueue::answerIf(Condition condition, vtk_status status, const char *reason)
+{
+    m_requests.removeIf([&](const Request &request) {
+        if (!condition(request))
+            return false;
+        answer(request, status, reason);
+        return true;
+    });
+}
+
+void SigningQueue::answerAll(vtk_status status, const char *reason)
+{
+    answerIf([](const Request &) { return true; }, status, reason);
+}
+
+} // namespace vtoken

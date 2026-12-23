@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "agent.h"
+#include "coreoptions.h"
+#include "settings.h"
+#include "signin.h"
+#include "signingqueue.h"
+#include "socketserver.h"
+#include "wallet.h"
+#include "websign.h"
+
+namespace vtoken {
+
+/// Puts the parts of the core together. Only here does one part learn what
+/// happened in another.
+///
+/// The interface's signals arrive from the event loop, when everything has
+/// settled, so their slots can call any function. The one exception is the
+/// logout page, see signOut().
+class CoreAgent : public Agent
+{
+    Q_OBJECT
+
+public:
+    explicit CoreAgent(const CoreOptions &options = {}, QObject *parent = nullptr);
+
+    bool start(QString *error) override;
+
+    LoginState login() const override;
+    std::optional<CodePrompt> prompt() const override;
+    QList<Certificate> certificates() const override;
+
+    void signIn() override;
+    void cancelSignIn() override;
+    void signOut() override;
+
+    void submitCode(quint64 promptId, const QString &code) override;
+    void resendCode(quint64 promptId) override;
+    void cancelPrompt(quint64 promptId) override;
+
+private:
+    void handle(Caller *caller, quint16 type, const QByteArray &payload);
+    void endSession();
+
+    // Destroyed from the last to the first, so each may use those before it.
+    Settings m_settings;
+    WebSign m_webSign;
+    Wallet m_wallet;
+    SignIn m_signIn;
+    SocketServer m_socket;
+    SigningQueue m_queue;
+    std::unique_ptr<QObject> m_logout; ///< while we look up where the logout page is
+};
+
+} // namespace vtoken

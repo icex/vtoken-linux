@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QString>
+
+#include <sys/types.h>
+
+namespace vtoken {
+
+/// A program that wants a signature, as far as the user should know it.
+struct Requester {
+    QString name; ///< "Brave", or the file name of a program we do not know; never empty
+    QString icon = {}; ///< from its desktop file; may be empty
+    bool isBrowser = false;
+    /// Signs on the thread that also does all its networking, so it cannot show
+    /// the sign-in page meanwhile. See "Firefox" in docs/design.md.
+    bool isFirefoxFamily = false;
+};
+
+/// Works out who that is from the program's file name. Anybody can choose a
+/// file name, so this is information for the user and no protection.
+Requester identifyRequester(pid_t pid);
+
+} // namespace vtoken

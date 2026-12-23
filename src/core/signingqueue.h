@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "coreoptions.h"
+#include "requester.h"
+#include "secret.h"
+#include "signaturejob.h"
+#include "state.h"
+#include "wire.h"
+
+#include <QDeadlineTimer>
+#include <QHash>
+#include <QObject>
+#include <QTimer>
+
+#include <memory>
+#include <optional>
+
+namespace vtoken {
+
+class Caller;
+class Wallet;
+
+/// The programs that want a signature. While somebody is signed in, the first
+/// one is served and has the popup; otherwise all of them wait for a sign-in.
+class SigningQueue : public QObject
+{
+    Q_OBJECT
+
+public:
+    SigningQueue(WebSign &webSign, const Wallet &wallet, const CoreOptions &options);
+    /// Tells everybody who still waits that the app quits.
+    ~SigningQueue() override;
+
+    /// Answers the caller, now or later, unless it hangs up first.
+    void add(Caller *caller, const wire::SignRequest &content);
+
+    std::optional<CodePrompt> prompt() const;
+    /// The program for which the user should sign in. Empty if there is none.
+    QString waitingForSignIn() const;
+
+    // These ignore an id that is not the current prompt's.
+    void submitCode(quint64 promptId, const QString &code);
+    void resendCode(quint64 promptId);
+    void cancelPrompt(quint64 promptId);
+
+    /// There is an access token now.
+    void beginSession();
+    /// It is not valid any more. The program being served has to wait for the
+    /// next sign-in like the others, but that only once.
+    void endSession();
+    /// The user does not want to sign in, so nobody has to wait for it.
+    void refuseSignIn();
+    /// The user has signed out: there is nothing left to sign with.
+    void clear();
+
+Q_SIGNALS:
+    void promptChanged();
+    void waitingForSignInChanged();
+    void signInNeeded(const QString &requester, bool mustRetry); ///< see Agent
+    void delivered(const QString &requester, const QString &document);
+    void updateRequired();
+    /// webSIGN refuses the access token. The receiver has to call endSession().
+    void unauthorized();
+
+private:
+    struct Request {
+        quint64 number; ///< for the log
+        Caller *caller;
+        wire::SignRequest content;
+        Requester requester;
+        QDateTime arrivedAt;
+        bool wasInterrupted = false; ///< by the end of a session
+    };
+
+    void serveNext();
+    void startJob(const Request &request, const Token::Entry &key);
+    void deliver(const QByteArray &signature);
+    void giveUp();
+    void waitForSignIn(const Request &request);
+    void drop(Caller *caller);
+    void refuseProcess(pid_t pid);
+
+    void answer(const Request &request, vtk_status status, const char *reason, const QByteArray &payload = {});
+    template<typename Condition>
+    void answerIf(Condition condition, vtk_status status, const char *reason);
+    void answerAll(vtk_status status, const char *reason);
+
+    bool isServing() const { return m_job && !m_job->isOver(); }
+    bool isCurrent(quint64 promptId) const { return m_job && m_job->prompt().id == promptId; }
+
+    WebSign &m_webSign;
+    const Wallet &m_wallet;
+    const CoreOptions m_options;
+
+    bool m_hasSession = false;
+    QList<Request> m_requests;
+    QTimer m_signInPatience;
+    QHash<pid_t, QDeadlineTimer> m_refused; ///< processes that the user does not want to hear from
+    Secret m_usedCode; ///< accepted last
+    /// For the first request. After a failure it stays, without a request,
+    /// until the user has seen it or somebody else needs the popup.
+    std::unique_ptr<SignatureJob> m_job;
+    quint64 m_lastNumber = 0;
+    quint64 m_lastPromptId = 0;
+};
+
+} // namespace vtoken

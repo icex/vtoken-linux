@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <chrono>
+
+namespace vtoken {
+
+/// What tests have to change. The app uses the defaults; none of this is a
+/// setting.
+struct CoreOptions {
+    using Duration = std::chrono::milliseconds;
+
+    Duration codeEntry = std::chrono::minutes(5);    ///< until the popup gives up
+    Duration signInWait = std::chrono::minutes(10);  ///< until a program stops waiting for a sign-in
+    Duration refusalEcho = std::chrono::seconds(3);  ///< refuse a refused program's further requests as well
+    Duration socketPatience = std::chrono::seconds(5); ///< for a program to send its request
+    Duration transfer = std::chrono::seconds(30);    ///< without a byte from webSIGN
+    Duration issuerFetch = std::chrono::seconds(10); ///< for one issuer certificate
+    Duration pollInterval = std::chrono::seconds(5); ///< if webSIGN does not say, and added by "slow_down"
+
+    /// An authenticator code works once, so the one accepted last is refused
+    /// without asking webSIGN. vtoken-headless has one code for every prompt.
+    bool refuseUsedCode = true;
+};
+
+} // namespace vtoken
