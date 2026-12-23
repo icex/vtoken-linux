@@ -16,6 +16,5 @@ Keywords[sq]=nënshkrim;certifikatë;dokument;
 Exec=@VTOKEN_SIGN@ %f
 Icon=vtoken
 Categories=Qt;KDE;Office;
-MimeType=application/pdf;
-# Offered in "Open With", but never the program that opens PDFs by default.
-InitialPreference=0
+# No MimeType: where nobody has chosen a program for PDFs, some desktops would
+# open every PDF with this one. In Dolphin the service menu offers it.

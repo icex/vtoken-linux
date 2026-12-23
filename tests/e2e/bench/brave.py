@@ -94,9 +94,14 @@ class Brave:
             return next((target["targetId"] for target in targets if target["type"] == "page"
                          and part_of_address in target["url"] and target["targetId"] not in others), None)
         tab = Tab(self._remote, wait_for(find, f"tab with {part_of_address}", timeout))
-        # It has its address before it has left about:blank.
-        wait_for(lambda: part_of_address in tab.address(), f"page {part_of_address}", timeout)
-        tab.wait_until_loaded()
+
+        def has_arrived():
+            """The tab has its address before it has left about:blank."""
+            try:
+                return part_of_address in tab.run("document.readyState === 'complete' ? location.href : ''")
+            except RemoteError:
+                return False  # between two pages there is none that could answer
+        wait_for(has_arrived, f"page {part_of_address}", timeout)
         return tab
 
     def become_default(self):

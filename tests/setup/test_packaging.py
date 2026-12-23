@@ -118,11 +118,11 @@ class InstallTest(Packaging):
 
     def test_missing_packages_are_named(self):
         pacman = self.home.write(self.home.path / "fake/pacman",
-                                 "#!/bin/sh\necho libmicrohttpd\necho poppler-qt6\nexit 127\n", mode=0o755)
+                                 "#!/bin/sh\necho libmicrohttpd\necho 'poppler-qt6>=26.09'\nexit 127\n", mode=0o755)
         self.home.env["PATH"] = f"{pacman.parent}:{self.home.env['PATH']}"
         before = self.home.snapshot()
         problem = self.run_script("install.sh", expect=1).stderr
-        self.assertIn("sudo pacman -S --needed libmicrohttpd poppler-qt6\n", problem)
+        self.assertIn("sudo pacman -Syu --needed libmicrohttpd poppler-qt6\n", problem)
         self.assertEqual(self.changes_since(before), set())
 
     def test_nothing_is_installed_if_it_cannot_be_built(self):
@@ -198,6 +198,11 @@ class DesktopFilesTest(Packaging):
         result = self.install_elsewhere(self.home.path / "100%")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Choose another prefix", " ".join(result.stderr.split()))
+
+    def test_do_not_open_pdfs(self):
+        """GLib's programs would, for lack of another, take ours for the user's PDF viewer."""
+        for file in (self.prefix / "share/applications").glob("vtoken*.desktop"):
+            self.assertNotIn("MimeType", read_desktop_file(file)["Desktop Entry"])
 
     def test_service_menu_is_executable(self):
         # Dolphin does not run what it says otherwise.

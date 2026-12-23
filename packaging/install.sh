@@ -23,7 +23,7 @@ mapfile -t packages < <(
 if command -v pacman >/dev/null; then
     mapfile -t missing < <(pacman -T "${packages[@]}")
     ((${#missing[@]} == 0)) || fail "Some packages are missing or too old. Install them, then run this again:
-    sudo pacman -Syu --needed $(printf '%q ' "${missing[@]%%>=*}")"
+    sudo pacman -Syu --needed ${missing[*]%%>=*}"
 fi
 
 cmake --log-level=NOTICE -S "$source_dir" -B "$build_dir" \
@@ -65,7 +65,7 @@ vTOKEN is installed in $prefix. Next:
         $prefix/bin/vtoken-setup connect --all
     and restart your browsers.
  3. For the button that signs PDFs in Brave or Chromium, open chrome://extensions
-    there, turn on "Developer mode", click "Load unpacked" and choose
+    there, turn on "Developer mode" and leave it on, click "Load unpacked" and choose
         $prefix/share/vtoken/extension
 
 To remove vTOKEN, run $source_dir/packaging/uninstall.sh

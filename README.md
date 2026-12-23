@@ -1,9 +1,124 @@
-# vTOKEN for Linux (unofficial)
+# vTOKEN for Linux
 
-A KDE app that makes a certSIGN **Paperless vToken** cloud certificate usable on Linux:
+Makes a certSIGN **Paperless vToken** certificate, the kind that is kept in the
+cloud, usable on Linux:
 
-- log in to ANAF and other sites that ask for a certificate, in Brave, Chromium and Firefox
-- sign PDFs in the browser, without uploading them anywhere
-- confirm every use with your 2FA code in a popup, as on Windows and macOS
+- **log in** to ANAF and other sites that ask for a certificate, with Brave,
+  Chromium or Firefox
+- **sign PDFs in the browser**, while the documents stay on your computer
+- confirm **every use** with a code in a popup, like the original on Windows and
+  macOS
 
-Not made or endorsed by certSIGN. Under construction; see `docs/design.md`.
+It is an app for KDE Plasma 6 with an icon in the system tray, in English,
+Romanian, French and Albanian. It is unofficial: certSIGN has not made it, does
+not endorse it and will not help you with it.
+
+## Installing
+
+On Arch Linux and its relatives:
+
+```sh
+git clone https://github.com/icex/certsign-linux.git
+cd certsign-linux
+packaging/install.sh
+```
+
+This installs into `~/.local`, for you alone, and says which packages are missing
+if there are any. To install it for all users with pacman instead:
+
+```sh
+cd packaging/arch && makepkg -si
+```
+
+To update, run `git pull` and then the same again.
+
+On other distributions `packaging/install.sh` works as well, once you have
+installed what it needs: Qt 6, KDE Frameworks 6.14, Poppler 26.09 with its Qt 6
+library, NSS, OpenSSL and libmicrohttpd, or later versions of them.
+
+## Using it
+
+### Sign in and connect the browsers
+
+1. Start **vTOKEN** from the application menu and press **Sign in**. A page of
+   webSIGN opens in your browser. Sign in there with your paperLESS webSIGN
+   account, and allow the access if the page shows the same code as vTOKEN. The
+   app never sees your password.
+2. Choose **Connect browsers…** from the menu of the tray icon, press
+   **Connect** for each browser that you use, and restart those browsers.
+
+Now open a site that wants your certificate, such as
+[ANAF's private space](https://www.anaf.ro). The browser asks which certificate
+to use, and vTOKEN asks for the code from your authenticator app, SMS or e-mail.
+
+**Start at login** in the same menu has vTOKEN ready whenever you need it. Your
+certificate stays visible to the browsers after the sign-in at webSIGN has
+expired; vTOKEN asks you to sign in again when a signature needs it.
+
+### Sign PDFs
+
+There are several ways to the signing page, which opens in your default browser:
+
+- **The button in Brave or Chromium** signs the PDF that is open in the current
+  tab. Connect it under **Connect browsers…** as well. Then, once: open
+  `chrome://extensions`, switch on **Developer mode**, press **Load unpacked**
+  and choose the folder that vTOKEN shows. Leave developer mode on, or the
+  browser switches the button off.
+- **In Dolphin**: right-click a PDF and choose **Sign with vTOKEN**.
+- **Sign a PDF…** in the menu of the tray icon.
+
+On the page, put the signature where you want it, press **Sign** and enter the
+code. You get a signed copy; the original does not change. webSIGN receives only
+the fingerprint of the document (a hash), never the document.
+
+Under **More options** you can add a reason and a place, and choose the format.
+The default is the one that Adobe Reader uses and that ANAF's instructions
+describe. The other one is PAdES, the European standard.
+
+## Good to know
+
+- **ANAF waits 3 minutes** for the code. If you take longer, reload the page.
+- **If you refuse a request, or something fails,** Brave shows an error page and
+  Firefox keeps loading. Reload the page to try again, or close it: otherwise
+  Firefox asks once more by itself when ANAF has given up waiting.
+- **Firefox needs you to be signed in before** it asks for a signature. If you are
+  not, vTOKEN opens its window; sign in, then reload the page.
+- **If a site says that there is no certificate** although vTOKEN is running,
+  restart the browser. Brave remembers that there was none.
+- **Browsers from Flatpak or Snap** cannot use the certificate, because they
+  cannot load modules from outside.
+
+## If something does not work
+
+The log is `~/.local/state/vtoken/vtoken.log`; the window **About** has a link to
+it. It contains no passwords, codes or names. `vtoken-setup status` shows what is
+connected to what.
+
+vTOKEN speaks the protocol of the original app, as observed from the outside. If
+certSIGN changes something there, it can stop working until it is adapted.
+
+## Removing
+
+```sh
+packaging/uninstall.sh          # or: sudo pacman -R vtoken-linux
+```
+
+The script disconnects the browsers first. Before you use pacman, do that yourself
+with `vtoken-setup disconnect --all` and `vtoken-setup autostart off`.
+
+## Working on it
+
+[docs/design.md](docs/design.md) explains how everything fits together, the
+protocol of webSIGN and the reasons behind it all.
+
+```sh
+cmake -S . -B build && cmake --build build -j
+ctest --test-dir build -j4
+```
+
+The tests need a few more packages and say which. They never touch your own
+browsers, certificates or windows, and never contact certSIGN or ANAF: there are
+stand-ins for both. [tests/e2e/README.md](tests/e2e/README.md) is about the tests
+with real browsers.
+
+The license is GPL-3.0-or-later.

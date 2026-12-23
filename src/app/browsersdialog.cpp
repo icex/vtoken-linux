@@ -138,7 +138,7 @@ void BrowsersDialog::Row::show(const SetupTool::Target &target, bool canChange)
 
     m_nextStepText->setText(i18nc("@info the quoted words are from Chromium's extensions page",
                                   "One more step, in the browser: open the page “Extensions”, switch on “Developer "
-                                  "mode”, press “Load unpacked” and choose this folder:"));
+                                  "mode” and leave it on, press “Load unpacked” and choose this folder:"));
     m_folder->setText(target.folder);
     m_copyFolder->setText(i18nc("@action:button", "Copy the folder's path"));
     m_nextStep->setVisible(target.isExtension && isConnected && !target.folder.isEmpty());

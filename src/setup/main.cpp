@@ -132,8 +132,8 @@ ExitStatus changeConnections(const QStringList &ids, bool connected)
         changed = true;
         out << title(target) << ": " << (connected ? "connected" : "disconnected") << '\n';
         if (connected && target.kind == Target::Kind::Extension) {
-            out << "    To add the button, open chrome://extensions in the browser, turn on \"Developer mode\",\n"
-                   "    click \"Load unpacked\" and choose this folder:\n"
+            out << "    To add the button, open chrome://extensions in the browser, turn on \"Developer mode\"\n"
+                   "    and leave it on, click \"Load unpacked\" and choose this folder:\n"
                    "    "
                 << extensionFolder() << '\n';
         }

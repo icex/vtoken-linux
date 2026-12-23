@@ -96,8 +96,8 @@ msgstr "Lidh"
 #: src/app/browsersdialog.cpp:140
 #, kde-format
 msgctxt "@info the quoted words are from Chromium's extensions page"
-msgid "One more step, in the browser: open the page “Extensions”, switch on “Developer mode”, press “Load unpacked” and choose this folder:"
-msgstr "Edhe një hap, në shfletues: hapni faqen “Shtesat”, aktivizoni “Modaliteti i zhvilluesit”, shtypni “Ngarko të papaketuar” dhe zgjidhni këtë dosje:"
+msgid "One more step, in the browser: open the page “Extensions”, switch on “Developer mode” and leave it on, press “Load unpacked” and choose this folder:"
+msgstr "Edhe një hap, në shfletues: hapni faqen “Shtesat”, aktivizoni “Modaliteti i zhvilluesit” dhe lëreni aktiv, shtypni “Ngarko të papaketuar” dhe zgjidhni këtë dosje:"
 
 #: src/app/browsersdialog.cpp:143
 #, kde-format

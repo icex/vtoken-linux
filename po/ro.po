@@ -96,8 +96,8 @@ msgstr "Conectează"
 #: src/app/browsersdialog.cpp:140
 #, kde-format
 msgctxt "@info the quoted words are from Chromium's extensions page"
-msgid "One more step, in the browser: open the page “Extensions”, switch on “Developer mode”, press “Load unpacked” and choose this folder:"
-msgstr "Încă un pas, în browser: deschideți pagina „Extensii”, activați „Mod pentru dezvoltatori”, apăsați „Încarcă extensia neîmpachetată” și alegeți acest dosar:"
+msgid "One more step, in the browser: open the page “Extensions”, switch on “Developer mode” and leave it on, press “Load unpacked” and choose this folder:"
+msgstr "Încă un pas, în browser: deschideți pagina „Extensii”, activați „Mod pentru dezvoltatori” și lăsați-l activat, apăsați „Încarcă extensia neîmpachetată” și alegeți acest dosar:"
 
 #: src/app/browsersdialog.cpp:143
 #, kde-format

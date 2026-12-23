@@ -46,7 +46,7 @@ bin/vtoken  bin/vtoken-sign  bin/vtoken-setup
 lib/vtoken/libvtoken-pkcs11.so
 lib/vtoken/vtoken-browser-host
 share/applications/vtoken.desktop           tray app
-share/applications/vtoken-sign.desktop      "Sign PDF with vTOKEN", MimeType=application/pdf
+share/applications/vtoken-sign.desktop      "Sign PDF with vTOKEN"; no MimeType, or it could become the default
 share/icons/hicolor/scalable/apps/vtoken.svg
 share/icons/hicolor/symbolic/apps/vtoken-symbolic.svg, vtoken-off-symbolic.svg, vtoken-attention-symbolic.svg
 share/knotifications6/vtoken.notifyrc

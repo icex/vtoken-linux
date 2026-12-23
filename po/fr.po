@@ -96,8 +96,8 @@ msgstr "Connecter"
 #: src/app/browsersdialog.cpp:140
 #, kde-format
 msgctxt "@info the quoted words are from Chromium's extensions page"
-msgid "One more step, in the browser: open the page “Extensions”, switch on “Developer mode”, press “Load unpacked” and choose this folder:"
-msgstr "Encore une étape, dans le navigateur : ouvrez la page « Extensions », activez le « Mode développeur », cliquez sur « Charger l’extension non empaquetée » et choisissez ce dossier :"
+msgid "One more step, in the browser: open the page “Extensions”, switch on “Developer mode” and leave it on, press “Load unpacked” and choose this folder:"
+msgstr "Encore une étape, dans le navigateur : ouvrez la page « Extensions », activez le « Mode développeur » et laissez-le activé, cliquez sur « Charger l’extension non empaquetée » et choisissez ce dossier :"
 
 #: src/app/browsersdialog.cpp:143
 #, kde-format
