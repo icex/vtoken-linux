@@ -179,7 +179,7 @@ void UserInterface::followLogin()
                                          program));
     } else if (state.phase == LoginState::Phase::Failed && !m_loginWindow->isVisible()) {
         notify(QStringLiteral("problem"), i18nc("@title of a notification", "Problem with the sign-in"),
-               LoginWindow::problemText(state.problem));
+               LoginWindow::problemText(state));
     }
 }
 

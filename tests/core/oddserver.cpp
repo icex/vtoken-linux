@@ -9,6 +9,7 @@
 #include <QSslConfiguration>
 #include <QSslKey>
 #include <QSslSocket>
+#include <QTimer>
 
 #include <algorithm>
 
@@ -28,7 +29,8 @@ QString callIn(const QByteArray &requestLine)
 {
     static const QStringList calls = {u"appConfig"_s,     u"CheckVersion"_s, u"device"_s,     u"token"_s,
                                       u"certificates"_s,  u"CreateSession"_s, u"uploadjson"_s, u"signingParams"_s,
-                                      u"authorize"_s,     u"download"_s,      u"paperlessfilessign/sign"_s};
+                                      u"authorize"_s,     u"download"_s,      u"paperlessfilessign/sign"_s,
+                                      u"paperlessfilessign/resendAuthorizationCode"_s};
     for (const QString &call : calls) {
         if (requestLine.contains('/' + call.toLatin1()))
             return call.section(u'/', -1);
@@ -49,6 +51,7 @@ OddServer::OddServer(const QString &pki)
         qFatal("The odd server cannot listen");
     connect(&m_server, &QTcpServer::pendingConnectionAvailable, this, [this] {
         while (QTcpSocket *connection = m_server.nextPendingConnection()) {
+            connection->setProperty("number", ++m_connections);
             connect(connection, &QTcpSocket::readyRead, this, [this, connection] { serve(connection); });
             connect(connection, &QTcpSocket::disconnected, connection, &QObject::deleteLater);
             serve(connection);
@@ -140,6 +143,7 @@ void OddServer::serve(QTcpSocket *connection)
     if (received.size() < size)
         return;
     request.body = connection->read(size).sliced(headEnd + 4);
+    request.connection = connection->property("number").toInt();
     requests.append(request);
 
     const Answer answer = answerTo(request);
@@ -147,12 +151,15 @@ void OddServer::serve(QTcpSocket *connection)
         connection->abort();
         return;
     }
-    connection->write("HTTP/1.1 " + QByteArray::number(answer.status) + " Whatever\r\nContent-Length: "
-                      + QByteArray::number(answer.body.size()) + "\r\n"
-                      + (answer.header.isEmpty() ? QByteArray() : answer.header + "\r\n") + "\r\n"
-                      + answer.body.first(answer.cutAfter < 0 ? answer.body.size() : answer.cutAfter));
-    if (answer.cutAfter > 0)
-        connection->disconnectFromHost();
+    const bool isLast = answer.cutAfter > 0 || request.headers.value("connection").toLower() == "close";
+    QTimer::singleShot(answer.delay, connection, [connection, answer, isLast] {
+        connection->write("HTTP/1.1 " + QByteArray::number(answer.status) + " Whatever\r\nContent-Length: "
+                          + QByteArray::number(answer.body.size()) + "\r\n"
+                          + (answer.header.isEmpty() ? QByteArray() : answer.header + "\r\n") + "\r\n"
+                          + answer.body.first(answer.cutAfter < 0 ? answer.body.size() : answer.cutAfter));
+        if (isLast)
+            connection->disconnectFromHost();
+    });
 }
 
 } // namespace vtoken

@@ -13,8 +13,8 @@ namespace vtoken {
 ///
 /// Calls go by the name that they have in their path: "appConfig",
 /// "CheckVersion", "device", "token", "certificates", "CreateSession",
-/// "uploadjson", "sign", "signingParams", "authorize", "download". Unless told
-/// otherwise it lets everybody in, and signs with zeros.
+/// "uploadjson", "sign", "signingParams", "resendAuthorizationCode", "authorize",
+/// "download". Unless told otherwise it lets everybody in, and signs with zeros.
 class OddServer : public QObject
 {
     Q_OBJECT
@@ -25,6 +25,7 @@ public:
         QByteArray line;                          ///< "GET /path HTTP/1.1"
         QHash<QByteArray, QByteArray> headers;    ///< names in lower case
         QByteArray body;
+        int connection = 0; ///< a number, to see which requests share one
     };
     struct Answer {
         int status = 200;
@@ -32,6 +33,7 @@ public:
         QByteArray header = {}; ///< one more, such as "Location: …"
         /// Ends the connection instead, after this many bytes of the body.
         int cutAfter = -1;
+        int delay = 0; ///< in ms
     };
 
     /// `pki` is a directory made by tests/mock/pki.py.
@@ -56,6 +58,7 @@ private:
 
     QString m_pki;
     QSslServer m_server;
+    int m_connections = 0;
     QHash<QString, QList<Answer>> m_answers;
 };
 

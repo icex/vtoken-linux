@@ -28,6 +28,38 @@ Problem problemOf(int status)
     return status / 100 == 2 ? Problem::None : Problem::ServerError;
 }
 
+/// What an answer says to the user. webSIGN's web app shows the same: whatever
+/// is in "errorNotifications", and the "error" of a 403. It may also be just a
+/// key for one of the web app's own texts, which would not help anybody.
+QString explanationIn(const JsonFields &answer, int status)
+{
+    QStringList sentences;
+    const auto add = [&sentences](const QString &text) {
+        if (text.trimmed().contains(u' '))
+            sentences.append(text);
+    };
+    const QJsonObject &notifications = answer.notifications();
+    for (auto group = notifications.begin(); group != notifications.end(); ++group) {
+        const QJsonArray texts = group->toArray();
+        for (const QJsonValue &text : texts) {
+            qCWarning(lcCore, "webSIGN says, %s: %s", qUtf8Printable(loggable(group.key().toUtf8())),
+                      qUtf8Printable(loggable(text.toString().toUtf8())));
+            if (group.key() == QLatin1StringView("errorNotifications"))
+                add(text.toString());
+        }
+    }
+    if (status == 403)
+        add(answer.optional(QLatin1StringView("error")).toString());
+    return displayText(sentences.join(u' '), 200);
+}
+
+/// The beginning of every reply: what the answer means before its fields are read.
+template<typename T>
+Reply<T> replyFor(const HttpAnswer &answer, const JsonFields &fields)
+{
+    return {{}, problemOf(answer.status), answer.status, explanationIn(fields, answer.status)};
+}
+
 /// Adds to a base address, which may or may not end in a slash.
 QUrl extended(const QUrl &base, const QByteArray &pathAndQuery)
 {
@@ -99,44 +131,49 @@ WebSign::Verdict verdictOf(JsonFields &authorization)
 } // namespace
 
 WebSign::WebSign(const Settings &settings, const CoreOptions &options)
-    : m_http(settings, options.transfer)
+    : m_apiTimeout(options.apiTransfer)
+    , m_http(settings, options.transfer)
 {
     m_expiry.setSingleShot(true);
     connect(&m_expiry, &QTimer::timeout, this, &WebSign::accessTokenExpired);
 }
 
 /// Sends a request and lets `read` take the value out of the JSON answer.
-/// Without `read` the answer does not matter, only that it is not an error.
+/// Without `read` it only matters whether webSIGN reports an error.
 template<typename T>
 void WebSign::call(const HttpRequest &request, QObject *context, const Read<T> &read, const Callback<T> &done)
 {
     m_http.send(request, context, [name = request.name, read, done](const HttpAnswer &answer) {
-        Reply<T> reply = {{}, problemOf(answer.status), answer.status};
+        JsonFields fields(answer.body);
+        auto reply = replyFor<T>(answer, fields);
         if (reply && read) {
-            JsonFields fields(answer.body);
             reply.value = read(fields);
             if (!fields.error().isEmpty()) {
                 qCWarning(lcCore, "%s: %s", qUtf8Printable(name), qUtf8Printable(fields.error()));
                 reply.problem = Problem::ServerError;
             }
+        } else if (reply && !fields.notifications()[u"errorNotifications"].toArray().isEmpty()) {
+            reply.problem = Problem::ServerError;
         }
         done(reply);
     });
 }
 
-HttpRequest WebSign::apiGet(const QByteArray &path, const QString &id) const
+HttpRequest WebSign::apiGet(Then then, const QByteArray &path, const QString &id) const
 {
     HttpRequest request;
     request.url = extended(m_configuration->api, path + QUrl::toPercentEncoding(id));
     request.name = QString::fromLatin1(path) + (id.isEmpty() ? QString() : QStringLiteral("…"));
     request.accept = jsonType;
     request.authorization = m_authorization.bytes();
+    request.timeout = m_apiTimeout;
+    request.closeConnection = then == Then::User;
     return request;
 }
 
-HttpRequest WebSign::apiPost(const QByteArray &path, const QJsonObject &body) const
+HttpRequest WebSign::apiPost(Then then, const QByteArray &path, const QJsonObject &body) const
 {
-    HttpRequest request = apiGet(path);
+    HttpRequest request = apiGet(then, path);
     request.method = HttpRequest::Post;
     request.contentType = jsonType;
     request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
@@ -216,9 +253,9 @@ void WebSign::poll(QObject *context, const Callback<Decision> &done)
     request.body = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code="
         + m_deviceCode.bytes() + '&' + m_account;
     m_http.send(request, context, [this, done](HttpAnswer answer) {
-        Reply<Decision> reply = {{}, problemOf(answer.status), answer.status};
         JsonFields fields(answer.body);
         wipe(answer.body);
+        auto reply = replyFor<Decision>(answer, fields);
         if (reply) {
             reply.value = takeAccessToken(fields);
             if (!hasAccessToken()) {
@@ -299,7 +336,7 @@ void WebSign::loadCertificates(QObject *context, const Callback<QList<QByteArray
         }
         return certificates;
     };
-    call(apiGet("api/certificates/get"), context, read, done);
+    call(apiGet(Then::User, "api/certificates/get"), context, read, done);
 }
 
 void WebSign::createSession(QObject *context, const Callback<QString> &done)
@@ -307,7 +344,7 @@ void WebSign::createSession(QObject *context, const Callback<QString> &done)
     const Read<QString> read = [](JsonFields &fields) {
         return fields.text(QLatin1StringView("signingSessionId"));
     };
-    call(apiPost("api/signingsession/CreateSession", {}), context, read, done);
+    call(apiPost(Then::NextCall, "api/signingsession/CreateSession", {}), context, read, done);
 }
 
 void WebSign::upload(const QString &session, const wire::SignRequest &request, QObject *context,
@@ -320,7 +357,7 @@ void WebSign::upload(const QString &session, const wire::SignRequest &request, Q
     const QJsonObject body = {{QStringLiteral("signingSessionId"), session},
                               {QStringLiteral("files"), QJsonArray{file}}};
     const Read<QString> read = [](JsonFields &fields) { return fields.text(QLatin1StringView("fileId")); };
-    call(apiPost("api/file/uploadjson", body), context, read, done);
+    call(apiPost(Then::NextCall, "api/file/uploadjson", body), context, read, done);
 }
 
 void WebSign::sign(const QString &session, const wire::SignRequest &request, QObject *context,
@@ -334,17 +371,18 @@ void WebSign::sign(const QString &session, const wire::SignRequest &request, QOb
                                 {QStringLiteral("maskalgorithm"), QStringLiteral("mgf1") + hash},
                                 {QStringLiteral("saltlength"), QString::number(request.saltLength)}});
     }
-    call<Nothing>(apiPost("api/paperlessfilessign/sign", body), context, {}, done);
+    call<Nothing>(apiPost(Then::NextCall, "api/paperlessfilessign/sign", body), context, {}, done);
 }
 
 void WebSign::signingParams(const QString &session, QObject *context, const Callback<SigningParams> &done)
 {
-    m_http.send(apiGet("api/paperlessfilessign/signingParams/", session), context, [done](const HttpAnswer &answer) {
-        Reply<SigningParams> reply = {{}, problemOf(answer.status), answer.status};
+    const HttpRequest request = apiGet(Then::User, "api/paperlessfilessign/signingParams/", session);
+    m_http.send(request, context, [done](const HttpAnswer &answer) {
+        JsonFields fields(answer.body);
+        auto reply = replyFor<SigningParams>(answer, fields);
         if (reply) {
             // Whatever it says, it is no reason to give up: the user can type a
             // code all the same.
-            JsonFields fields(answer.body);
             reply.value.method = methodOf(fields);
             if (reply.value.method == CodePrompt::Method::Sms) {
                 const QJsonValue number = fields.optional(QLatin1StringView("censoredPhoneNumber"));
@@ -358,22 +396,25 @@ void WebSign::signingParams(const QString &session, QObject *context, const Call
 void WebSign::resendCode(const QString &session, QObject *context, const Callback<Nothing> &done)
 {
     const QJsonObject body = {{QStringLiteral("signingSessionId"), session}};
-    call<Nothing>(apiPost("api/paperlessfilessign/resendAuthorizationCode", body), context, {}, done);
+    call<Nothing>(apiPost(Then::User, "api/paperlessfilessign/resendAuthorizationCode", body), context, {}, done);
 }
 
 void WebSign::authorize(const QString &session, const Secret &code, QObject *context, const Callback<Verdict> &done)
 {
     const QJsonObject body = {{QStringLiteral("signingSessionId"), session},
                               {QStringLiteral("authorizationCode"), QString::fromLatin1(code.bytes())}};
-    call<Verdict>(apiPost("api/paperlessfilessign/authorize", body), context, verdictOf, done);
+    // If the code is wrong, it is the user's turn again.
+    call<Verdict>(apiPost(Then::User, "api/paperlessfilessign/authorize", body), context, verdictOf, done);
 }
 
 void WebSign::download(const QString &file, QObject *context, const Callback<QByteArray> &done)
 {
-    HttpRequest request = apiGet("api/file/download/", file);
+    HttpRequest request = apiGet(Then::User, "api/file/download/", file);
     request.accept = "application/octet-stream";
     m_http.send(request, context, [done](const HttpAnswer &answer) {
-        done({answer.body, problemOf(answer.status), answer.status});
+        auto reply = replyFor<QByteArray>(answer, JsonFields(answer.body)); // which it is only if something is wrong
+        reply.value = answer.body;
+        done(reply);
     });
 }
 

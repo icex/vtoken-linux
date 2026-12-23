@@ -59,6 +59,7 @@ struct LoginState {
     };
     Phase phase = Phase::Idle;
     Problem problem = Problem::None;
+    QString explanation;  ///< what webSIGN itself says about the problem; usually empty
     QString userCode;     ///< "1234-5678-9012", to compare with the browser page
     QUrl approvalUrl;     ///< page opened in the browser, to offer it again
     QDateTime expiresAt;  ///< end of WaitingForApproval
@@ -79,6 +80,7 @@ struct CodePrompt {
     quint64 id = 0;
     Phase phase = Phase::Preparing;
     Problem problem = Problem::None; ///< in EnterCode: what was wrong with the last try
+    QString explanation;     ///< what webSIGN itself says about the problem; usually empty
     Method method = Method::Unknown;
     QString destination;     ///< censored phone number, for Method::Sms
     QDateTime codeExpiresAt; ///< for Email and Sms; invalid otherwise

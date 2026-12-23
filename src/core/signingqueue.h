@@ -49,6 +49,10 @@ public:
     /// It is not valid any more. The program being served has to wait for the
     /// next sign-in like the others, but that only once.
     void endSession();
+    /// Its time is up, going by the clock. If a program is being served, that
+    /// goes on until webSIGN objects: the user may have typed the code already.
+    /// Emits unauthorized(), now or later.
+    void endSessionWhenIdle();
     /// The user does not want to sign in, so nobody has to wait for it.
     void refuseSignIn();
     /// The user has signed out: there is nothing left to sign with.
@@ -60,7 +64,7 @@ Q_SIGNALS:
     void signInNeeded(const QString &requester, bool mustRetry); ///< see Agent
     void delivered(const QString &requester, const QString &document);
     void updateRequired();
-    /// webSIGN refuses the access token. The receiver has to call endSession().
+    /// The access token is of no more use. The receiver has to call endSession().
     void unauthorized();
 
 private:
@@ -94,6 +98,7 @@ private:
     const CoreOptions m_options;
 
     bool m_hasSession = false;
+    bool m_isTimeUp = false; ///< for the session
     QList<Request> m_requests;
     QTimer m_signInPatience;
     QHash<pid_t, QDeadlineTimer> m_refused; ///< processes that the user does not want to hear from

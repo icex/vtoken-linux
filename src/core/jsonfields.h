@@ -36,6 +36,10 @@ public:
     /// Null if there is no such field. That is not an error.
     QJsonValue optional(QLatin1StringView path) const;
 
+    /// Messages for the user, which can accompany any answer: lists of strings,
+    /// called "errorNotifications", "warningNotifications" and so on.
+    const QJsonObject &notifications() const { return m_notifications; }
+
     /// Empty if every field was there.
     const QString &error() const { return m_error; }
 
@@ -45,6 +49,7 @@ private:
     void complain(QLatin1StringView path, const QJsonValue &value, const char *expected);
 
     QJsonValue m_root;
+    QJsonObject m_notifications;
     QString m_error;
 };
 

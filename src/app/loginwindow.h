@@ -39,7 +39,7 @@ public:
     QString turnedAway() const { return m_turnedAway; }
 
     /// What went wrong with a sign-in, and what to do about it.
-    static QString problemText(Problem problem);
+    static QString problemText(const LoginState &state);
 
 Q_SIGNALS:
     void connectBrowsersRequested();

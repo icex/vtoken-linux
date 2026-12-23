@@ -10,6 +10,7 @@
 #include <QUrl>
 
 #include <functional>
+#include <optional>
 
 namespace vtoken {
 
@@ -25,6 +26,11 @@ struct HttpRequest {
     QByteArray contentType;
     QByteArray accept;
     QByteArray authorization;
+
+    std::optional<CoreOptions::Duration> timeout; ///< if the usual one is too short
+    /// For a call after which the user has something to do. By the time of the
+    /// next one the connection may have died without anybody noticing.
+    bool closeConnection = false;
 };
 
 struct HttpAnswer {
@@ -43,6 +49,7 @@ class HttpClient : public QObject
 public:
     using Callback = std::function<void(HttpAnswer)>;
 
+    /// `timeout` is the time without a byte from the server.
     HttpClient(const Settings &settings, CoreOptions::Duration timeout);
 
     /// Calls back later, never from inside this function. If `context` is

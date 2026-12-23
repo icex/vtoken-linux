@@ -49,9 +49,9 @@ private:
     void poll();
     void finish(const WebSign::Decision &decision);
     void loadCertificates();
-    void fail(Problem problem);
+    void fail(Problem problem, const QString &explanation = {});
     void stop();
-    void setPhase(LoginState::Phase phase, Problem problem = Problem::None);
+    void setPhase(LoginState::Phase phase, Problem problem = Problem::None, const QString &explanation = {});
     void setState(LoginState state);
 
     Settings &m_settings;

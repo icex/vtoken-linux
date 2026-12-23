@@ -50,6 +50,8 @@ QByteArray sign(const QByteArray &digest, const QString &keyFile)
 
 } // namespace
 
+Q_DECLARE_METATYPE(Answer)
+
 class OddServerTest : public QObject
 {
     Q_OBJECT
@@ -66,6 +68,12 @@ private:
         QVERIFY2(m_app->agent().start(&error), qPrintable(error));
     }
 
+    /// Of what pkcs1Request() asks for.
+    QByteArray goodSignature() const
+    {
+        return sign(QCryptographicHash::hash("something", QCryptographicHash::Sha256), m_pki.filePath(u"user.key"_s));
+    }
+
     /// Whether the user got in.
     bool signIn()
     {
@@ -79,6 +87,29 @@ private:
     QByteArray keyId() const
     {
         return QCryptographicHash::hash(Sandbox::read(m_pki.filePath(u"user.der"_s)), QCryptographicHash::Sha256);
+    }
+
+    static Answer answerWith(const QJsonObject &body, int status = 200)
+    {
+        return {.status = status, .body = QJsonDocument(body).toJson(QJsonDocument::Compact)};
+    }
+
+    Answer usual(const QString &call) const
+    {
+        return call == u"download" ? Answer{.body = QByteArray(256, '\0')} : answerWith(m_server->usual(call));
+    }
+
+    /// webSIGN does not accept a code.
+    static Answer refusal(const QString &errorCode)
+    {
+        return answerWith({{u"response"_s, QJsonObject{{u"authorizationSucceded"_s, false}, {u"errorCode"_s, errorCode}}}});
+    }
+
+    /// What webSIGN's web app would show to its user. It can come with any answer.
+    static Answer notification(const char *kind, const QString &text)
+    {
+        return answerWith({{u"notifications"_s, QJsonObject{{QLatin1StringView(kind), QJsonArray{text}}}},
+                           {u"response"_s, QJsonValue::Null}});
     }
 
     /// For a warning in the log that names what was wrong.
@@ -195,11 +226,18 @@ private Q_SLOTS:
         QVERIFY(m_server->last(u"token"_s).body.endsWith("&client_id=the-account"));
     }
 
+    void rememberedAccountIsRefused_data()
+    {
+        QTest::addColumn<int>("status");
+        QTest::newRow("as OAuth does it") << 400;
+        QTest::newRow("by falling over it") << 500;
+    }
     void rememberedAccountIsRefused()
     {
+        QFETCH(const int, status);
         Sandbox::writeSettings(m_server->root(), m_pki.filePath(u"tls-ca.pem"_s), u"deleted-account"_s);
-        m_server->answer(u"device"_s, {Answer{.status = 400, .body = R"({"error":"invalid_client"})"},
-                                       Answer{.body = QJsonDocument(m_server->usual(u"device"_s)).toJson()}});
+        m_server->answer(u"device"_s, {Answer{.status = status, .body = R"({"error":"invalid_client"})"},
+                                       usual(u"device"_s)});
         startApp();
         QVERIFY(signIn());
         QCOMPARE(m_server->count(u"device"_s), 2);
@@ -219,6 +257,66 @@ private Q_SLOTS:
         m_server->answerAsUsual();
         QVERIFY(signIn());
         QVERIFY(!m_server->last(u"certificates"_s).headers.contains("cookie"));
+    }
+
+    /// While the user does something else a connection can die without anybody
+    /// noticing, and the next request would go nowhere.
+    void noConnectionWaitsForTheUser()
+    {
+        QJsonObject byEmail = m_server->usual(u"signingParams"_s);
+        byEmail.insert(u"authorizationMechanism"_s, u"OTP over email"_s);
+        m_server->answer(u"signingParams"_s, byEmail);
+        m_server->answer(u"authorize"_s, {refusal(u"authorization_failed"_s), usual(u"authorize"_s)});
+        startApp();
+        QVERIFY(signIn());
+        const ModuleClient client(pkcs1Request(keyId()));
+        QTRY_VERIFY(m_app->asksForCode());
+        m_app->agent().resendCode(m_app->prompt().id);
+        QTRY_COMPARE(m_server->count(u"resendAuthorizationCode"_s), 1);
+        QTRY_VERIFY(m_app->prompt().canResend);
+        m_app->enter("000000");
+        QTRY_VERIFY(m_app->prompt().problem == Problem::WrongCode);
+        m_app->enter("123456");
+        QTRY_COMPARE(m_server->count(u"download"_s), 1);
+
+        const QStringList thenTheUser = {u"certificates"_s, u"signingParams"_s, u"resendAuthorizationCode"_s,
+                                         u"authorize"_s, u"download"_s};
+        for (qsizetype i = 0; i < m_server->requests.size(); ++i) {
+            const OddServer::Request &request = m_server->requests.at(i);
+            const bool closes = request.headers.value("connection").toLower() == "close";
+            QVERIFY2(closes == thenTheUser.contains(request.call), qPrintable(request.call));
+            if (closes && i + 1 < m_server->requests.size())
+                QVERIFY2(request.connection != m_server->requests.at(i + 1).connection, qPrintable(request.call));
+        }
+    }
+
+    /// webSIGN may have to send an SMS or to wait for others, so it gets more
+    /// time than during the sign-in.
+    void patience()
+    {
+        CoreOptions options = TestApp::quickOptions();
+        QCOMPARE(options.apiTransfer, std::chrono::seconds(100)); // like the original
+        options.transfer = std::chrono::milliseconds(300);
+        options.apiTransfer = std::chrono::milliseconds(1500);
+        for (const QString &call : {u"certificates"_s, u"sign"_s, u"authorize"_s, u"download"_s}) {
+            Answer slow = usual(call);
+            slow.delay = 700;
+            m_server->answer(call, {slow});
+        }
+        startApp(options);
+        QVERIFY(signIn());
+        const ModuleClient client(pkcs1Request(keyId()));
+        QTRY_VERIFY(m_app->asksForCode());
+        m_app->enter("123456");
+        QTRY_COMPARE(m_app->prompt().phase, PromptPhase::Failed);
+        QCOMPARE(m_app->prompt().problem, Problem::ServerError); // zeros are no signature, but they have arrived
+
+        m_app->agent().signOut();
+        Answer silent = usual(u"appConfig"_s);
+        silent.delay = 700;
+        m_server->answer(u"appConfig"_s, {silent});
+        QVERIFY(!signIn());
+        QCOMPARE(m_app->agent().login().problem, Problem::NoConnection);
     }
 
     // --- polling -----------------------------------------------------------------
@@ -403,9 +501,7 @@ private Q_SLOTS:
             m_app->enter("123456");
         }
         QTRY_COMPARE(client.status(), int(VTK_ERR_FAILED));
-        const QStringList needed = {u"CreateSession"_s, u"uploadjson"_s, u"authorize"_s};
-        QCOMPARE(m_app->prompt().problem,
-                 needed.contains(call) ? Problem::ServerError : Problem::CertificateMismatch);
+        QCOMPARE(m_app->prompt().problem, Problem::ServerError);
     }
 
     void whatWasWrong_data()
@@ -504,26 +600,25 @@ private Q_SLOTS:
     void signatures_data()
     {
         QTest::addColumn<QByteArray>("signature");
-        QTest::addColumn<bool>("isGood");
-        QTest::addColumn<QString>("warning");
-        const QString key = m_pki.filePath(u"user.key"_s);
-        const QByteArray good = sign(QCryptographicHash::hash("something", QCryptographicHash::Sha256), key);
-        const QByteArray other = sign(QCryptographicHash::hash("something else", QCryptographicHash::Sha256), key);
+        QTest::addColumn<QString>("warning"); // unless it is good
+        const QByteArray good = goodSignature();
+        const QByteArray other = sign(QCryptographicHash::hash("something else", QCryptographicHash::Sha256),
+                                      m_pki.filePath(u"user.key"_s));
         QByteArray altered = good;
         altered[100] = char(~altered.at(100));
-        const QString byNobody = u"was made with the key of none of the certificates"_s;
-        QTest::newRow("good") << good << true << QString();
-        QTest::newRow("altered") << altered << false << byNobody;
-        QTest::newRow("empty") << QByteArray() << false << byNobody;
-        QTest::newRow("too short") << good.first(255) << false << byNobody;
-        QTest::newRow("too long") << good + '\0' << false << byNobody;
-        QTest::newRow("of something else") << other << false << u"but over something else or with another salt"_s;
+        QTest::newRow("good") << good << QString();
+        QTest::newRow("altered") << altered << u"was made with the key of none of the certificates"_s;
+        QTest::newRow("empty") << QByteArray() << u"no signature but 0 bytes"_s;
+        QTest::newRow("too short") << good.first(255) << u"no signature but 255 bytes"_s;
+        QTest::newRow("too long") << good + '\0' << u"no signature but 257 bytes"_s;
+        QTest::newRow("a text") << QByteArray("Try again later.") << u"no signature but 16 bytes: Try again later."_s;
+        QTest::newRow("of something else") << other << u"but over something else or with another salt"_s;
     }
     void signatures()
     {
         QFETCH(const QByteArray, signature);
-        QFETCH(const bool, isGood);
         QFETCH(const QString, warning);
+        const bool isGood = warning.isEmpty();
         m_server->answer(u"download"_s, {Answer{.body = signature}});
         startApp();
         QVERIFY(signIn());
@@ -533,7 +628,168 @@ private Q_SLOTS:
         QTRY_VERIFY(m_app->asksForCode());
         m_app->enter("123456");
         QTRY_COMPARE(client.status(), int(isGood ? VTK_OK : VTK_ERR_FAILED));
-        QCOMPARE(m_app->prompt().problem, isGood ? Problem::None : Problem::CertificateMismatch);
+        QCOMPARE(m_app->prompt().problem, isGood ? Problem::None : Problem::ServerError);
+    }
+
+    // --- errors --------------------------------------------------------------------
+
+    void codeMeetsAnError_data()
+    {
+        QTest::addColumn<int>("status");
+        QTest::addColumn<bool>("isFirstTry");
+        QTest::addColumn<Problem>("problem");
+        QTest::addColumn<int>("sessions"); // one more than before if there is another try in a new one, or 0 if it is over
+        QTest::newRow("400, perhaps a wrong code") << 400 << true << Problem::WrongCode << 2;
+        QTest::newRow("403, forbidden") << 403 << true << Problem::ServerError << 0;
+        QTest::newRow("403, forbidden, later") << 403 << false << Problem::ServerError << 0;
+        QTest::newRow("404, the session is gone") << 404 << true << Problem::ServerError << 2;
+        QTest::newRow("424, others have failed") << 424 << true << Problem::ServerError << 1;
+        QTest::newRow("429, too many requests") << 429 << true << Problem::ServerError << 1;
+        QTest::newRow("500") << 500 << true << Problem::ServerError << 0;
+        QTest::newRow("500, no second try in a session") << 500 << false << Problem::ServerError << 2;
+    }
+    void codeMeetsAnError()
+    {
+        QFETCH(const int, status);
+        QFETCH(const bool, isFirstTry);
+        QFETCH(const Problem, problem);
+        QFETCH(const int, sessions);
+        QList<Answer> answers = {Answer{.status = status, .body = R"({"error":"whatever"})"}, usual(u"authorize"_s)};
+        if (!isFirstTry)
+            answers.prepend(refusal(u"authorization_failed"_s));
+        m_server->answer(u"authorize"_s, answers);
+        m_server->answer(u"download"_s, {Answer{.body = goodSignature()}});
+        startApp();
+        QVERIFY(signIn());
+        ModuleClient client(pkcs1Request(keyId()));
+        QTRY_VERIFY(m_app->asksForCode());
+        if (!isFirstTry) {
+            m_app->enter("000000");
+            QTRY_COMPARE(m_app->prompt().problem, Problem::WrongCode);
+        }
+        const int left = m_app->prompt().attemptsLeft;
+        m_app->enter("123456");
+        if (sessions == 0) {
+            QTRY_COMPARE(client.status(), int(VTK_ERR_FAILED));
+            QCOMPARE(m_app->prompt().problem, problem);
+            return;
+        }
+        QTRY_VERIFY(m_app->prompt().attemptsLeft < left && m_app->asksForCode());
+        QCOMPARE(m_app->prompt().problem, problem);
+        QCOMPARE(m_server->count(u"CreateSession"_s), sessions);
+        m_app->enter("123456"); // it was not wrong
+        QTRY_COMPARE(client.status(), int(VTK_OK));
+    }
+
+    /// webSIGN has a reason, and says so in words.
+    void explanations_data()
+    {
+        QTest::addColumn<QString>("call");
+        QTest::addColumn<Answer>("answer");
+        QTest::addColumn<QString>("explanation");
+        const QString text = u"Your subscription has no signatures left."_s;
+        for (const char *call : {"CreateSession", "uploadjson", "sign", "authorize", "download"})
+            QTest::addRow("%s", call) << QString::fromLatin1(call) << notification("errorNotifications", text) << text;
+        QTest::newRow("forbidden") << u"CreateSession"_s << answerWith({{u"error"_s, text}}, 403) << text;
+        QTest::newRow("forbidden code") << u"authorize"_s << answerWith({{u"error"_s, text}}, 403) << text;
+        QTest::newRow("only a warning") << u"uploadjson"_s << notification("warningNotifications", text) << QString();
+        QTest::newRow("a key for a text of the web app")
+            << u"sign"_s << notification("errorNotifications", u"notification.process"_s) << QString();
+        QTest::newRow("another error") << u"CreateSession"_s << answerWith({{u"error"_s, text}}, 500) << QString();
+        QTest::newRow("tricky") << u"sign"_s << notification("errorNotifications", u"No\n more \u202E"_s + QString(500, u'x'))
+                                << QString(u"No more "_s + QString(92, u'x') + u'…' + QString(99, u'x'));
+        QTest::newRow("strange") << u"sign"_s
+                                 << answerWith({{u"notifications"_s, QJsonObject{{u"errorNotifications"_s, QJsonArray{7}}}}})
+                                 << QString();
+    }
+    void explanations()
+    {
+        QFETCH(const QString, call);
+        QFETCH(const Answer, answer);
+        QFETCH(const QString, explanation);
+        m_server->answer(call, {answer});
+        startApp();
+        QVERIFY(signIn());
+        ModuleClient client(pkcs1Request(keyId()));
+        QVERIFY(waitFor([&] { return client.isOver() || m_app->asksForCode(); }));
+        if (m_app->asksForCode()) // not if webSIGN has refused already
+            m_app->enter("123456");
+        QTRY_COMPARE(client.status(), int(VTK_ERR_FAILED));
+        QCOMPARE(m_app->prompt().problem, Problem::ServerError);
+        QCOMPARE(m_app->prompt().explanation, explanation);
+    }
+
+    void explanationsAreLogged()
+    {
+        m_server->answer(u"sign"_s, {notification("warningNotifications", u"notification.rekeyMessage 123456"_s)});
+        startApp();
+        QVERIFY(signIn());
+        expectWarning(u"^webSIGN says, warningNotifications: notification.rekeyMessage <6 characters>$"_s);
+        const ModuleClient client(pkcs1Request(keyId()));
+        QTRY_VERIFY(m_app->asksForCode()); // it was only a warning
+        QCOMPARE(m_app->prompt().explanation, QString());
+    }
+
+    void explanationWhileSigningIn()
+    {
+        const QString text = u"This account is closed."_s;
+        m_server->answer(u"certificates"_s, {answerWith({{u"error"_s, text}}, 403)});
+        startApp();
+        QVERIFY(!signIn());
+        QCOMPARE(m_app->agent().login().problem, Problem::ServerError);
+        QCOMPARE(m_app->agent().login().explanation, text);
+        m_server->answerAsUsual();
+        QVERIFY(signIn());
+        QCOMPARE(m_app->agent().login().explanation, QString());
+    }
+
+    void explanationOfAFailedResend()
+    {
+        QJsonObject byEmail = m_server->usual(u"signingParams"_s);
+        byEmail.insert(u"authorizationMechanism"_s, u"OTP over email"_s);
+        m_server->answer(u"signingParams"_s, byEmail);
+        const QString text = u"Please wait a minute."_s;
+        m_server->answer(u"resendAuthorizationCode"_s, {notification("errorNotifications", text), Answer{}});
+        startApp();
+        QVERIFY(signIn());
+        const ModuleClient client(pkcs1Request(keyId()));
+        QTRY_VERIFY(m_app->asksForCode());
+        m_app->agent().resendCode(m_app->prompt().id);
+        QTRY_COMPARE(m_app->prompt().problem, Problem::ResendFailed);
+        QCOMPARE(m_app->prompt().explanation, text);
+        m_app->agent().resendCode(m_app->prompt().id);
+        QTRY_COMPARE(m_app->prompt().problem, Problem::None);
+        QCOMPARE(m_app->prompt().explanation, QString());
+    }
+
+    // --- the end of the access token -------------------------------------------------
+
+    /// webSIGN decides whether it still accepts it. The user may have typed the
+    /// code already.
+    void tokenExpiresDuringASignature()
+    {
+        QJsonObject token = m_server->usual(u"token"_s);
+        token.insert(u"expires_in"_s, 1);
+        m_server->answer(u"token"_s, token);
+        m_server->answer(u"download"_s, {Answer{.body = goodSignature()}});
+        startApp();
+        QVERIFY(signIn());
+        ModuleClient first(pkcs1Request(keyId()));
+        ModuleClient second(pkcs1Request(keyId()));
+        QTRY_VERIFY(m_app->asksForCode());
+        const quint64 prompt = m_app->prompt().id;
+        QTest::qWait(1500);
+        QCOMPARE(m_app->prompt().id, prompt);
+        QCOMPARE(m_app->loginPhase(), LoginPhase::SignedIn);
+        m_app->enter("123456");
+        QTRY_VERIFY(first.isOver() || second.isOver());
+        QCOMPARE(first.isOver() ? first.status() : second.status(), int(VTK_OK));
+
+        // For the next one the user has to sign in again.
+        QTRY_COMPARE(m_app->loginPhase(), LoginPhase::Idle);
+        QVERIFY(!first.isOver() || !second.isOver());
+        QCOMPARE(m_app->agent().login().requester, QCoreApplication::applicationName());
+        QCOMPARE(m_server->count(u"CreateSession"_s), 1);
     }
 };
 

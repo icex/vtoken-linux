@@ -154,15 +154,23 @@ One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
    that could not be checked (`ServerError`, still in phase `EnterCode`) are
    tried again in the same session; when the session allows no more tries, a new
    one is opened; and if the documents cannot be authorized, the request fails.
-   A status in the 400s, or any HTTP error after the first try, also counts as a
-   wrong code and leads to a new session.
+   HTTP errors are probably not about the code. After 424 and 429 it can be
+   tried again in the same session; after any other status in the 400s, or any
+   error after the first try, in a new one. Only 400 is called a wrong code. 403
+   and errors of the server at the first try end the request.
 7. Download the signature and verify it with the requested certificate's public
    key before handing it out. The request does not tell webSIGN which
-   certificate to use, so a mismatch is possible in principle; it is reported as
-   `CertificateMismatch` and the log says which certificate matched, if any.
+   certificate to use, so a mismatch is possible in principle. If another of the
+   certificates made it, that is reported as `CertificateMismatch`, and the log
+   says which one; anything else is a `ServerError`.
 
 - HTTP 401 or 409 at any step: drop the access token, take the popup away, sign
   in as in step 2, restart the request. The second time the request fails.
+- When the access token's lifetime is over, the user counts as signed out, but
+  not before the request that is being served has ended. The code may have been
+  typed already, and webSIGN decides whether it still accepts the token.
+- When webSIGN gives a reason in words, the popup shows that instead of our own
+  text; see "Messages for the user" below.
 - The popup gives up 5 minutes after the code prompt appeared; "Resend" starts
   the 5 minutes again. The program gets `VTK_ERR_FAILED`.
 - If the program hangs up, the popup closes.
@@ -264,6 +272,13 @@ Every request carries
 
 Redirects are not followed; cookies are kept until sign-out or exit.
 
+The user is busy after some calls: with the code after `signingParams`,
+`resendAuthorizationCode` and a refused `authorize`, or with something else after
+`certificates/get` and `download`. These are sent with `Connection: close`, as by
+the original, because until the next call the connection can die without anybody
+noticing. Without a byte from webSIGN the app gives up after 30 s during the
+sign-in, and after 100 s in the API, as the original does.
+
 **Configuration**: `GET {root}/assets/data/appConfig.json` → `apiUrl`,
 `authorizationServerUrl` (and more).
 
@@ -278,7 +293,7 @@ the update, and the server decides anyway (427).
   with an empty body. With a remembered client id, `client_id=<id>` replaces
   `group_id`. → `device_code`, `user_code`, `verification_uri`,
   `verification_uri_complete`, `expires_in`; `interval` is missing, use 5 s. If
-  the remembered client id is refused, forget it and use the group id.
+  that fails with the remembered client id, use the group id.
 - `POST {auth}/oauth2/token`, form encoded: `grant_type=urn:ietf:params:oauth:grant-type:device_code`,
   `device_code`, and `group_id` or `client_id` as above. 400 with `error`
   `authorization_pending` → keep polling; `slow_down` → 5 s longer interval;
@@ -312,6 +327,13 @@ way.
 | `invalid_files` | these files cannot be authorized |
 
 Any other code is taken for a wrong code, and logged.
+
+**Messages for the user**: an answer, also one with status 200, can have
+`"notifications":{"errorNotifications":["…"],"warningNotifications":[…],…}` next
+to `response`. webSIGN's web app shows them, and also the `error` of a 403. They
+are texts, or keys of texts in the web app. All of them are logged. An error that
+reads like a sentence is shown to the user, and a call that has nothing to return
+(`sign`, `resendAuthorizationCode`) has failed if there is one.
 
 HTTP errors carry `{"error":"<text>"}`, which is logged. 401: sign in again. 404:
 not found. 409: another session has taken over and ended this one, sign in

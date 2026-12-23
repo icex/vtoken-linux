@@ -261,7 +261,7 @@ private Q_SLOTS:
             m_app->enter("000000");
             QTRY_COMPARE(m_app->prompt().attemptsLeft, left);
         }
-        // The program knows at once, the user as soon as he looks.
+        // The program knows at once, the user after a look at the popup.
         QTRY_COMPARE(client.status(), int(VTK_ERR_FAILED));
         QCOMPARE(m_app->prompt().phase, Phase::Failed);
         QCOMPARE(m_app->prompt().problem, Problem::WrongCode);
@@ -549,7 +549,7 @@ private Q_SLOTS:
     void silentServer()
     {
         CoreOptions options = TestApp::quickOptions();
-        options.transfer = std::chrono::milliseconds(1000);
+        options.apiTransfer = std::chrono::milliseconds(1000);
         startApp(options);
         configure(u"delay_ms"_s, QJsonObject{{u"uploadjson"_s, 4000}});
         ModuleClient client(pkcs1Request(m_key));
@@ -636,16 +636,16 @@ private Q_SLOTS:
 
     void expiredToken()
     {
-        configure(u"token_lifetime"_s, 4);
+        configure(u"token_lifetime"_s, 2);
         startApp();
-        ModuleClient client(pkcs1Request(m_key));
-        QTRY_VERIFY(m_app->asksForCode());
-        // Nobody has to run into a 401 first.
-        const int calls = m_server.count("authorize");
         QTRY_COMPARE(m_app->loginPhase(), LoginState::Phase::Idle);
-        QVERIFY(!m_app->agent().prompt());
         QCOMPARE(m_app->agent().certificates().size(), 1);
-        QCOMPARE(m_server.count("authorize"), calls);
+
+        // No program has to run into a 401 first.
+        ModuleClient client(pkcs1Request(m_key));
+        QTRY_VERIFY(!m_app->signInCalls.isEmpty());
+        QVERIFY(!m_app->agent().prompt());
+        QCOMPARE(m_server.count("CreateSession"), 0);
 
         configure(u"token_lifetime"_s, 3600);
         QVERIFY(m_app->signIn(m_server));

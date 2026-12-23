@@ -35,6 +35,7 @@ private Q_SLOTS:
     void cannotStartASecondSignIn();
     void saysWhatWentWrong_data();
     void saysWhatWentWrong();
+    void showsWebSignsOwnExplanation();
     void saysWhoIsSignedIn();
     void saysThatNobodyHasToSignInNow();
     void saysWhoIsWaiting();
@@ -200,6 +201,17 @@ void TestLoginWindow::saysWhatWentWrong()
     state.phase = Phase::Connecting;
     m_agent->setLogin(state);
     QCOMPARE(text("signInProblem"), QString());
+}
+
+void TestLoginWindow::showsWebSignsOwnExplanation()
+{
+    LoginState state;
+    state.phase = Phase::Failed;
+    state.problem = Problem::ServerError;
+    state.explanation = QStringLiteral("This account is <b>closed</b>.");
+    m_agent->setLogin(state);
+    QCOMPARE(text("signInProblem"), QStringLiteral("Message from webSIGN: This account is <b>closed</b>."));
+    QCOMPARE(find<QLabel>("signInProblem")->textFormat(), Qt::PlainText);
 }
 
 void TestLoginWindow::saysWhoIsSignedIn()

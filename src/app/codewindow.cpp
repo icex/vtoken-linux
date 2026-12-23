@@ -79,6 +79,9 @@ bool expires(CodePrompt::Method method)
 /// What was wrong with the last try, or why the request is over.
 QString problemText(const CodePrompt &prompt)
 {
+    if (!prompt.explanation.isEmpty())
+        return i18nc("@info %1 is webSIGN's own explanation of a problem", "Message from webSIGN: %1",
+                     prompt.explanation);
     switch (prompt.problem) {
     case Problem::None:
         return {};
@@ -133,6 +136,7 @@ CodeWindow::CodeWindow(Agent &agent, QWidget *parent)
     setObjectName(QStringLiteral("codeWindow"));
 
     m_pages = new QStackedWidget;
+    m_pages->setFixedWidth(ContentWidth); // or a long text would make the window wider instead of higher
     m_pages->setMinimumHeight(PageHeight);
     m_pages->addWidget(m_preparingPage = createPreparingPage());
     m_pages->addWidget(m_codePage = createCodePage());
@@ -247,6 +251,7 @@ QWidget *CodeWindow::createCodePage()
     m_checkingDots = new BusyDots(20);
     m_problemText = new SignalLabel(KColorScheme::NegativeText);
     m_problemText->setObjectName(QStringLiteral("problemText"));
+    m_problemText->setTextFormat(Qt::PlainText);
     centered(m_problemText, 14);
     auto *outcome = new QWidget;
     outcome->setMinimumHeight(40); // two lines, so that nothing moves when they appear
@@ -281,6 +286,7 @@ QWidget *CodeWindow::createFailedPage()
     m_failureIcon->setIcon(QIcon::fromTheme(QStringLiteral("dialog-error")));
     m_failureText = centered(new QLabel, 16);
     m_failureText->setObjectName(QStringLiteral("failureText"));
+    m_failureText->setTextFormat(Qt::PlainText);
     m_retryText = new SignalLabel(KColorScheme::InactiveText);
     centered(m_retryText, 14);
     m_retryText->setTextFormat(Qt::PlainText);

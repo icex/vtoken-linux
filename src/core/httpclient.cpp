@@ -67,7 +67,7 @@ void HttpClient::send(const HttpRequest &request, QObject *context, Callback don
     message.setSslConfiguration(m_tls);
     message.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     message.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    message.setTransferTimeout(int(m_timeout.count()));
+    message.setTransferTimeout(int(request.timeout.value_or(m_timeout).count()));
     message.setRawHeader("User-Agent", m_userAgent);
     message.setRawHeader("X-Machine-Id", m_machineId);
     const std::pair<const char *, QByteArray> headers[] = {
@@ -76,6 +76,8 @@ void HttpClient::send(const HttpRequest &request, QObject *context, Callback don
         if (!value.isEmpty())
             message.setRawHeader(header, value);
     }
+    if (request.closeConnection)
+        message.setRawHeader("Connection", "close");
 
     // What is sent may contain a code. Qt's upload shares these bytes, so they
     // are overwritten there too as soon as the transfer is over.

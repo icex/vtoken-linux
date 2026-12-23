@@ -48,6 +48,7 @@ JsonFields::JsonFields(const QByteArray &body)
     else
         m_error = QStringLiteral("no JSON but: ") + loggable(body);
 
+    m_notifications = m_root[u"notifications"].toObject();
     if (const QJsonValue wrapped = m_root[u"response"]; wrapped.isObject() || wrapped.isArray())
         m_root = wrapped;
 }

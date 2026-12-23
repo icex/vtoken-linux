@@ -18,7 +18,7 @@ CoreAgent::CoreAgent(const CoreOptions &options, QObject *parent)
     connect(&m_signIn, &SignIn::succeeded, &m_queue, &SigningQueue::beginSession);
     connect(&m_webSign, &WebSign::accessTokenExpired, this, [this] {
         qCInfo(lcCore, "The access token has expired");
-        endSession();
+        m_queue.endSessionWhenIdle();
     });
     connect(&m_queue, &SigningQueue::unauthorized, this, &CoreAgent::endSession);
     connect(&m_queue, &SigningQueue::updateRequired, &m_signIn, &SignIn::requireUpdate);

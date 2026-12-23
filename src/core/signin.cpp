@@ -31,7 +31,7 @@ void SignIn::start()
     setPhase(Phase::Connecting);
     m_webSign.loadConfiguration(m_settings.rootUrl(), m_attempt.get(), [this](const auto &reply) {
         if (!reply)
-            return fail(reply.problem);
+            return fail(reply.problem, reply.explanation);
         m_webSign.setConfiguration(reply.value);
         checkVersion();
     });
@@ -53,10 +53,11 @@ void SignIn::invite(const QString &clientId)
     m_webSign.invite(clientId, m_attempt.get(), [this, clientId](const auto &reply) {
         if (reply)
             return waitForApproval(reply.value);
-        if (clientId.isEmpty() || reply.status / 100 != 4 || reply.problem == Problem::UpdateRequired)
-            return fail(reply.problem);
-        // An account that no longer exists would otherwise lock the user out.
-        qCWarning(lcCore, "The remembered account is refused, signing in without it");
+        if (clientId.isEmpty() || reply.status == 0 || reply.problem == Problem::UpdateRequired)
+            return fail(reply.problem, reply.explanation);
+        // An account that no longer exists would otherwise lock the user out,
+        // and who knows which error that is.
+        qCWarning(lcCore, "No sign-in with the remembered account, trying without it");
         invite({});
     });
 }
@@ -92,7 +93,7 @@ void SignIn::poll()
             return finish(reply.value);
         // The network may come back while the user is still busy approving.
         if (!reply && reply.problem != Problem::NoConnection)
-            return fail(reply.problem);
+            return fail(reply.problem, reply.explanation);
         if (reply.value.state == WebSign::Decision::SlowDown)
             m_pollInterval += m_options.pollInterval;
         pollLater();
@@ -111,7 +112,7 @@ void SignIn::finish(const WebSign::Decision &decision)
     const QUrl root = decision.root.isEmpty() ? m_settings.rootUrl() : decision.root;
     m_webSign.loadConfiguration(root, m_attempt.get(), [this](const auto &reply) {
         if (!reply)
-            return fail(reply.problem);
+            return fail(reply.problem, reply.explanation);
         m_webSign.setConfiguration(reply.value);
         loadCertificates();
     });
@@ -121,7 +122,7 @@ void SignIn::loadCertificates()
 {
     m_webSign.loadCertificates(m_attempt.get(), [this](const auto &reply) {
         if (!reply)
-            return fail(reply.problem);
+            return fail(reply.problem, reply.explanation);
         m_wallet.replace(reply.value, [this] {
             if (m_wallet.token().isEmpty())
                 return fail(Problem::NoCertificate);
@@ -156,13 +157,13 @@ void SignIn::requireUpdate()
     Q_EMIT changed();
 }
 
-void SignIn::fail(Problem problem)
+void SignIn::fail(Problem problem, const QString &explanation)
 {
     qCWarning(lcCore, "Sign-in failed: %s", problemName(problem));
     stop();
     if (problem == Problem::UpdateRequired)
         m_state.update.need = UpdateNotice::Need::Required;
-    setPhase(Phase::Failed, problem);
+    setPhase(Phase::Failed, problem, explanation);
 }
 
 void SignIn::stop()
@@ -173,11 +174,12 @@ void SignIn::stop()
     m_webSign.dropAccessToken();
 }
 
-void SignIn::setPhase(Phase phase, Problem problem)
+void SignIn::setPhase(Phase phase, Problem problem, const QString &explanation)
 {
     LoginState state;
     state.phase = phase;
     state.problem = problem;
+    state.explanation = explanation;
     setState(state);
 }
 

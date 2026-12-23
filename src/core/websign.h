@@ -21,6 +21,7 @@ struct Reply {
     T value = {};
     Problem problem = Problem::None;
     int status = 0; ///< HTTP status, 0 without an answer
+    QString explanation; ///< of the problem, by webSIGN and for the user; usually empty
 
     explicit operator bool() const { return problem == Problem::None; }
     /// Whether the user has to sign in again. 409 means that this session ended
@@ -121,10 +122,13 @@ private:
     template<typename T>
     void call(const HttpRequest &request, QObject *context, const Read<T> &read, const Callback<T> &done);
 
-    HttpRequest apiGet(const QByteArray &path, const QString &id = {}) const;
-    HttpRequest apiPost(const QByteArray &path, const QJsonObject &body) const;
+    /// What follows a call: the next one, or first the user, who takes time.
+    enum class Then { NextCall, User };
+    HttpRequest apiGet(Then then, const QByteArray &path, const QString &id = {}) const;
+    HttpRequest apiPost(Then then, const QByteArray &path, const QJsonObject &body) const;
     Decision takeAccessToken(JsonFields &answer);
 
+    const CoreOptions::Duration m_apiTimeout;
     HttpClient m_http;
     std::optional<Configuration> m_configuration;
     QByteArray m_account; ///< "group_id=…" or "client_id=…", as in the invitation

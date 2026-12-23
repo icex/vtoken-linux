@@ -123,6 +123,10 @@ void SigningQueue::refuseProcess(pid_t pid)
 
 void SigningQueue::serveNext()
 {
+    if (m_isTimeUp && !isServing()) {
+        Q_EMIT unauthorized();
+        return;
+    }
     while (m_hasSession && !isServing() && !m_requests.isEmpty()) {
         // It was there when the request came, but that may have been before
         // the sign-in.
@@ -202,9 +206,16 @@ void SigningQueue::beginSession()
     serveNext();
 }
 
+void SigningQueue::endSessionWhenIdle()
+{
+    m_isTimeUp = true;
+    serveNext();
+}
+
 void SigningQueue::endSession()
 {
     m_hasSession = false;
+    m_isTimeUp = false;
     if (isServing()) {
         if (m_requests.first().wasInterrupted) {
             // It has had a new session, and that did not help.
@@ -247,6 +258,7 @@ void SigningQueue::refuseSignIn()
 void SigningQueue::clear()
 {
     m_hasSession = false;
+    m_isTimeUp = false;
     m_job.reset();
     m_usedCode = {};
     answerAll(VTK_ERR_NO_TOKEN, "the user has signed out");

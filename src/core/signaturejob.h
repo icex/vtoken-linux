@@ -35,7 +35,7 @@ public:
     void submitCode(const QString &typed);
     void resendCode();
     /// Emits failed().
-    void fail(Problem problem);
+    void fail(Problem problem, const QString &explanation = {});
 
 Q_SIGNALS:
     void promptChanged();
@@ -54,14 +54,15 @@ private:
     void upload();
     void sign();
     void askForCode();
-    void enterCode(Problem problem);
+    void enterCode(Problem problem, const QString &explanation = {});
     void judge(const Reply<WebSign::Verdict> &reply);
-    void refuseCode(Problem problem);
+    void judgeError(const Reply<WebSign::Verdict> &reply, bool sessionWasFresh);
+    void refuseCode(Problem problem, const QString &explanation = {});
     void download();
-    void check(const QByteArray &signature);
+    void check(const Reply<QByteArray> &signature);
 
     void restartClock();
-    void setPhase(CodePrompt::Phase phase, Problem problem = Problem::None);
+    void setPhase(CodePrompt::Phase phase, Problem problem = Problem::None, const QString &explanation = {});
     template<typename T>
     bool isFinal(const Reply<T> &reply);
     template<typename T>

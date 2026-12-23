@@ -48,6 +48,7 @@ private Q_SLOTS:
     void sendsAnotherCodeOnlyIfThatIsPossible();
     void countsDown();
     void asksAgainForACodeThatWasNotChecked();
+    void showsWebSignsOwnExplanation();
     void explainsFailures_data();
     void explainsFailures();
     void warnsWhenAnafHasGivenUp_data();
@@ -445,6 +446,22 @@ void TestCodeWindow::asksAgainForACodeThatWasNotChecked()
     show(prompt);
     QVERIFY(find<QLineEdit>("codeField")->isEnabled());
     QCOMPARE(text("problemText"), QStringLiteral("webSIGN could not check the code. Please try again."));
+}
+
+void TestCodeWindow::showsWebSignsOwnExplanation()
+{
+    CodePrompt prompt = examplePrompt(Phase::EnterCode);
+    prompt.problem = Problem::ServerError;
+    prompt.explanation = QStringLiteral("Your subscription has <b>ended</b>.");
+    const QString message = QStringLiteral("Message from webSIGN: Your subscription has <b>ended</b>.");
+    show(prompt);
+    QCOMPARE(text("problemText"), message);
+    QCOMPARE(find<QLabel>("problemText")->textFormat(), Qt::PlainText);
+
+    prompt.phase = Phase::Failed;
+    m_agent->setPrompt(prompt);
+    QCOMPARE(text("failureText"), message);
+    QCOMPARE(find<QLabel>("failureText")->textFormat(), Qt::PlainText);
 }
 
 void TestCodeWindow::warnsWhenAnafHasGivenUp_data()

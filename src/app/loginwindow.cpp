@@ -79,9 +79,12 @@ void LoginWindow::setTurnedAway(const QString &program)
     updateEverything();
 }
 
-QString LoginWindow::problemText(Problem problem)
+QString LoginWindow::problemText(const LoginState &state)
 {
-    switch (problem) {
+    if (!state.explanation.isEmpty())
+        return i18nc("@info %1 is webSIGN's own explanation of a problem", "Message from webSIGN: %1",
+                     state.explanation);
+    switch (state.problem) {
     case Problem::NoConnection:
         return i18nc("@info", "webSIGN cannot be reached. Please check your internet connection.");
     case Problem::NoCertificate:
@@ -171,6 +174,7 @@ QWidget *LoginWindow::createSignInPage()
 
     m_problem = new SignalLabel(KColorScheme::NegativeText);
     m_problem->setObjectName(QStringLiteral("signInProblem"));
+    m_problem->setTextFormat(Qt::PlainText);
     setTextSize(m_problem, 14);
     m_problem->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     m_problem->setWordWrap(true);
@@ -247,7 +251,7 @@ void LoginWindow::updateEverything()
     updateIntroduction(state);
 
     m_signIn->setText(i18nc("@action:button", "Sign in"));
-    m_problem->setText(state.phase == LoginState::Phase::Failed ? problemText(state.problem) : QString());
+    m_problem->setText(state.phase == LoginState::Phase::Failed ? problemText(state) : QString());
     m_instructions->setText(i18nc("@info", "Use the same account as on the paperLESS webSIGN website."));
     updateSignedInPage();
     m_pages->setCurrentWidget(state.phase == LoginState::Phase::SignedIn ? m_signedInPage : m_signInPage);

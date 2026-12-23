@@ -40,8 +40,9 @@ bool isOneTime(Method method)
     return method == Method::Authenticator || method == Method::Email || method == Method::Sms;
 }
 
-/// This should not happen. If it does, the log is all there is to find out why.
-void explainMismatch(const QByteArray &signature, const wire::SignRequest &request, const Token &token)
+/// Finds out what webSIGN has sent instead of the signature that was asked for.
+/// This should not happen. If it does, the log is all there is to understand it.
+Problem mismatchIn(const QByteArray &signature, const wire::SignRequest &request, const Token &token)
 {
     for (const Token::Entry &entry : token.entries()) {
         if (entry.kind != VTK_CERT_USER || !madeByKeyOf(entry.certificate, signature, request))
@@ -50,10 +51,15 @@ void explainMismatch(const QByteArray &signature, const wire::SignRequest &reque
         qCWarning(lcCore, "Certificate %s was asked for, and the signature was made with that of %s%s",
                   request.keyId.first(4).toHex().constData(), entry.certificate.shortId().constData(),
                   isRightKey ? ", but over something else or with another salt length" : "");
-        return;
+        return isRightKey ? Problem::ServerError : Problem::CertificateMismatch;
     }
-    qCWarning(lcCore, "The signature, %lld bytes, was made with the key of none of the certificates",
-              qlonglong(signature.size()));
+    const Token::Entry *key = token.findKey(request.keyId);
+    if (key && signature.size() == key->certificate.modulus.size())
+        qCWarning(lcCore, "The signature was made with the key of none of the certificates");
+    else
+        qCWarning(lcCore, "This is no signature but %lld bytes: %s", qlonglong(signature.size()),
+                  qUtf8Printable(loggable(signature)));
+    return Problem::ServerError;
 }
 
 } // namespace
@@ -115,7 +121,8 @@ void SignatureJob::askForCode()
         m_prompt.destination = reply.value.phoneNumber;
         m_prompt.canResend = m_prompt.method == Method::Email || m_prompt.method == Method::Sms;
         restartClock();
-        enterCode(m_prompt.problem); // there is one if a wrong code made this new session necessary
+        // There is a problem if the last code made this new session necessary.
+        enterCode(m_prompt.problem, m_prompt.explanation);
     });
 }
 
@@ -127,10 +134,10 @@ void SignatureJob::restartClock()
         m_prompt.codeExpiresAt = QDateTime::currentDateTimeUtc().addMSecs(m_options.codeEntry.count());
 }
 
-void SignatureJob::enterCode(Problem problem)
+void SignatureJob::enterCode(Problem problem, const QString &explanation)
 {
     m_patience.start(int(m_codeDeadline.remainingTime()));
-    setPhase(Phase::EnterCode, problem);
+    setPhase(Phase::EnterCode, problem, explanation);
 }
 
 void SignatureJob::submitCode(const QString &typed)
@@ -153,45 +160,59 @@ void SignatureJob::judge(const Reply<WebSign::Verdict> &reply)
 {
     Secret code = std::move(m_code);
     const bool sessionWasFresh = std::exchange(m_session->isFresh, false);
-    if (reply) {
-        switch (reply.value) {
-        case WebSign::Verdict::Accepted:
-            m_usedCode = std::move(code);
-            return download();
-        case WebSign::Verdict::WrongCode:
-            return refuseCode(Problem::WrongCode);
-        case WebSign::Verdict::NoMoreTries:
-            m_session.reset();
-            return refuseCode(Problem::WrongCode);
-        case WebSign::Verdict::NotChecked:
-            return refuseCode(Problem::ServerError);
-        case WebSign::Verdict::Hopeless:
-            return fail(Problem::ServerError);
-        }
+    if (!reply)
+        return judgeError(reply, sessionWasFresh);
+    switch (reply.value) {
+    case WebSign::Verdict::Accepted:
+        m_usedCode = std::move(code);
+        return download();
+    case WebSign::Verdict::WrongCode:
+        return refuseCode(Problem::WrongCode);
+    case WebSign::Verdict::NoMoreTries:
+        m_session.reset();
+        return refuseCode(Problem::WrongCode);
+    case WebSign::Verdict::NotChecked:
+        return refuseCode(Problem::ServerError, reply.explanation);
+    case WebSign::Verdict::Hopeless:
+        return fail(Problem::ServerError, reply.explanation);
     }
+}
 
-    // webSIGN may not allow a second try in the same session, or say "wrong
-    // code" with a status of the 400s. Either way a new session is worth it.
-    const bool isAboutTheCode = reply.status / 100 == 4 || (reply.status != 0 && !sessionWasFresh);
+/// webSIGN's web app expects "wrong code" in an ordinary answer, so an error is
+/// probably about something else. If another try may help, the user gets it.
+void SignatureJob::judgeError(const Reply<WebSign::Verdict> &reply, bool sessionWasFresh)
+{
     if (isFinal(reply))
         return;
-    if (!isAboutTheCode)
-        return fail(reply.problem);
-    m_session.reset();
-    refuseCode(Problem::WrongCode);
+    switch (reply.status) {
+    case 400: // the only one that could still be about the code
+        m_session.reset();
+        return refuseCode(Problem::WrongCode);
+    case 403:
+        return fail(reply.problem, reply.explanation);
+    case 424: // a service behind webSIGN has failed
+    case 429: // too much is going on
+        return refuseCode(reply.problem, reply.explanation);
+    default:
+        // The session may be gone, or not allow a second try.
+        if (reply.status / 100 != 4 && (reply.status == 0 || sessionWasFresh))
+            return fail(reply.problem, reply.explanation);
+        m_session.reset();
+        refuseCode(reply.problem, reply.explanation);
+    }
 }
 
 /// Lets the user try again, in a new session if there is none.
-void SignatureJob::refuseCode(Problem problem)
+void SignatureJob::refuseCode(Problem problem, const QString &explanation)
 {
     --m_prompt.attemptsLeft;
     qCInfo(lcCore, "%d tries left", m_prompt.attemptsLeft);
     if (m_prompt.attemptsLeft == 0)
-        return fail(problem);
+        return fail(problem, explanation);
     if (m_session)
-        return enterCode(problem);
+        return enterCode(problem, explanation);
     openSession();
-    setPhase(Phase::Preparing, problem);
+    setPhase(Phase::Preparing, problem, explanation);
 }
 
 void SignatureJob::resendCode()
@@ -205,7 +226,7 @@ void SignatureJob::resendCode()
         if (reply)
             restartClock();
         if (m_prompt.phase == Phase::EnterCode)
-            enterCode(reply ? Problem::None : Problem::ResendFailed);
+            enterCode(reply ? Problem::None : Problem::ResendFailed, reply.explanation);
         else
             Q_EMIT promptChanged(); // meanwhile a code is being checked
     });
@@ -217,36 +238,36 @@ void SignatureJob::download()
 {
     m_webSign.download(m_session->file, m_session.get(), [this](const auto &reply) {
         if (isGood(reply))
-            check(reply.value);
+            check(reply);
     });
 }
 
-void SignatureJob::check(const QByteArray &signature)
+void SignatureJob::check(const Reply<QByteArray> &signature)
 {
     const Token::Entry *entry = m_token.findKey(m_request.keyId);
-    if (entry && verifies(signature, m_request, entry->certificate)) {
-        Q_EMIT succeeded(signature);
+    if (entry && verifies(signature.value, m_request, entry->certificate)) {
+        Q_EMIT succeeded(signature.value);
         return;
     }
-    explainMismatch(signature, m_request, m_token);
-    fail(Problem::CertificateMismatch);
+    fail(mismatchIn(signature.value, m_request, m_token), signature.explanation);
 }
 
-void SignatureJob::fail(Problem problem)
+void SignatureJob::fail(Problem problem, const QString &explanation)
 {
     qCWarning(lcCore, "The signature failed: %s", problemName(problem));
     m_session.reset();
     m_patience.stop();
     m_code = {};
     m_prompt.canResend = false;
-    setPhase(Phase::Failed, problem);
+    setPhase(Phase::Failed, problem, explanation);
     Q_EMIT failed();
 }
 
-void SignatureJob::setPhase(Phase phase, Problem problem)
+void SignatureJob::setPhase(Phase phase, Problem problem, const QString &explanation)
 {
     m_prompt.phase = phase;
     m_prompt.problem = problem;
+    m_prompt.explanation = explanation;
     Q_EMIT promptChanged();
 }
 
@@ -274,7 +295,7 @@ bool SignatureJob::isGood(const Reply<T> &reply)
     if (reply)
         return true;
     if (!isFinal(reply))
-        fail(reply.problem);
+        fail(reply.problem, reply.explanation);
     return false;
 }
 

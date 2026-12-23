@@ -76,6 +76,13 @@ void fail(LoginState &state, Problem problem)
     state.problem = problem;
 }
 
+/// As long as the core lets it be.
+QString longExplanation()
+{
+    return QStringLiteral("Serviciul de semnare nu este disponibil pentru contul dumneavoastră, deoarece abonamentul nu "
+                          "mai conține semnături. Pentru prelungire contactați administratorul contului sau serviciul…");
+}
+
 void waitForApproval(LoginState &state)
 {
     state.phase = LoginPhase::WaitingForApproval;
@@ -124,6 +131,11 @@ const QList<UiState> &uiStates()
         login("signed-in", [](LoginState &state) { state.phase = LoginPhase::SignedIn; }),
         login("failed", [](LoginState &state) { fail(state, Problem::SignInFailed); }),
         login("failed-certificate", [](LoginState &state) { fail(state, Problem::NoCertificate); }),
+        login("failed-explained",
+              [](LoginState &state) {
+                  fail(state, Problem::ServerError);
+                  state.explanation = longExplanation();
+              }),
         login("requested", [](LoginState &state) { state.requester = QStringLiteral("Brave"); }),
         login("requested-failed",
               [](LoginState &state) {
@@ -158,6 +170,12 @@ const QList<UiState> &uiStates()
                  prompt.problem = Problem::ServerError;
                  prompt.attemptsLeft = 2;
              }),
+        code("not-checked-explained", CodePhase::EnterCode,
+             [](CodePrompt &prompt) {
+                 sendBySms(prompt);
+                 prompt.problem = Problem::ServerError;
+                 prompt.explanation = longExplanation();
+             }),
         code("resend-failed", CodePhase::EnterCode,
              [](CodePrompt &prompt) {
                  sendBySms(prompt);
@@ -173,6 +191,11 @@ const QList<UiState> &uiStates()
         failure("failed-certificate", Problem::NoCertificate),
         failure("failed-update", Problem::UpdateRequired),
         failure("failed-server", Problem::ServerError),
+        code("failed-explained", CodePhase::Failed,
+             [](CodePrompt &prompt) {
+                 prompt.problem = Problem::ServerError;
+                 prompt.explanation = longExplanation();
+             }),
         failure("failed-wrong-code", Problem::WrongCode),
         failure("failed-mismatch", Problem::CertificateMismatch),
         failure("failed-timeout", Problem::TimedOut),

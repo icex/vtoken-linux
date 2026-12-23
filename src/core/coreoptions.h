@@ -14,7 +14,10 @@ struct CoreOptions {
     Duration signInWait = std::chrono::minutes(10);  ///< until a program stops waiting for a sign-in
     Duration refusalEcho = std::chrono::seconds(3);  ///< refuse a refused program's further requests as well
     Duration socketPatience = std::chrono::seconds(5); ///< for a program to send its request
-    Duration transfer = std::chrono::seconds(30);    ///< without a byte from webSIGN
+    Duration transfer = std::chrono::seconds(30);    ///< without a byte from webSIGN, during the sign-in
+    /// The same after the sign-in, when webSIGN may have to send an SMS or wait
+    /// for another service. The original waits as long.
+    Duration apiTransfer = std::chrono::seconds(100);
     Duration issuerFetch = std::chrono::seconds(10); ///< for one issuer certificate
     Duration pollInterval = std::chrono::seconds(5); ///< if webSIGN does not say, and added by "slow_down"
 
