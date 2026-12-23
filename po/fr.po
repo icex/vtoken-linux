@@ -423,7 +423,7 @@ msgstr "Permet d’utiliser sous Linux un certificat certSIGN Paperless vToken. 
 #, kde-format
 msgctxt "@info:shell"
 msgid "Show only the tray icon."
-msgstr "N’affiche que l’icône de la zone de notification."
+msgstr "N’afficher que l’icône de la zone de notification."
 
 #: src/app/commandline.cpp:27
 #, kde-format
@@ -531,7 +531,7 @@ msgstr "Token virtuel pour votre certificat numérique dans le cloud"
 #, kde-format
 msgctxt "@info %1 is a person"
 msgid "The certificate of %1 is ready. Sign in when a program asks for it."
-msgstr "Le certificat de %1 est prêt. Connectez-vous lorsqu’un programme le demande."
+msgstr "Le certificat « %1 » est prêt. Connectez-vous lorsqu’un programme le demande."
 
 #: src/app/loginwindow.cpp:296
 #, kde-format
@@ -543,7 +543,7 @@ msgstr "Se déconnecter"
 #, kde-format
 msgctxt "@info"
 msgid "You are signed in"
-msgstr "Connexion établie"
+msgstr "Vous êtes connecté"
 
 #: src/app/loginwindow.cpp:303
 #, kde-format

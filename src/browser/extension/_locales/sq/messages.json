@@ -9,7 +9,7 @@
     "message": "Nënshkruaj këtë PDF me vTOKEN"
   },
   "sign_link": {
-    "message": "Nënshkruaj PDF-në e lidhjes me vTOKEN"
+    "message": "Nënshkruaj me vTOKEN PDF-në e kësaj lidhjeje"
   },
   "open_page": {
     "message": "Hap faqen e nënshkrimit"
@@ -18,7 +18,7 @@
     "message": "Kjo PDF nuk u hap dot për nënshkrim"
   },
   "problem_no_access": {
-    "message": "Shfletuesi nuk i lejon zgjerimet ta lexojnë këtë skedë. Nëse shfaq një PDF, ruajeni me butonin e shkarkimit të shikuesit dhe hapeni skedarin në faqen e nënshkrimit."
+    "message": "Shfletuesi nuk i lejon shtesat ta lexojnë këtë skedë. Nëse shfaq një PDF, ruajeni me butonin e shkarkimit të shikuesit dhe hapeni skedarin në faqen e nënshkrimit."
   },
   "problem_several": {
     "message": "Në këtë skedë ka disa PDF. Klikoni me të djathtën mbi atë që doni të nënshkruani dhe zgjidhni “Nënshkruaj këtë PDF me vTOKEN”."
@@ -36,7 +36,7 @@
     "message": "Skedari nuk lexohet dot. Mund të jetë zhvendosur, riemërtuar ose fshirë."
   },
   "problem_not_a_pdf": {
-    "message": "Skedari nuk është një PDF i vlefshëm."
+    "message": "Skedari nuk është një PDF e vlefshme."
   },
   "problem_no_host": {
     "message": "Ky shfletues nuk është i lidhur me vTOKEN. Nisni vTOKEN, zgjidhni “Lidh shfletuesit…” dhe lidhni butonin e nënshkrimit të PDF-ve."

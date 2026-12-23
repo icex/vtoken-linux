@@ -67,19 +67,19 @@ msgstr "Butoni për nënshkrimin e PDF-ve në %1"
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Connected"
-msgstr "I lidhur"
+msgstr "Lidhur"
 
 #: src/app/browsersdialog.cpp:131
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Connected to another copy of vTOKEN"
-msgstr "I lidhur me një instalim tjetër të vTOKEN"
+msgstr "Lidhur me një instalim tjetër të vTOKEN"
 
 #: src/app/browsersdialog.cpp:132
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Not connected"
-msgstr "I palidhur"
+msgstr "Pa lidhje"
 
 #: src/app/browsersdialog.cpp:135
 #, kde-format
@@ -288,8 +288,8 @@ msgstr "webSIGN dha një përgjigje të papritur. Provoni përsëri pas disa min
 msgctxt "@info"
 msgid "Wrong code. You have one more try."
 msgid_plural "Wrong code. You have %1 more tries."
-msgstr[0] "Kod i gabuar. Keni edhe një provë."
-msgstr[1] "Kod i gabuar. Keni edhe %1 prova."
+msgstr[0] "Kod i gabuar. Keni edhe një përpjekje."
+msgstr[1] "Kod i gabuar. Keni edhe %1 përpjekje."
 
 #: src/app/codewindow.cpp:102
 #, kde-format
@@ -441,7 +441,7 @@ msgstr "Nënshkruaj një PDF: FILE ose një që e zgjidhni ju."
 #, kde-format
 msgctxt "@info:shell"
 msgid "Choose which browsers can use your certificate."
-msgstr "Zgjidhni shfletuesit që mund ta përdorin certifikatën tuaj."
+msgstr "Zgjidh shfletuesit që mund ta përdorin certifikatën tuaj."
 
 #: src/app/commandline.cpp:31
 #, kde-format

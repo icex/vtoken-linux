@@ -21,7 +21,7 @@
     "message": "Le navigateur ne permet pas aux extensions de lire cet onglet. S’il affiche un PDF, enregistrez-le avec le bouton de téléchargement de la visionneuse, puis ouvrez le fichier dans la page de signature."
   },
   "problem_several": {
-    "message": "Cet onglet contient plusieurs PDF. Faites un clic droit sur celui que vous voulez signer et choisissez « Signer ce PDF avec vTOKEN »."
+    "message": "Cet onglet contient plusieurs PDF. Faites un clic droit sur celui que vous voulez signer et choisissez « Signer ce PDF avec vTOKEN »."
   },
   "problem_not_again": {
     "message": "Le site n’a pas renvoyé le PDF. Son lien ne fonctionne peut-être qu’une fois, ou votre session a expiré. Enregistrez le PDF avec le bouton de téléchargement de la visionneuse, ou récupérez-le de nouveau sur le site, puis ouvrez le fichier dans la page de signature."

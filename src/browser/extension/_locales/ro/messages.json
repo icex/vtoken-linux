@@ -30,7 +30,7 @@
     "message": "PDF-ul de la acest link nu poate fi citit de aici. Deschideți linkul, apoi apăsați butonul vTOKEN în fila cu PDF-ul. Dacă fișierul se descarcă, deschideți-l în pagina de semnare."
   },
   "problem_too_large": {
-    "message": "PDF-ul depășește 200 MB, dimensiunea maximă care poate fi semnată."
+    "message": "PDF-ul depășește 200 MB, dimensiunea maximă admisă pentru semnare."
   },
   "problem_unreadable": {
     "message": "Fișierul nu poate fi citit. Poate a fost mutat, redenumit sau șters."
@@ -42,6 +42,6 @@
     "message": "Acest browser nu este conectat la vTOKEN. Porniți vTOKEN, alegeți „Conectează browserele…” și conectați butonul de semnare PDF."
   },
   "problem_cannot_start": {
-    "message": "Pagina de semnare nu a pornit. Încercați din nou sau alegeți „Semnează un PDF…” în meniul vTOKEN din zona de notificare."
+    "message": "Pagina de semnare nu s-a deschis. Încercați din nou sau alegeți „Semnează un PDF…” în meniul vTOKEN din tava de sistem."
   }
 }

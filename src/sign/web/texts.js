@@ -60,7 +60,7 @@ export const texts = {
     en: '“{name}” is larger than 200 MB, the most that can be opened here. Make it smaller first, for example by scanning at a lower resolution.',
     ro: '„{name}” depășește 200 MB, limita admisă aici. Micșorați-l întâi, de exemplu scanând la o rezoluție mai mică.',
     fr: '« {name} » dépasse 200 Mo, le maximum accepté ici. Réduisez-le d’abord, par exemple en numérisant à une résolution plus basse.',
-    sq: '“{name}” i kalon 200 MB, aq sa mund të hapet këtu. Zvogëlojeni më parë, për shembull duke e skanuar me rezolucion më të ulët.',
+    sq: '“{name}” i kalon 200 MB, madhësia më e madhe që mund të hapet këtu. Zvogëlojeni më parë, për shembull duke e skanuar me rezolucion më të ulët.',
   },
   unreadable: {
     en: '“{name}” cannot be read. Check that the file still exists and that you are allowed to open it.',
@@ -108,7 +108,7 @@ export const texts = {
   openAnother: {
     en: 'Open another…',
     ro: 'Deschide altul…',
-    fr: 'Ouvrir un autre…',
+    fr: 'En ouvrir un autre…',
     sq: 'Hap një tjetër…',
   },
   page: { en: 'Page', ro: 'Pagina', fr: 'Page', sq: 'Faqja' },
@@ -120,7 +120,7 @@ export const texts = {
   zoomIn: { en: 'Larger', ro: 'Mărește', fr: 'Agrandir', sq: 'Zmadho' },
   zoomOut: { en: 'Smaller', ro: 'Micșorează', fr: 'Réduire', sq: 'Zvogëlo' },
   zoomAuto: { en: 'Automatic', ro: 'Automat', fr: 'Automatique', sq: 'Automatik' },
-  zoomWidth: { en: 'Fit width', ro: 'Pe toată lățimea', fr: 'Pleine largeur', sq: 'Sa gjerësia' },
+  zoomWidth: { en: 'Fit width', ro: 'Pe toată lățimea', fr: 'Pleine largeur', sq: 'Sipas gjerësisë' },
   zoomPage: { en: 'Whole page', ro: 'Pagina întreagă', fr: 'Page entière', sq: 'Faqja e plotë' },
   pageFailed: {
     en: 'This page could not be displayed.',
@@ -212,7 +212,7 @@ export const texts = {
   startButton: { en: 'Start vTOKEN', ro: 'Pornește vTOKEN', fr: 'Lancer vTOKEN', sq: 'Hap vTOKEN' },
   waitingForSignIn: {
     en: 'Sign in in the vTOKEN window. This page then continues by itself.',
-    ro: 'Autentificați-vă în fereastra vTOKEN. Pagina continuă apoi singură.',
+    ro: 'Autentificați-vă în fereastra vTOKEN. Pagina continuă apoi automat.',
     fr: 'Connectez-vous dans la fenêtre vTOKEN. Cette page continue ensuite d’elle-même.',
     sq: 'Identifikohuni në dritaren e vTOKEN. Pastaj kjo faqe vazhdon vetë.',
   },
@@ -254,7 +254,7 @@ export const texts = {
   moveHere: {
     en: 'Move to page {page}',
     ro: 'Mută pe pagina {page}',
-    fr: 'Déplacer à la page {page}',
+    fr: 'Déplacer vers la page {page}',
     sq: 'Zhvendos te faqja {page}',
   },
   mouseHelp: {
@@ -266,13 +266,13 @@ export const texts = {
   keyboardHelp: {
     en: 'Arrow keys move the box, with Shift they resize it, with Ctrl in small steps. Page Up and Page Down take it to another page.',
     ro: 'Săgețile mută chenarul, cu Shift îi schimbă mărimea, cu Ctrl fac pași mici. Page Up și Page Down îl duc pe altă pagină.',
-    fr: 'Les flèches déplacent le cadre, avec Maj elles changent sa taille, avec Ctrl elles avancent par petits pas. Page préc. et Page suiv. le portent sur une autre page.',
+    fr: 'Les flèches déplacent le cadre, avec Maj elles changent sa taille, avec Ctrl elles avancent par petits pas. Page préc. et Page suiv. le déplacent vers une autre page.',
     sq: 'Shigjetat e zhvendosin kutinë, me Shift ia ndryshojnë madhësinë, me Ctrl lëvizin me hapa të vegjël. Page Up dhe Page Down e çojnë në një faqe tjetër.',
   },
   invisibleHelp: {
     en: 'The document will be signed, but nothing shows on its pages. PDF readers list the signature.',
     ro: 'Documentul va fi semnat, dar pe pagini nu apare nimic. Cititoarele de PDF arată semnătura în lista lor.',
-    fr: 'Le document sera signé, mais rien n’apparaît sur ses pages. Les lecteurs PDF affichent la signature dans leur liste.',
+    fr: 'Le document sera signé, mais rien n’apparaîtra sur ses pages. Les lecteurs PDF affichent la signature dans leur liste.',
     sq: 'Dokumenti do të nënshkruhet, por në faqe nuk duket asgjë. Lexuesit e PDF-ve e shfaqin nënshkrimin në listën e tyre.',
   },
   boxOnPage: {
@@ -318,7 +318,7 @@ export const texts = {
     en: 'You get a signed copy. The original does not change.',
     ro: 'Primiți o copie semnată. Originalul rămâne neschimbat.',
     fr: 'Vous obtenez une copie signée. L’original ne change pas.',
-    sq: 'Merrni një kopje të nënshkruar. Origjinali nuk ndryshon.',
+    sq: 'Do të merrni një kopje të nënshkruar. Origjinali nuk ndryshon.',
   },
   waitingTitle: {
     en: 'Enter the code in the vTOKEN window',
@@ -328,7 +328,7 @@ export const texts = {
   },
   waitingText: {
     en: 'It is in front of the other windows. If vTOKEN asks you to sign in first, do so; signing then continues by itself.',
-    ro: 'Aceasta se află în fața celorlalte ferestre. Dacă vTOKEN vă cere întâi să vă autentificați, faceți acest lucru; semnarea continuă apoi singură.',
+    ro: 'Aceasta se află în fața celorlalte ferestre. Dacă vTOKEN vă cere întâi să vă autentificați, faceți acest lucru; semnarea continuă apoi automat.',
     fr: 'Elle se trouve devant les autres fenêtres. Si vTOKEN vous demande d’abord de vous connecter, faites-le ; la signature se poursuit ensuite d’elle-même.',
     sq: 'Ajo ndodhet përpara dritareve të tjera. Nëse vTOKEN ju kërkon më parë të identifikoheni, bëjeni; nënshkrimi vazhdon pastaj vetë.',
   },
@@ -373,9 +373,9 @@ export const texts = {
   },
   refused: {
     en: 'The signature could not be made; the vTOKEN window says why. The code may have been wrong, or webSIGN could not be reached. Press Sign to try again.',
-    ro: 'Semnătura nu a putut fi creată; motivul apare în fereastra vTOKEN. Poate codul a fost greșit sau nu s-a putut ajunge la webSIGN. Apăsați Semnează pentru a încerca din nou.',
+    ro: 'Semnătura nu a putut fi creată; motivul apare în fereastra vTOKEN. Poate codul a fost greșit sau webSIGN nu a putut fi accesat. Apăsați Semnează pentru a încerca din nou.',
     fr: 'La signature n’a pas pu être créée ; la fenêtre vTOKEN dit pourquoi. Le code était peut-être faux, ou webSIGN injoignable. Appuyez sur Signer pour réessayer.',
-    sq: 'Nënshkrimi nuk mund të krijohej; dritarja e vTOKEN tregon arsyen. Ndoshta kodi ishte i gabuar ose webSIGN nuk u arrit. Shtypni Nënshkruaj për të provuar përsëri.',
+    sq: 'Nënshkrimi nuk mund të krijohej; dritarja e vTOKEN tregon arsyen. Ndoshta kodi ishte i gabuar ose webSIGN nuk mund të arrihej. Shtypni Nënshkruaj për të provuar përsëri.',
   },
   writeFailed: {
     en: 'The signed copy could not be written. Check that there is free disk space, then press Sign again.',
@@ -385,7 +385,7 @@ export const texts = {
   },
   internal: {
     en: 'Something went wrong and nothing was signed. Press Sign to try again. If it keeps happening, exit vTOKEN and start it again.',
-    ro: 'Ceva nu a mers și nu s-a semnat nimic. Apăsați Semnează pentru a încerca din nou. Dacă se repetă, închideți aplicația vTOKEN și porniți-o din nou.',
+    ro: 'Ceva nu a mers bine și nu s-a semnat nimic. Apăsați Semnează pentru a încerca din nou. Dacă se repetă, ieșiți din aplicația vTOKEN și porniți-o din nou.',
     fr: 'Un problème est survenu et rien n’a été signé. Appuyez sur Signer pour réessayer. S’il persiste, quittez vTOKEN et relancez-le.',
     sq: 'Diçka nuk shkoi mirë dhe nuk u nënshkrua asgjë. Shtypni Nënshkruaj për të provuar përsëri. Nëse përsëritet, mbylleni vTOKEN dhe hapeni përsëri.',
   },
@@ -393,7 +393,7 @@ export const texts = {
     en: 'Another signature is still being made. Finish it or cancel it in the vTOKEN window, then press Sign again.',
     ro: 'O altă semnătură este în curs. Terminați-o sau renunțați la ea în fereastra vTOKEN, apoi apăsați din nou Semnează.',
     fr: 'Une autre signature est en cours. Terminez-la ou annulez-la dans la fenêtre vTOKEN, puis appuyez de nouveau sur Signer.',
-    sq: 'Një nënshkrim tjetër është ende në punë. Përfundojeni ose anulojeni në dritaren e vTOKEN, pastaj shtypni përsëri Nënshkruaj.',
+    sq: 'Një nënshkrim tjetër është ende në vazhdim. Përfundojeni ose anulojeni në dritaren e vTOKEN, pastaj shtypni përsëri Nënshkruaj.',
   },
   documentReplaced: {
     en: 'A different document was opened in the meantime. Look at it, then press Sign.',
@@ -498,9 +498,9 @@ export const texts = {
   },
   openFromApp: {
     en: 'To sign, open the PDF again: right-click it in the file manager and choose “Sign with vTOKEN”, or click the vTOKEN icon in the system tray.',
-    ro: 'Pentru a semna, deschideți din nou PDF-ul: faceți clic dreapta pe el în managerul de fișiere și alegeți „Semnează cu vTOKEN” sau faceți clic pe pictograma vTOKEN din tava de sistem.',
-    fr: 'Pour signer, rouvrez le PDF : faites un clic droit dessus dans le gestionnaire de fichiers et choisissez « Signer avec vTOKEN », ou cliquez sur l’icône vTOKEN de la boîte à miniatures.',
-    sq: 'Për të nënshkruar, hapeni përsëri PDF-në: klikoni me të djathtën mbi të në menaxherin e skedarëve dhe zgjidhni “Nënshkruaj me vTOKEN”, ose klikoni ikonën e vTOKEN në panelin e sistemit.',
+    ro: 'Pentru a semna, deschideți din nou PDF-ul: faceți clic dreapta pe el în gestionarul de fișiere și alegeți „Semnează cu vTOKEN” sau faceți clic pe pictograma vTOKEN din tava de sistem.',
+    fr: 'Pour signer, rouvrez le PDF : faites un clic droit dessus dans le gestionnaire de fichiers et choisissez « Signer avec vTOKEN », ou cliquez sur l’icône vTOKEN de la zone de notification.',
+    sq: 'Për të nënshkruar, hapeni përsëri PDF-në: klikoni me të djathtën mbi të në menaxherin e skedarëve dhe zgjidhni “Nënshkruaj me vTOKEN”, ose klikoni ikonën e vTOKEN në zonën e njoftimeve.',
   },
 
   // Inside the signature box
@@ -514,7 +514,7 @@ export const texts = {
   stampLocation: { en: 'Location: {location}', ro: 'Loc: {location}', fr: 'Lieu : {location}', sq: 'Vendi: {location}' },
 
   // Title of the browser tab
-  tabSign: { en: 'Sign {name}', ro: 'Semnare {name}', fr: 'Signer {name}', sq: 'Nënshkrim {name}' },
+  tabSign: { en: 'Sign {name}', ro: 'Semnare {name}', fr: 'Signer {name}', sq: 'Nënshkrimi i {name}' },
   tabWaiting: { en: 'Enter the code', ro: 'Introduceți codul', fr: 'Saisissez le code', sq: 'Shkruani kodin' },
   tabDone: { en: 'Signed: {name}', ro: 'Semnat: {name}', fr: 'Signé : {name}', sq: 'Nënshkruar: {name}' },
 };
