@@ -28,6 +28,13 @@ const QString allTargets = QStringLiteral("--all");
 QTextStream out(stdout);
 QTextStream err(stderr);
 
+QList<Target> visibleTargets()
+{
+    QList<Target> visible = targets();
+    visible.removeIf([](const Target &target) { return target.isHidden; });
+    return visible;
+}
+
 /// A browser cannot use a database that this user is not allowed to read, so
 /// "not connected" is the truth, but the user should know why.
 State stateOrWarning(const Target &target)
@@ -43,7 +50,7 @@ State stateOrWarning(const Target &target)
 void printStatusAsJson()
 {
     QJsonArray list;
-    for (const Target &target : targets()) {
+    for (const Target &target : visibleTargets()) {
         const State state = stateOrWarning(target);
         list.append(QJsonObject{
             {QStringLiteral("id"), target.id},
@@ -84,10 +91,15 @@ void printStatus()
 {
     out << "Module: " << paths::module() << (QFile::exists(paths::module()) ? "" : " (missing)") << '\n'
         << "Start at login: " << (autostart::isOn() ? "on" : "off") << '\n';
-    for (const Target &target : targets()) {
+    for (const Target &target : visibleTargets()) {
         out << '\n' << target.id << '\n' << "    " << target.name << ": " << describe(stateOrWarning(target)) << '\n';
-        for (const QString &path : target.paths)
-            out << "    " << (target.snap ? printable(path) : path) << '\n';
+        for (const QString &path : target.paths) {
+            // Another program that uses it would run what a browser from Snap has put there.
+            if (target.snap)
+                out << "    " << printable(path) << " (only for this browser)\n";
+            else
+                out << "    " << path << '\n';
+        }
     }
     for (const SandboxedBrowser &browser : sandboxedBrowsers()) {
         out << '\n' << browser.name << " from " << browser.system
@@ -97,8 +109,8 @@ void printStatus()
 
 ExitStatus changeConnections(const QStringList &ids, bool connected)
 {
-    QList<Target> chosen = targets();
     const bool all = ids == QStringList{allTargets};
+    QList<Target> chosen = all ? visibleTargets() : targets();
     if (!all) {
         QStringList known;
         for (const Target &target : std::as_const(chosen))

@@ -12,6 +12,7 @@ import contextlib
 import itertools
 import json
 import os
+import pathlib
 import resource
 import shutil
 import socket
@@ -25,6 +26,7 @@ from gi.repository import GLib
 
 from throwaway_home import ThrowawayHome
 
+SOURCE = pathlib.Path(__file__).resolve().parents[2]
 MODULE_NAME = "Paperless vToken (Linux)"
 
 # One modutil below crashes on purpose. That is no news for whoever collects the
@@ -712,7 +714,8 @@ class SetupTest(unittest.TestCase):
         shown = f"{folder}/a[2K]52;c;eA== Firefox: connected b"
         self.assertEqual(self.targets()["firefox-snap"]["paths"], [str(profile)])
         output = self.succeed("status")
-        self.assertIn(f"\n\nfirefox-snap\n    Firefox (Snap): not connected\n    {shown}\n", output)
+        self.assertIn(f"\n\nfirefox-snap\n    Firefox (Snap): not connected\n    {shown} (only for this browser)\n",
+                      output)
 
         profile.chmod(0o500)
         result = self.setup("connect", "firefox-snap")
@@ -844,7 +847,6 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.targets(), {})
         self.succeed("connect", "--all")
         self.assertFalse(self.current.exists())
-        self.fail_with("no browser with the ID chromium", "connect", "chromium")
 
     def test_sandboxed_browser_besides_another(self):
         self.succeed("connect", "chromium")
@@ -856,6 +858,31 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.targets(), {})
         self.run_chromium("chromium")
         self.assertEqual(self.targets()["chromium"]["name"], "Chromium")
+
+    # Other programs that load what a database names, such as Okular
+
+    def test_database_for_okular_as_documented(self):
+        """It must not be one that a confined browser can change, or the browser gets out through Okular."""
+        for name in ("README.md", "docs/guide.md", "docs/ghid.md"):
+            self.assertIn("`vtoken-setup connect chromium`", (SOURCE / name).read_text(), name)
+        self.make_firefox_snap("a1.default")
+        self.make_chromium_snap()
+        self.run_flatpak("com.brave.Browser")
+        self.succeed("connect", "--all")
+        self.succeed("connect", "chromium")
+        parts = [part.splitlines() for part in self.succeed("status").split("\n\n")]
+        folders = {lines[0]: [line.strip() for line in lines[2:]] for lines in parts}
+        self.assertEqual(folders["chromium"], [str(self.current)])
+        self.assertEqual(self.loaded_modules(self.current)[MODULE_NAME], str(self.module))
+        snap = self.home.path / "snap"
+        self.assertEqual(folders["chromium-snap"],
+                         [f"{snap}/chromium/3390/.local/share/pki/nssdb (only for this browser)"])
+        self.assertEqual(folders["firefox-snap"],
+                         [f"{snap}/firefox/common/.mozilla/firefox/a1.default (only for this browser)"])
+
+        self.succeed("disconnect", "chromium")
+        self.assertNotIn("chromium", self.targets())
+        self.assertNotIn(MODULE_NAME, self.loaded_modules(self.current))
 
     # Start at login
 

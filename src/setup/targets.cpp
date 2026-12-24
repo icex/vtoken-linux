@@ -210,12 +210,10 @@ QList<Target> targets()
     const QString allNames = names.isEmpty() ? QStringLiteral("Brave, Chrome, Chromium")
                                              : names.join(QStringLiteral(", "));
 
-    QList<Target> targets;
-    const Target chromium{QStringLiteral("chromium"), allNames,
-                          sharedDatabases(QDir::homePath(),
-                                          QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)),
-                          module};
-    const QList<Target> snaps = snapTargets();
+    Target chromium{QStringLiteral("chromium"), allNames,
+                    sharedDatabases(QDir::homePath(),
+                                    QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)),
+                    module};
     // The user may connect first and start the browser later. But if all that has
     // run is a browser from Flatpak or Snap, this would look as if it was meant.
     const bool isMisleading = browsers.isEmpty()
@@ -223,15 +221,18 @@ QList<Target> targets()
             || std::ranges::any_of(snaps::browsers, [](const auto &snap) {
                    return snap.isChromium && isDirectory(snaps::folder(snap));
                }));
-    if (!isMisleading || std::ranges::any_of(chromium.paths, [&](const QString &path) {
-            return presumedState(path, module) != State::NotConnected;
-        }))
-        targets.append(chromium);
+    // It can still be connected for Okular, which must not use a database from the folder
+    // of such a browser.
+    chromium.isHidden = isMisleading && std::ranges::all_of(chromium.paths, [&](const QString &path) {
+        return presumedState(path, module) == State::NotConnected;
+    });
+
+    QList<Target> targets{chromium};
     QStringList problems;
     const QStringList profiles = usedProfiles(QDir::homePath(), configHome(), &problems);
     if (!profiles.isEmpty() || !problems.isEmpty())
         targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), profiles, module, nullptr, problems});
-    return targets + snaps;
+    return targets + snapTargets();
 }
 
 QList<SandboxedBrowser> sandboxedBrowsers()

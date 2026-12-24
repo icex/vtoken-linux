@@ -86,10 +86,18 @@ program.
 
 Și Okular poate semna: **Unelte**, apoi **Semnează digital…**. Cere două coduri: unul
 pentru o probă și unul pentru document. Fiecare cod merge o singură dată, așa că
-așteptați-l pe următorul. Dacă Okular nu găsește niciun certificat, deschideți
-configurarea platformelor (**Configure Backends…**) din meniul **Configurări**, alegeți
-**PDF**, scrieți ca bază de date de certificate proprie (**Custom**) unul dintre dosarele
-pe care le arată `vtoken-setup status` și reporniți Okular.
+așteptați-l pe următorul.
+
+Dacă Okular nu găsește niciun certificat, cum se întâmplă cu un Firefox din Snap:
+
+1. Rulați `vtoken-setup connect chromium` într-un terminal, chiar dacă nu aveți Chromium.
+2. Rulați `vtoken-setup status`. Arată un dosar la `chromium`.
+3. În Okular, deschideți configurarea platformelor (**Configure Backends…**) din meniul
+   **Configurări**, alegeți **PDF**, scrieți acel dosar ca bază de date de certificate
+   proprie (**Custom**) și reporniți Okular.
+
+Nu scrieți un dosar din `~/snap` sau `~/.var`. Browserul căruia îi aparține îl poate
+modifica și ar putea face Okular să ruleze orice program.
 
 Pagina de semnare are o adresă de felul `http://127.0.0.1:33245`. Este vTOKEN, pe
 calculatorul dumneavoastră. Alte calculatoare nu pot ajunge la ea, alți utilizatori și
@@ -122,7 +130,7 @@ Porniți din nou vTOKEN și reporniți browserele. Un AppImage nou este alt fiș
 nou **Pornește odată cu calculatorul** în meniul lui și ștergeți fișierul vechi.
 
 Un browser din Snap pe care l-ați conectat cu versiunea 0.1.0 trebuie conectat încă o dată,
-ca la pasul 3.
+ca la pasul 3. Dacă ați scris în Okular un dosar din `~/snap`, înlocuiți-l ca la pasul 5.
 
 Pentru dezinstalare, deconectați mai întâi browserele:
 

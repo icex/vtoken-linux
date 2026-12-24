@@ -129,10 +129,12 @@ choose **Tools**, then **Digitally Sign…**. It asks for **two codes**, because
 certificate out before it signs the document. Each code works only once, so wait for the
 next one.
 
-Okular uses the certificates of Firefox. If it finds none, choose **Settings**,
-**Configure Backends…** and **PDF**, enter a **Custom** certificate database, and start
-Okular again. The folder to enter is one of those that `vtoken-setup status` shows for a
-connected browser.
+Okular uses the certificates of Firefox. If it finds none, for example because Firefox
+comes from Snap, run `vtoken-setup connect chromium`, even if you have no Chromium. Then
+choose **Settings**, **Configure Backends…** and **PDF** in Okular, enter a **Custom**
+certificate database, and start Okular again. The folder to enter is the one that
+`vtoken-setup status` shows under `chromium`. Do not take one in `~/snap` or `~/.var`:
+the browser that it belongs to can change it, and could make Okular run any program.
 
 ## Good to know
 

@@ -19,6 +19,7 @@ struct Target {
     QString module;    ///< the file that this browser gets
     const snaps::Snap *snap = nullptr; ///< if the browser is from there
     QStringList problems = {}; ///< why some of its databases may be missing here
+    bool isHidden = false;     ///< only for those who ask for it by its ID
 };
 
 /// Never throws. What is wrong with one browser is in its problems.

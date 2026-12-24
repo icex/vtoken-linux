@@ -538,6 +538,11 @@ name has "default" in it, else `/etc/pki/nssdb`, else `~/.pki/nssdb`. The user c
 another one. We never create `~/.pki/nssdb` for it: Brave and Chromium would use that from
 then on, instead of the one that they have.
 
+Where that finds no certificate, as with a Firefox from Snap, our documents recommend the
+database of `vtoken-setup connect chromium`. It must not be one in `~/snap` or `~/.var`: a
+program loads the libraries that its database names, and the browser can write there what
+it likes.
+
 ### Loopback protections
 
 - Only connections of the same user are accepted: `/proc/net/tcp` and `tcp6` say
@@ -657,8 +662,9 @@ vtoken-setup update
   `~/.pki/nssdb` when it exists, else `$XDG_DATA_HOME/pki/nssdb` (measured with
   Brave). If neither exists, create the second.
 - `sandboxed`: browsers from Flatpak. They cannot load the module, and the user is told.
-  If browsers from Flatpak or Snap are the only ones of the Chromium family, there is no
-  target `chromium`, unless it is connected.
+  If browsers from Flatpak or Snap are the only ones of the Chromium family, `status` and
+  `--all` leave the target `chromium` out, unless it is connected. `connect chromium` works
+  all the same, for Okular.
 - A browser counts if it has run: then a Chromium has written `Local State` into its
   folder, and Flatpak has made `~/.var/app/<id>/cache`. The folders themselves prove
   nothing. Plasma makes them for browsers that are not installed.
@@ -724,6 +730,8 @@ over, those must not become their way out:
   app writes there what `vtoken-setup` complains about.
 - `modutil` loads the installed module, never the copy, which the browser could have
   replaced. The path in the entry is changed afterwards.
+- `status` says of the databases in the folder that they are only for this browser, since
+  another program would load the copy.
 - Which revision is the current one we learn from the link in `~/snap/<name>/current`,
   which the browser cannot change.
 - The app holds on to the directory of its socket instead of looking for it again. So it
