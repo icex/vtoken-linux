@@ -8,6 +8,7 @@ import pathlib
 import re
 import shlex
 import shutil
+import struct
 import tarfile
 import unittest
 
@@ -89,6 +90,14 @@ class InstallTest(Packaging):
                      "share/icons/hicolor/scalable/apps/vtoken.svg", "share/knotifications6/vtoken.notifyrc"):
             self.assertIn(file, installed)
         self.assertIn(f"{self.setup} connect --all", output)
+
+    def test_programs_have_no_fixed_address_whatever_the_compiler(self):
+        """The compilers of most distributions see to that by themselves, but not all of them."""
+        for compiler in ("cc", "c++"):
+            self.fake(compiler, f'exec {shutil.which(compiler)} -fno-pie -no-pie "$@"')
+        self.run_script("install.sh")
+        kind, = struct.unpack_from("<H", self.setup.read_bytes(), 16)
+        self.assertEqual(kind, 3, "ET_DYN is 3; ET_EXEC, with a fixed address, is 2")
 
     def test_update_removes_what_the_new_version_does_not_have(self):
         self.run_script("install.sh")
@@ -209,6 +218,19 @@ class UninstallTest(Packaging):
         self.run_script("uninstall.sh")
         self.assertFalse(self.setup.exists())
 
+    def test_files_of_a_browser_from_snap_cannot_prevent_it(self):
+        """The browser can do anything with them, but the app does not answer it any more."""
+        self.run_script("install.sh")
+        firefox = self.home.path / "snap/firefox/common/.mozilla/firefox"
+        self.home.write(firefox / "a1.default/cert9.db", "")
+        profiles = self.home.write(firefox / "profiles.ini", "[Profile0]\nPath=a1.default\n")
+        self.use()
+        profiles.chmod(0)
+        self.assertIn(f"Firefox (Snap): disconnected, but something may be left in its folder: Cannot read {profiles}",
+                      self.run_script("uninstall.sh").stderr)
+        self.assertFalse(self.setup.exists())
+        self.assertNotIn("libvtoken-pkcs11.so", self.shared_database.read_text())
+
     def test_home_may_end_in_a_slash(self):
         """CMake's list of the files has no double slashes."""
         before = self.home.snapshot()
@@ -265,6 +287,27 @@ class PackageTest(Packaging):
         with tarfile.open(installed) as package:
             self.assertEqual(package.extractfile("usr/share/knotifications6/vtoken.notifyrc").read(), changed.read_bytes())
             self.assertNotEqual(package.extractfile("usr/lib/vtoken/libvtoken-pkcs11.so").read(), b"old")
+
+
+class AppImageTest(Packaging):
+    def test_programs_in_it_learn_where_it_is_and_nothing_else(self):
+        app_dir = self.home.path / "AppDir"
+        program = self.home.write(app_dir / "usr/bin/vtoken", "#!/bin/sh\nenv -0\n", mode=0o755)
+        shutil.copy(PACKAGING / "bundle/AppRun", app_dir)
+
+        def environment(command):
+            variables = self.home.run(command).stdout.split("\0")
+            return dict(variable.split("=", 1) for variable in variables if variable)
+
+        for data_dirs in (None, "/opt/share:/usr/share"):
+            with self.subTest(data_dirs=data_dirs):
+                if data_dirs:
+                    self.home.env["XDG_DATA_DIRS"] = data_dirs
+                before, now = environment(program), environment(app_dir / "AppRun")
+                self.assertEqual({name: value for name, value in now.items()
+                                  if before.get(name) != value and name not in ("_", "SHLVL")},  # the shell's own
+                                 {"APPDIR": str(app_dir),
+                                  "XDG_DATA_DIRS": f"{app_dir}/usr/share:{data_dirs or '/usr/local/share:/usr/share'}"})
 
 
 class DesktopFilesTest(Packaging):

@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vtoken\n"
 "Report-Msgid-Bugs-To: https://github.com/icex/vtoken-linux/issues\n"
-"POT-Creation-Date: 2026-12-24 13:29+0200\n"
+"POT-Creation-Date: 2026-12-24 14:56+0200\n"
 "PO-Revision-Date: 2026-12-23 18:00+0200\n"
 "Last-Translator: The vtoken-linux authors\n"
 "Language-Team: Romanian\n"
@@ -50,74 +50,80 @@ msgctxt "@action:button opens a file"
 msgid "Log file"
 msgstr "Fișierul jurnal"
 
-#: src/app/aboutwindow.cpp:78 src/app/browsersdialog.cpp:185
+#: src/app/aboutwindow.cpp:78 src/app/browsersdialog.cpp:204
 #: src/app/codewindow.cpp:463
 #, kde-format
 msgctxt "@action:button"
 msgid "Close"
 msgstr "Închide"
 
-#: src/app/browsersdialog.cpp:99
+#: src/app/browsersdialog.cpp:111
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Connected"
 msgstr "Conectat"
 
-#: src/app/browsersdialog.cpp:100
+#: src/app/browsersdialog.cpp:112
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Connected to another copy of vTOKEN"
 msgstr "Conectat la altă instalare vTOKEN"
 
-#: src/app/browsersdialog.cpp:101
+#: src/app/browsersdialog.cpp:113
+#, kde-format
+msgctxt "@info:status of a browser"
+msgid "Partly connected"
+msgstr "Conectat parțial"
+
+#: src/app/browsersdialog.cpp:114
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Not connected"
 msgstr "Neconectat"
 
-#: src/app/browsersdialog.cpp:104
+#: src/app/browsersdialog.cpp:117 src/app/browsersdialog.cpp:122
 #, kde-format
 msgctxt "@action:button"
 msgid "Disconnect"
 msgstr "Deconectează"
 
-#: src/app/browsersdialog.cpp:104
+#: src/app/browsersdialog.cpp:117
 #, kde-format
 msgctxt "@action:button"
 msgid "Connect"
 msgstr "Conectează"
 
-#: src/app/browsersdialog.cpp:179
+#: src/app/browsersdialog.cpp:198
 #, kde-format
 msgctxt "@title:window"
 msgid "Connect browsers"
 msgstr "Conectarea browserelor"
 
-#: src/app/browsersdialog.cpp:180
+#: src/app/browsersdialog.cpp:199
 #, kde-format
 msgctxt "@info"
 msgid "A connected browser can use your certificate, for example to log in to ANAF. You confirm each use with a code."
 msgstr "Un browser conectat vă poate folosi certificatul, de exemplu pentru autentificarea la ANAF. Confirmați fiecare utilizare cu un cod."
 
-#: src/app/browsersdialog.cpp:182
+#: src/app/browsersdialog.cpp:201
 #, kde-format
 msgctxt "@info:status"
 msgid "Looking for browsers…"
 msgstr "Se caută browsere…"
 
-#: src/app/browsersdialog.cpp:184
+#: src/app/browsersdialog.cpp:203
 #, kde-format
 msgctxt "@info"
 msgid "Restart a browser after you have connected or disconnected it."
 msgstr "Reporniți browserul după ce l-ați conectat sau deconectat."
 
-#: src/app/browsersdialog.cpp:195
+#: src/app/browsersdialog.cpp:214
 #, kde-format
 msgctxt "@info"
 msgid "A part of vTOKEN that browsers need is missing. Please install vTOKEN again."
 msgstr "Lipsește o parte din vTOKEN de care browserele au nevoie. Instalați din nou vTOKEN."
 
-#: src/app/browsersdialog.cpp:200
+#: src/app/browsersdialog.cpp:219
 #, kde-format
 msgctxt "@info %1 is a browser, %2 is Flatpak"
 msgid "%1 from %2 cannot be connected. Please install it from your distribution's packages instead."

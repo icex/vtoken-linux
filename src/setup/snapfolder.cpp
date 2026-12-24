@@ -6,6 +6,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QUuid>
 
 #include <cerrno>
@@ -17,6 +18,13 @@
 
 namespace vtoken::setup::snapfolder {
 namespace {
+
+/// Far more than there is in any file that we read. The browser could make one that takes
+/// all the memory.
+constexpr qsizetype maxSize = 16 * 1024 * 1024;
+
+/// Of all files of one browser. The same large one could be in a thousand profiles.
+constexpr qsizetype maxTotal = 4 * maxSize;
 
 class Descriptor
 {
@@ -73,12 +81,12 @@ QByteArray nameOf(const QString &path)
 enum class IfMissing { Fail, Create };
 
 /// Not open, with the reason in errno, if there is no such directory or a link on
-/// the way.
+/// the way. A null byte would end a name early, and "..\0x" be the directory above.
 Descriptor openDirectory(const QString &path, IfMissing ifMissing = IfMissing::Fail)
 {
     // A file in the folder itself is of no use to us.
     const QString folder = folderOf(path);
-    if (folder.isEmpty()) {
+    if (folder.isEmpty() || path.contains(QChar::Null)) {
         errno = EACCES;
         return Descriptor();
     }
@@ -143,12 +151,20 @@ QByteArray read(const QString &path)
         fail("read", path);
     if (!S_ISREG(info.st_mode))
         throw Failure(QStringLiteral("Cannot read %1: it is not a file").arg(path));
+    static QHash<QString, qsizetype> totals;
+    qsizetype &total = totals[folderOf(path)];
+    if (total >= maxTotal)
+        throw Failure(QStringLiteral("Cannot read %1: there is too much in the folder of this browser").arg(path));
     QFile file;
     if (!file.open(descriptor, QIODevice::ReadOnly))
         throw Failure(QStringLiteral("Cannot read %1: %2").arg(path, file.errorString()));
-    const QByteArray content = file.readAll();
+    // The file may have grown in the meantime.
+    const QByteArray content = info.st_size > maxSize ? QByteArray() : file.read(maxSize + 1);
+    total += content.size();
     if (file.error() != QFileDevice::NoError)
         throw Failure(QStringLiteral("Cannot read %1: %2").arg(path, file.errorString()));
+    if (info.st_size > maxSize || content.size() > maxSize)
+        throw Failure(QStringLiteral("Cannot read %1: it is too large").arg(path));
     return content;
 }
 

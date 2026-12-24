@@ -3,16 +3,22 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 #include <stdexcept>
 
 namespace vtoken::setup {
 
-/// Why something could not be done, in words for the user.
+/// One line without control characters. A browser from Snap can give its folders names that
+/// a terminal would obey.
+QString printable(const QString &text);
+
+/// Why something could not be done, in printable words for the user.
 class Failure : public std::runtime_error
 {
 public:
-    explicit Failure(const QString &reason) : std::runtime_error(reason.toStdString()) {}
+    explicit Failure(const QString &reason) : Failure(QStringList{reason}) {}
+    explicit Failure(const QStringList &reasons); ///< one line for each
 };
 
 // In the folder of a browser from Snap, these take the care that snapfolder.h asks for.

@@ -34,7 +34,7 @@ Q_SIGNALS:
 
 private:
     void acceptAll();
-    void take(int connection);
+    bool take(int connection); ///< false if it is turned away
 
     const CoreOptions::Duration m_patience;
     const snaps::Snap *const m_snap;

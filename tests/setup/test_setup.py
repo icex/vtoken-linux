@@ -5,21 +5,28 @@
 Expects in the environment
     VTOKEN_SETUP        the program to test
     VTOKEN_TEST_MODULE  any PKCS#11 library that loads, to stand in for ours
+    VTOKEN_HEADLESS     the core of the app; without it, one test is skipped
 """
 
 import contextlib
 import itertools
 import json
 import os
+import pathlib
 import resource
 import shutil
+import socket
 import sqlite3
+import struct
+import subprocess
+import unicodedata
 import unittest
 
 from gi.repository import GLib
 
 from throwaway_home import ThrowawayHome
 
+SOURCE = pathlib.Path(__file__).resolve().parents[2]
 MODULE_NAME = "Paperless vToken (Linux)"
 
 # One modutil below crashes on purpose. That is no news for whoever collects the
@@ -74,9 +81,16 @@ class SetupTest(unittest.TestCase):
     def targets(self):
         return {target["id"]: target for target in self.status()["targets"]}
 
-    def assertState(self, target, *, connected=False, outdated=False):
+    def targets_despite(self, complaint):
+        """The same if something is wrong."""
+        result = self.setup("status", "--json")
+        self.assertEqual((result.returncode, result.stderr), (0, complaint))
+        return {target["id"]: target for target in json.loads(result.stdout)["targets"]}
+
+    def assertState(self, target, *, connected=False, outdated=False, incomplete=False):
         found = self.targets()[target]
-        self.assertEqual((found["connected"], found["outdated"]), (connected, outdated))
+        self.assertEqual((found["connected"], found["outdated"], found["incomplete"]),
+                         (connected, outdated, incomplete))
 
     def make_database(self, directory, extra="", line_end="\n"):
         directory.mkdir(parents=True)
@@ -298,10 +312,12 @@ class SetupTest(unittest.TestCase):
     def test_unreadable_database(self):
         modules = self.make_database(self.legacy)
         modules.chmod(0)
-        result = self.setup("status", "--json")
-        self.assertEqual(result.returncode, 0)
-        self.assertIn(f"Cannot read {modules}: Permission denied", result.stderr)
-        self.assertFalse(json.loads(result.stdout)["targets"][0]["connected"])
+        for prepare in (lambda: None, lambda: self.run_flatpak("com.brave.Browser")):
+            prepare()
+            result = self.setup("status", "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"Cannot read {modules}: Permission denied", result.stderr)
+            self.assertFalse(json.loads(result.stdout)["targets"][0]["connected"])
         modules.chmod(0o600)
 
     def test_one_failure_does_not_stop_the_rest(self):
@@ -317,6 +333,40 @@ class SetupTest(unittest.TestCase):
         (firefox / "b.two").chmod(0o700)
         for profile, connected in {"a.one": True, "b.two": False, "c.three": True}.items():
             self.assertEqual(MODULE_NAME in self.loaded_modules(firefox / profile), connected, profile)
+
+    def test_broken_file_of_one_browser(self):
+        """The user hears about it, and everything else works."""
+        self.run_chromium("chromium")
+        self.make_chromium_snap()
+        for id, name, folder in (("firefox", "Firefox", self.home.path / ".mozilla/firefox"),
+                                 ("firefox-snap", "Firefox (Snap)", self.make_firefox_snap() / ".mozilla/firefox")):
+            self.make_firefox(folder, "a1.default")
+            for broken in (folder / "profiles.ini", folder / "a1.default/pkcs11.txt"):
+                with self.subTest(id=id, broken=broken.name):
+                    broken.chmod(0)
+                    reason = f"Cannot read {broken}: Permission denied\n"
+                    others = self.targets_despite(f"{name}: {reason}").keys() - {id}
+                    self.assertLess({"chromium", "chromium-snap"}, others | {id})
+
+                    result = self.setup("connect", "--all")
+                    self.assertEqual((result.returncode, result.stderr), (1, f"{name}: {reason}"))
+                    found = self.targets_despite(f"{name}: {reason}")
+                    self.assertEqual({other for other in found if found[other]["connected"]}, others)
+                    self.succeed("disconnect", "chromium")
+                    self.succeed("connect", "chromium")
+                    self.succeed("update")
+
+                    result = self.setup("disconnect", "--all")
+                    if id == "firefox":
+                        self.assertEqual((result.returncode, result.stderr), (1, f"{name}: {reason}"))
+                    else:  # it has lost its access to the app, and only its own files can say something else
+                        self.assertEqual((result.returncode, result.stderr),
+                                         (3, f"{name}: disconnected, but something may be left in its folder: "
+                                             f"{reason}"))
+                    found = self.targets_despite(f"{name}: {reason}")
+                    self.assertEqual({other for other in found if found[other]["connected"]}, set())
+                    broken.chmod(0o600)
+                    self.succeed("disconnect", "--all")
 
     def test_modutil_missing(self):
         self.make_database(self.legacy)
@@ -393,6 +443,16 @@ class SetupTest(unittest.TestCase):
         self.make_firefox(common / ".mozilla/firefox", *used)
         return common
 
+    def make_chromium_snap(self, name="chromium"):
+        snap = self.home.path / "snap" / name
+        (snap / "3390").mkdir(parents=True)
+        (snap / "current").symlink_to("3390")
+        return snap
+
+    def record(self, snap):
+        """What the app goes by."""
+        return self.home.data / "vtoken" / f"snap.{snap}"
+
     def test_firefox_from_snap(self):
         common = self.make_firefox_snap("a1.default", "b2.work")
         copy = common / "vtoken/libvtoken-pkcs11.so"
@@ -406,12 +466,15 @@ class SetupTest(unittest.TestCase):
             self.succeed("connect", "firefox-snap")
             self.assertState("firefox-snap", connected=True)
             self.assertEqual(copy.read_bytes(), self.module.read_bytes())
+            self.assertEqual({path.stat().st_mode & 0o077 for path in (self.record("firefox").parent,
+                                                                       self.record("firefox"))}, {0})
             for profile in profiles:
                 self.assertEqual(self.loaded_modules(profile)[MODULE_NAME], str(copy))
         for _ in range(2):
             self.succeed("disconnect", "firefox-snap")
             self.assertState("firefox-snap")
             self.assertFalse(copy.parent.exists())
+            self.assertFalse(self.record("firefox").parent.exists())
             self.assertNotIn(MODULE_NAME, self.loaded_modules(profiles[0]))
         self.assertTrue(common.exists())
 
@@ -438,7 +501,7 @@ class SetupTest(unittest.TestCase):
         self.assertState("chromium-snap", connected=True)
 
         self.make_database(snap / "3391/.pki/nssdb")
-        self.assertState("chromium-snap")
+        self.assertState("chromium-snap", incomplete=True)
         self.succeed("connect", "chromium-snap")
         self.assertEqual(self.loaded_modules(snap / "current/.pki/nssdb")[MODULE_NAME], str(copy))
 
@@ -468,15 +531,148 @@ class SetupTest(unittest.TestCase):
         self.assertNotEqual(copy.stat().st_ino, mapped)
         self.assertState("firefox-snap", connected=True)
 
+    def test_copy_that_cannot_be_updated(self):
+        """The other browsers get theirs."""
+        copies = {name: self.home.path / "snap" / snap / "common/vtoken/libvtoken-pkcs11.so"
+                  for name, snap in {"Firefox (Snap)": "firefox", "Chromium (Snap)": "chromium"}.items()}
+        self.make_firefox_snap("a1.default")
+        self.make_chromium_snap()
+        self.succeed("connect", "--all")
+        for name, broken in copies.items():
+            with self.subTest(broken=name):
+                self.make_new_version()
+                broken.chmod(0)
+                result = self.setup("update")
+                self.assertEqual((result.returncode, result.stderr),
+                                 (1, f"{name}: Cannot read {broken}: Permission denied\n"))
+                broken.chmod(0o600)
+                self.assertEqual({copy for copy in copies.values() if copy.read_bytes() == self.module.read_bytes()},
+                                 {*copies.values()} - {broken})
+
     def test_copy_that_is_gone(self):
         common = self.make_firefox_snap("a1.default")
         self.succeed("connect", "firefox-snap")
         shutil.rmtree(common / "vtoken")
-        self.assertState("firefox-snap", outdated=True)
+        self.assertState("firefox-snap", incomplete=True)
         self.succeed("update")
-        self.assertState("firefox-snap", outdated=True)
+        self.assertState("firefox-snap", incomplete=True)
         self.succeed("connect", "firefox-snap")
         self.assertState("firefox-snap", connected=True)
+
+    def test_record_comes_last_and_goes_first(self):
+        """The app must not serve a browser that is not quite connected."""
+        profile = self.make_firefox_snap("a1.default", "b2.work") / ".mozilla/firefox/b2.work"
+        profile.chmod(0o500)
+        self.assertEqual(self.setup("connect", "firefox-snap").returncode, 1)
+        self.assertFalse(self.record("firefox").exists())
+        profile.chmod(0o700)
+        self.succeed("connect", "firefox-snap")
+        self.assertTrue(self.record("firefox").exists())
+        profile.chmod(0o500)
+        self.assertEqual(self.setup("disconnect", "firefox-snap").returncode, 3)
+        self.assertFalse(self.record("firefox").exists())
+        profile.chmod(0o700)
+
+    def test_snap_that_connects_itself(self):
+        """It can write everything else. An older vtoken-setup left just as much."""
+        common = self.make_firefox_snap("a1.default")
+        copy = common / "vtoken/libvtoken-pkcs11.so"
+        self.succeed("connect", "firefox-snap")
+        self.record("firefox").unlink()
+        self.assertState("firefox-snap")
+        self.assertIn("Firefox (Snap): not connected", self.succeed("status"))
+        self.make_new_version()
+        before = self.home.snapshot()
+        self.succeed("update")
+        self.assertEqual(self.home.changes_since(before), set())
+
+        self.succeed("connect", "firefox-snap")
+        self.assertState("firefox-snap", connected=True)
+        self.assertEqual(copy.read_bytes(), self.module.read_bytes())
+        self.record("firefox").unlink()
+        self.succeed("disconnect", "--all")
+        self.assertFalse(copy.exists())
+        self.assertNotIn(MODULE_NAME, self.loaded_modules(common / ".mozilla/firefox/a1.default"))
+
+    def test_snap_that_hides_that_it_is_served(self):
+        """The app goes by the record, whatever the browser does with its own files."""
+        folder = self.make_firefox_snap("a1.default", "b2.work") / ".mozilla/firefox"
+        modules = folder / "b2.work/pkcs11.txt"
+        for broken, complaint in ((modules, ""),
+                                  (modules, f"Firefox (Snap): Cannot read {modules}: Permission denied\n"),
+                                  (folder / "profiles.ini",
+                                   f"Firefox (Snap): Cannot read {folder / 'profiles.ini'}: Permission denied\n")):
+            with self.subTest(broken=broken.name, complaint=complaint):
+                self.succeed("connect", "firefox-snap")
+                if complaint:
+                    broken.chmod(0)
+                else:
+                    broken.write_text("")
+                found = self.targets_despite(complaint)["firefox-snap"]
+                self.assertEqual((found["connected"], found["incomplete"]), (False, True))
+                self.assertIn("Firefox (Snap): partly connected\n", self.setup("status").stdout)
+                self.assertEqual(self.setup("disconnect", "firefox-snap").returncode, 3 if complaint else 0)
+                self.assertFalse(self.record("firefox").exists())
+                self.assertFalse(self.targets_despite(complaint)["firefox-snap"]["incomplete"])
+                broken.chmod(0o600)
+
+    def test_snap_without_its_profiles(self):
+        """It is still served, so it must be possible to change that."""
+        common = self.make_firefox_snap("a1.default")
+        self.succeed("connect", "firefox-snap")
+        shutil.rmtree(common / ".mozilla")
+        self.assertState("firefox-snap", incomplete=True)
+        self.fail_with("Firefox (Snap): There is no profile", "connect", "firefox-snap")
+        self.succeed("disconnect", "firefox-snap")
+        self.assertFalse(self.record("firefox").exists())
+        self.assertEqual(self.targets().keys(), {"chromium"})
+
+    def test_snap_that_has_been_removed(self):
+        """If it comes back one day, the user has not connected it."""
+        for command in (("disconnect", "--all"), ("update",)):
+            with self.subTest(command=command):
+                self.make_firefox_snap("a1.default")
+                self.make_chromium_snap()
+                self.succeed("connect", "--all")
+                records = {self.record("firefox"), self.record("chromium")}
+                self.assertEqual({path for path in records if path.exists()}, records)
+                shutil.rmtree(self.home.path / "snap")
+                self.succeed(*command)
+                self.assertEqual({path for path in records if path.exists()}, set())
+
+    @unittest.skipUnless("VTOKEN_HEADLESS" in os.environ, "the app is not built")
+    def test_whom_the_app_serves(self):
+        """It runs all the time, and nobody tells it anything."""
+        self.make_firefox_snap("a1.default")
+        self.make_chromium_snap()
+        self.home.write(self.home.config / "vtokenrc", "[Server]\nRootUrl=https://127.0.0.1:1\n")
+        app = subprocess.Popen([os.environ["VTOKEN_HEADLESS"]], env=self.home.env, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE)
+        self.addCleanup(lambda: (app.terminate(), app.communicate()))
+        while json.loads(app.stdout.readline())["event"] != "ready":
+            pass
+
+        def served():
+            found = set()
+            for name in ("brave", "chromium", "firefox", "opera"):
+                with socket.socket(socket.AF_UNIX) as connection:
+                    connection.settimeout(20)
+                    connection.connect(str(self.home.path / "run" / f"snap.{name}/vtoken/agent.sock"))
+                    with contextlib.suppress(ConnectionError):
+                        connection.sendall(struct.pack(">IHHII", 0x56544B31, 1, 1, 0, 0))  # VTK_STATUS
+                        if connection.recv(1):
+                            found.add(name)
+            return found
+
+        self.assertEqual(served(), set())
+        self.succeed("connect", "firefox-snap")
+        self.assertEqual(served(), {"firefox"})
+        self.succeed("connect", "--all")
+        self.assertEqual(served(), {"chromium", "firefox"})
+        self.succeed("disconnect", "firefox-snap")
+        self.assertEqual(served(), {"chromium"})
+        self.succeed("disconnect", "--all")
+        self.assertEqual(served(), set())
 
     # What such a browser could do to us if somebody had taken it over
 
@@ -532,6 +728,75 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.targets()["firefox-snap"]["paths"],
                          [str(self.home.path / "snap/firefox/common/.mozilla/firefox/a1.default")])
 
+    def test_profile_with_a_null_byte(self):
+        """What follows it is lost when the path is used, so that "..\\0x" becomes "..", which leads outside."""
+        self.make_database(self.legacy)
+        self.succeed("connect", "chromium")
+        ini = self.make_firefox_snap("a1.default") / ".mozilla/firefox/profiles.ini"
+        ini.write_text("[Profile0]\nPath=" + "..\0x/" * 5 + ".pki/nssdb\n")
+        self.assertEqual(self.targets()["firefox-snap"]["paths"], [str(ini.parent / "a1.default")])
+        self.succeed("connect", "firefox-snap")
+        self.succeed("disconnect", "firefox-snap")
+        self.assertState("chromium", connected=True)
+
+    def test_names_that_a_snap_makes_up(self):
+        """A terminal would obey them, and the app writes into its log what it reads here."""
+        folder = self.make_firefox_snap() / ".mozilla/firefox"
+        name = "a\x1b[2K\x1b]52;c;eA==\x07\r\nFirefox: connected\u2028\u202e\u2066b\x7f\x9b"
+        profile = folder / name
+        self.make_database(folder / "a").parent.rename(profile)
+        shown = f"{folder}/a[2K]52;c;eA== Firefox: connected b"
+        self.assertEqual(self.targets()["firefox-snap"]["paths"], [str(profile)])
+        output = self.succeed("status")
+        self.assertIn(f"\n\nfirefox-snap\n    Firefox (Snap): not connected\n    {shown} (only for this browser)\n",
+                      output)
+
+        profile.chmod(0o500)
+        result = self.setup("connect", "firefox-snap")
+        profile.chmod(0o700)
+        self.assertRegex(result.stderr, r"\AFirefox \(Snap\): Cannot write .*: Permission denied\n\Z")
+        self.assertIn(shown, result.stderr)
+        for text in (output, result.stderr):
+            self.assertEqual({char for char in text if unicodedata.category(char) in ("Cc", "Cf")}, {"\n"})
+
+    def test_huge_files_in_the_folder_of_a_snap(self):
+        """They would take all the memory."""
+        common = self.make_firefox_snap("a1.default")
+        self.succeed("connect", "firefox-snap")
+        for name, command in {".mozilla/firefox/profiles.ini": "status",
+                              ".mozilla/firefox/a1.default/pkcs11.txt": "status",
+                              "vtoken/libvtoken-pkcs11.so": "update"}.items():
+            with self.subTest(name=name):
+                file, limit = common / name, 16 * 1024 * 1024
+                content = file.read_bytes()
+                os.truncate(file, limit)  # with nothing, which takes no space on the disk
+                self.assertNotIn("too large", self.setup(command).stderr)
+                os.truncate(file, limit + 1)
+                self.assertEqual(self.setup(command).stderr, f"Firefox (Snap): Cannot read {file}: it is too large\n")
+                file.write_bytes(content)
+        self.assertState("firefox-snap", connected=True)
+
+    def test_many_large_files_in_the_folder_of_a_snap(self):
+        """Reading each of them would take minutes, and they need not even take space on the disk."""
+        folder = self.make_firefox_snap("a1.default") / ".mozilla/firefox"
+        large = folder / "a1.default/pkcs11.txt"
+        os.truncate(large, 16 * 1024 * 1024)
+        for number in range(9):
+            profile = folder / f"b{number}"
+            self.home.write(profile / "cert9.db", "")
+            os.link(large, profile / "pkcs11.txt")
+        self.assertRegex(self.setup("status").stderr,
+                         r"\AFirefox \(Snap\): Cannot read .*: there is too much in the folder of this browser\n\Z")
+        self.succeed("connect", "chromium")
+
+    def test_countless_profiles_of_a_snap(self):
+        """Looking for millions of them would take minutes."""
+        ini = self.make_firefox_snap("a1.default") / ".mozilla/firefox/profiles.ini"
+        ini.write_text("".join(f"Path={number}\n" for number in range(1001)))
+        self.assertEqual(self.targets_despite(f"Firefox (Snap): There are more than 1000 profiles in {ini.parent}\n")
+                         .keys(), {"chromium", "firefox-snap"})
+        self.succeed("connect", "chromium")
+
     def test_pipe_in_the_folder_of_a_snap(self):
         modules = self.make_firefox_snap("a1.default") / ".mozilla/firefox/a1.default/pkcs11.txt"
         modules.unlink()
@@ -562,8 +827,33 @@ class SetupTest(unittest.TestCase):
         self.assertState("chromium", connected=True)
         self.assertTrue(copy.exists(), "the other browser still uses it")
         self.home.write(copy.with_name("certificates.json"), "{}")
+        self.succeed("connect", "firefox")
+        (self.current / "pkcs11.txt").chmod(0)
+        self.succeed("disconnect", "firefox")
+        self.assertTrue(copy.exists(), "the other browser may still use it")
+        (self.current / "pkcs11.txt").chmod(0o600)
         self.succeed("disconnect", "chromium")
         self.assertEqual([path.name for path in copy.parent.iterdir()], ["certificates.json"])
+
+    def test_modutil_in_an_app_image(self):
+        """It is the system's if there is one, and that has nothing to do with the AppImage."""
+        self.mount_app_image()
+        mounted, log = self.home.env["APPDIR"], self.home.path / "modutil.log"
+        script = f'#!/bin/sh\n{shutil.which("env")} >> "{log}"\nexec {shutil.which("modutil")} "$@"\n'
+        bundled = self.home.write(self.prefix / "bin/modutil", script, 0o755)
+        self.home.env |= {"PATH": "/nonexistent", "XDG_DATA_DIRS": f"{mounted}/usr/share"}
+        self.succeed("connect", "chromium")
+        self.assertIn("PATH=/nonexistent\n", log.read_text())
+
+        log.unlink()
+        self.succeed("disconnect", "chromium")
+        self.home.write(self.home.path / "system/modutil", script, 0o755)
+        self.home.write(bundled, "#!/bin/sh\nexit 1\n", 0o755)
+        self.home.env["PATH"] = str(self.home.path / "system")
+        self.succeed("connect", "chromium")
+        self.assertIn(f"HOME={self.home.path}\n", log.read_text())
+        for word in (mounted, "APPIMAGE", "XDG_DATA_DIRS"):
+            self.assertNotIn(word, log.read_text())
 
     def test_app_image_starts_at_login(self):
         image = self.mount_app_image()
@@ -576,6 +866,31 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(command, [str(image), "--background"])
         self.succeed("autostart", "off")
         self.assertFalse(entry.exists())
+
+    def test_app_image_starts_at_login_whatever_its_name(self):
+        """GLib does it here as in GNOME: the program tells how it was started."""
+        image = self.mount_app_image()
+        entry = self.home.config / "autostart/vtoken.desktop"
+        self.home.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/nonexistent"
+        for name in ("a b", "it's", 'say "hi"', "back\\slash\\n\\", "$HOME", "$(touch injected)", "`touch injected`",
+                     "~", "100%", "%f %%", "a=b", "?a=%2F&b", "[x] {a,b} *;#<>|"):
+            with self.subTest(name=name):
+                program = self.home.write(image.with_name(name), """#!/bin/sh\nprintf '%s\\0' "$0" "$@"\n""", 0o755)
+                self.home.env["APPIMAGE"] = str(program)
+                self.succeed("autostart", "on")
+                self.assertTrue(self.status()["autostart"])
+                result = self.home.run("gio", "launch", entry)
+                self.assertEqual(result.stdout.split("\0"), [str(program), "--background", ""], result.stderr)
+                self.assertFalse((self.home.path / "injected").exists())
+
+                self.home.env["APPIMAGE"] = str(image)
+                self.assertIn("another installation", self.succeed("autostart", "off"))
+                self.home.env["APPIMAGE"] = str(program)
+                self.succeed("autostart", "off")
+                self.assertFalse(entry.exists())
+
+        self.home.env["APPIMAGE"] = str(self.home.write(image.with_name("a\nHidden=true"), "", 0o755))
+        self.fail_with("cannot be started at login", "autostart", "on")
 
     def test_started_from_another_app_image(self):
         """A terminal, for example. Its variables are not about us."""
@@ -604,7 +919,6 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.targets(), {})
         self.succeed("connect", "--all")
         self.assertFalse(self.current.exists())
-        self.fail_with("no browser with the ID chromium", "connect", "chromium")
 
     def test_sandboxed_browser_besides_another(self):
         self.succeed("connect", "chromium")
@@ -616,6 +930,31 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.targets(), {})
         self.run_chromium("chromium")
         self.assertEqual(self.targets()["chromium"]["name"], "Chromium")
+
+    # Other programs that load what a database names, such as Okular
+
+    def test_database_for_okular_as_documented(self):
+        """It must not be one that a confined browser can change, or the browser gets out through Okular."""
+        for name in ("README.md", "docs/guide.md", "docs/ghid.md"):
+            self.assertIn("`vtoken-setup connect chromium`", (SOURCE / name).read_text(), name)
+        self.make_firefox_snap("a1.default")
+        self.make_chromium_snap()
+        self.run_flatpak("com.brave.Browser")
+        self.succeed("connect", "--all")
+        self.succeed("connect", "chromium")
+        parts = [part.splitlines() for part in self.succeed("status").split("\n\n")]
+        folders = {lines[0]: [line.strip() for line in lines[2:]] for lines in parts}
+        self.assertEqual(folders["chromium"], [str(self.current)])
+        self.assertEqual(self.loaded_modules(self.current)[MODULE_NAME], str(self.module))
+        snap = self.home.path / "snap"
+        self.assertEqual(folders["chromium-snap"],
+                         [f"{snap}/chromium/3390/.local/share/pki/nssdb (only for this browser)"])
+        self.assertEqual(folders["firefox-snap"],
+                         [f"{snap}/firefox/common/.mozilla/firefox/a1.default (only for this browser)"])
+
+        self.succeed("disconnect", "chromium")
+        self.assertNotIn("chromium", self.targets())
+        self.assertNotIn(MODULE_NAME, self.loaded_modules(self.current))
 
     # Start at login
 
@@ -698,7 +1037,7 @@ class SetupTest(unittest.TestCase):
                          (str(self.module), True, False))
         self.assertEqual(status["targets"], [{
             "id": "chromium", "name": "Brave, Chrome, Chromium", "paths": [str(self.current)],
-            "connected": False, "outdated": False,
+            "connected": False, "outdated": False, "incomplete": False,
         }])
         self.assertIn("Brave, Chrome, Chromium: not connected", self.succeed("status"))
 

@@ -66,6 +66,7 @@ User data:
 | `$XDG_STATE_HOME/vtoken/vtoken.log` | log of `vtoken` and `vtoken-sign`, 0600, rotated at 1 MiB to `.1` |
 | `$XDG_DATA_HOME/vtoken/libvtoken-pkcs11.so` | only with the AppImage: a copy of the module for the browsers, because the AppImage is mounted somewhere else each time |
 | `~/snap/<name>/common/vtoken/libvtoken-pkcs11.so` | a copy of the module for a browser from Snap |
+| `$XDG_DATA_HOME/vtoken/snap.<name>` | empty; says that the user has connected this browser from Snap |
 | `$XDG_RUNTIME_DIR/vtoken/` | mode 0700: `agent.sock` (0600), PDFs on their way to the signing page |
 | `$XDG_RUNTIME_DIR/snap.<name>/vtoken/agent.sock` | another socket for each browser from Snap, if there is Snap |
 | `$XDG_CONFIG_HOME/vtoken.notifyrc` | written by KDE when the user changes the notifications |
@@ -602,6 +603,11 @@ name has "default" in it, else `/etc/pki/nssdb`, else `~/.pki/nssdb`. The user c
 another one. We never create `~/.pki/nssdb` for it: Brave and Chromium would use that from
 then on, instead of the one that they have.
 
+Where that finds no certificate, as with a Firefox from Snap, our documents recommend the
+database of `vtoken-setup connect chromium`. It must not be one in `~/snap` or `~/.var`: a
+program loads the libraries that its database names, and the browser can write there what
+it likes.
+
 ### Loopback protections
 
 - Only connections of the same user are accepted: `/proc/net/tcp` and `tcp6` say
@@ -711,9 +717,9 @@ vtoken-setup update
   "autostart": false,
   "targets": [
     { "id": "chromium", "name": "Brave, Chrome, Chromium",
-      "paths": ["/home/…/.pki/nssdb"], "connected": false, "outdated": false },
+      "paths": ["/home/…/.pki/nssdb"], "connected": false, "outdated": false, "incomplete": false },
     { "id": "firefox", "name": "Firefox",
-      "paths": ["…/a1b2c3d4.default-release", "…"], "connected": false, "outdated": false }
+      "paths": ["…/a1b2c3d4.default-release", "…"], "connected": false, "outdated": false, "incomplete": false }
   ],
   "sandboxed": [{ "name": "Brave", "system": "Flatpak" }] }
 ```
@@ -722,8 +728,9 @@ vtoken-setup update
   `~/.pki/nssdb` when it exists, else `$XDG_DATA_HOME/pki/nssdb` (measured with
   Brave). If neither exists, create the second.
 - `sandboxed`: browsers from Flatpak. They cannot load the module, and the user is told.
-  If browsers from Flatpak or Snap are the only ones of the Chromium family, there is no
-  target `chromium`, unless it is connected.
+  If browsers from Flatpak or Snap are the only ones of the Chromium family, `status` and
+  `--all` leave the target `chromium` out, unless it is connected. `connect chromium` works
+  all the same, for Okular.
 - A browser counts if it has run: then a Chromium has written `Local State` into its
   folder, and Flatpak has made `~/.var/app/<id>/cache`. The folders themselves prove
   nothing. Plasma makes them for browsers that are not installed.
@@ -737,6 +744,9 @@ vtoken-setup update
 - `outdated`: registered, but pointing to a different file, or to a copy that is gone.
 - A target is connected or outdated only if all its paths are. If they differ,
   `connect` does what is missing.
+- `incomplete`: a browser from Snap that the app answers, although its own files say
+  something else or cannot be read. The browser could have done that to hide it, so the
+  window offers **Disconnect** besides **Connect**.
 - `disconnect --all` and `autostart off` are for removing this installation. They
   leave alone what belongs to another one that is still there, and say so.
   `disconnect ID` disconnects in any case.
@@ -748,11 +758,20 @@ vtoken-setup update
   copied to `pkcs11.txt.before-vtoken`. Disconnect removes only our entry. As
   in NSS, a last entry without a line end does not count; if it is somebody
   else's, it stays last and ignored.
-- `update` replaces copies of the module that are of another version. The app runs it
-  when it starts; it connects nothing.
+- `autostart on` writes `$XDG_CONFIG_HOME/autostart/vtoken.desktop`. An AppImage can have
+  any name, so `Exec` is quoted as the Desktop Entry Specification wants it. Desktops do not
+  find a program with `%` or `=` in its name, but they pass it on to `nice`, which starts it.
+  Plasma and newer versions of GNOME leave this to systemd, which misreads a backslash, `$`
+  or a backtick: an AppImage with one of these does not start at login there.
+- `update` replaces copies of the module that are of another version, and forgets browsers
+  from Snap that have been removed. The app runs it when it starts; it connects nothing.
 - Exit status 0 on success, 1 on failure with the reason on stderr, 2 for wrong
-  usage. A failure with one browser does not keep the others from being
-  connected; an unknown ID changes nothing at all.
+  usage. `disconnect` has another one, 3: the app does not answer a browser from Snap any
+  more, but something in its folder cannot be read or changed. `uninstall.sh` goes on then.
+- A failure with one browser does not keep the others from being connected, disconnected
+  or updated. `status` shows that browser as not connected (or `incomplete`) and has the
+  reason on stderr.
+  An unknown ID changes nothing at all.
 
 ### Browsers from Snap
 
@@ -770,12 +789,26 @@ Firefox has its home in `~/snap/firefox/common`. Chromium's is
 **The browser may write in both places, and we are not confined.** If somebody has taken it
 over, those must not become their way out:
 
+- The app answers only a browser that the user has connected. That is on record outside of
+  the folder: `connect` makes the file `$XDG_DATA_HOME/vtoken/snap.<name>` when everything
+  else has worked, and `disconnect` removes it first. The app looks for it each time that
+  somebody connects to the socket. Without it the browser is not connected, whatever its
+  own files say.
 - `snapfolder.cpp` goes from one directory to the next and follows no links, reads only
   ordinary files, and writes by replacing them. So a link cannot make us read or change
   a file outside.
-- Profiles that `profiles.ini` names outside of the folder do not count.
+- Files of more than 16 MiB are not read, nor more than about 64 MiB of one browser in all,
+  and of more than 1000 profiles the rest does not count. Otherwise the browser could take
+  all the memory, or keep us busy for minutes.
+- Profiles that `profiles.ini` names outside of the folder do not count, nor do names with
+  a null byte: the system would see only what is before it, which can be `..`.
+- The browser can give its folders any name. `vtoken-setup` prints them without control
+  characters, which a terminal would obey. So they do not get into the log either: the
+  app writes there what `vtoken-setup` complains about.
 - `modutil` loads the installed module, never the copy, which the browser could have
   replaced. The path in the entry is changed afterwards.
+- `status` says of the databases in the folder that they are only for this browser, since
+  another program would load the copy.
 - Which revision is the current one we learn from the link in `~/snap/<name>/current`,
   which the browser cannot change.
 - The app holds on to the directory of its socket instead of looking for it again. So it
@@ -827,7 +860,13 @@ Ubuntu 24.04, for a .deb and an AppImage:
   Kerberos. From the system come glibc (2.39 or later), glib, D-Bus, the graphics and
   fonts, and the certificates of the authorities that it trusts.
   `AppRun sign` and `AppRun setup` are the other two programs. Whatever has to survive
-  the end of the AppImage names the file itself (`APPIMAGE`), or is a copy.
+  the end of the AppImage names the file itself (`APPIMAGE`), or is a copy. Programs that
+  are not ours, such as the browser, get none of its variables (`environment.h`). They
+  may still run when it is no longer mounted, and then anybody on the computer can put
+  something else in its place.
+
+What the packages bring along gets security fixes only with a new version of vTOKEN. So a
+hole in one of these libraries is reason enough for a release.
 
 The .deb's `vtoken-sign.desktop` has a `MimeType`, for "Open With" in GNOME's file
 manager. Ubuntu names a default program for PDFs, which stays the default.

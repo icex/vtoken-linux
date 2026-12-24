@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "files.h"
 
+#include "displaytext.h"
 #include "snapfolder.h"
 
 #include <QDir>
@@ -9,6 +10,26 @@
 #include <QSaveFile>
 
 namespace vtoken::setup {
+namespace {
+
+QString printableLines(QStringList lines)
+{
+    for (QString &line : lines)
+        line = printable(line);
+    return lines.join(QLatin1Char('\n'));
+}
+
+} // namespace
+
+QString printable(const QString &text)
+{
+    return displayText(text, 10'000); // the longest path has 4096 bytes
+}
+
+Failure::Failure(const QStringList &reasons)
+    : std::runtime_error(printableLines(reasons).toStdString())
+{
+}
 
 bool exists(const QString &path)
 {

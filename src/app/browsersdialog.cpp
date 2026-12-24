@@ -51,6 +51,8 @@ public:
     const SetupTool::Target &target() const { return m_target; }
     /// Connects or disconnects, see isInUse().
     QPushButton *button() const { return m_button; }
+    /// Besides the other one, if something is missing: the user can add it or disconnect the rest.
+    QPushButton *disconnectButton() const { return m_disconnect; }
 
 private:
     SetupTool::Target m_target;
@@ -58,6 +60,7 @@ private:
     QLabel *m_name;
     SignalLabel *m_state;
     QPushButton *m_button;
+    QPushButton *m_disconnect;
 };
 
 BrowsersDialog::Row::Row()
@@ -65,6 +68,7 @@ BrowsersDialog::Row::Row()
     , m_name(new QLabel)
     , m_state(new SignalLabel(KColorScheme::InactiveText))
     , m_button(new QPushButton)
+    , m_disconnect(new QPushButton)
 {
     setTextSize(m_name, 15, QFont::Medium);
     m_name->setTextFormat(Qt::PlainText);
@@ -72,18 +76,26 @@ BrowsersDialog::Row::Row()
     setTextSize(m_state, 13);
     m_state->setWordWrap(true);
     m_button->setAutoDefault(true);
+    m_disconnect->setAutoDefault(true);
+    m_disconnect->hide();
 
     auto *texts = new QVBoxLayout;
     texts->setSpacing(2);
     texts->addWidget(m_name);
     texts->addWidget(m_state);
+    texts->addStretch();
+
+    auto *buttons = new QVBoxLayout;
+    buttons->addWidget(m_button);
+    buttons->addWidget(m_disconnect);
+    buttons->addStretch();
 
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins({});
     layout->setSpacing(12);
     layout->addWidget(m_icon, 0, Qt::AlignTop);
     layout->addLayout(texts, 1);
-    layout->addWidget(m_button, 0, Qt::AlignTop);
+    layout->addLayout(buttons);
 }
 
 void BrowsersDialog::Row::show(const SetupTool::Target &target, bool canChange)
@@ -94,16 +106,23 @@ void BrowsersDialog::Row::show(const SetupTool::Target &target, bool canChange)
     m_icon->setIcon(targetIcon(target));
     m_name->setText(target.name);
     m_state->setRole(isConnected ? KColorScheme::PositiveText
-                     : target.outdated ? KColorScheme::NeutralText
-                                       : KColorScheme::InactiveText);
+                     : target.outdated || target.incomplete ? KColorScheme::NeutralText
+                                                            : KColorScheme::InactiveText);
     m_state->setText(isConnected ? i18nc("@info:status of a browser", "Connected")
                      : target.outdated ? i18nc("@info:status of a browser", "Connected to another copy of vTOKEN")
+                     : target.incomplete ? i18nc("@info:status of a browser", "Partly connected")
                                        : i18nc("@info:status of a browser", "Not connected"));
     // Tests and screen readers find the button by what it does.
     m_button->setObjectName((isConnected ? QStringLiteral("disconnect:") : QStringLiteral("connect:")) + target.id);
     m_button->setText(isConnected ? i18nc("@action:button", "Disconnect") : i18nc("@action:button", "Connect"));
     m_button->setAccessibleDescription(m_name->text());
     m_button->setEnabled(canChange);
+
+    m_disconnect->setObjectName(target.incomplete ? QStringLiteral("disconnect:") + target.id : QString());
+    m_disconnect->setText(i18nc("@action:button", "Disconnect"));
+    m_disconnect->setAccessibleDescription(m_name->text());
+    m_disconnect->setEnabled(canChange);
+    m_disconnect->setVisible(target.incomplete);
 }
 
 BrowsersDialog::BrowsersDialog(SetupTool &setup, QWidget *parent)
@@ -207,7 +226,10 @@ void BrowsersDialog::updateRows()
         delete m_rows.takeLast();
     while (m_rows.size() < status.targets.size()) {
         auto *row = new Row;
-        connect(row->button(), &QPushButton::clicked, this, [this, row] { change(row->target()); });
+        connect(row->button(), &QPushButton::clicked, this, [this, row] {
+            change(row->target(), !isInUse(row->target()));
+        });
+        connect(row->disconnectButton(), &QPushButton::clicked, this, [this, row] { change(row->target(), false); });
         m_rowLayout->addWidget(row);
         m_rows.append(row);
     }
@@ -215,13 +237,13 @@ void BrowsersDialog::updateRows()
         m_rows.at(i)->show(status.targets.at(i), status.moduleExists && !m_setup.isBusy());
 }
 
-void BrowsersDialog::change(const SetupTool::Target &target)
+void BrowsersDialog::change(const SetupTool::Target &target, bool connected)
 {
     m_problem->hide(); // it was about an earlier try
-    if (isInUse(target))
-        m_setup.disconnectTarget(target.id);
-    else
+    if (connected)
         m_setup.connectTarget(target.id);
+    else
+        m_setup.disconnectTarget(target.id);
 }
 
 void BrowsersDialog::changeEvent(QEvent *event)

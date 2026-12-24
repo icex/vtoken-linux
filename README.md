@@ -86,6 +86,13 @@ needs Qt 6, KDE Frameworks 6.19, Poppler 26.09 with its Qt 6 library, QtKeychain
 OpenSSL, libmicrohttpd and zlib, or later versions of them. On Arch Linux it says which
 packages are missing.
 
+### New versions
+
+vTOKEN does not look for new versions of itself. To hear of them, press **Watch** at the
+top of [its page on GitHub](https://github.com/icex/vtoken-linux), then choose **Custom**
+and **Releases**. Install them soon: the .deb has its own Qt and Poppler, the AppImage also
+NSS and OpenSSL, and those get security fixes only with a new version of vTOKEN.
+
 ## Using it
 
 ### Sign in and connect the browsers
@@ -129,10 +136,12 @@ choose **Tools**, then **Digitally Sign…**. It asks for **two codes**, because
 certificate out before it signs the document. Each code works only once, so wait for the
 next one.
 
-Okular uses the certificates of Firefox. If it finds none, choose **Settings**,
-**Configure Backends…** and **PDF**, enter a **Custom** certificate database, and start
-Okular again. The folder to enter is one of those that `vtoken-setup status` shows for a
-connected browser.
+Okular uses the certificates of Firefox. If it finds none, for example because Firefox
+comes from Snap, run `vtoken-setup connect chromium`, even if you have no Chromium. Then
+choose **Settings**, **Configure Backends…** and **PDF** in Okular, enter a **Custom**
+certificate database, and start Okular again. The folder to enter is the one that
+`vtoken-setup status` shows under `chromium`. Do not take one in `~/snap` or `~/.var`:
+the browser that it belongs to can change it, and could make Okular run any program.
 
 ## Good to know
 
@@ -153,7 +162,7 @@ connected browser.
   restart the browser. Brave remembers that there was none.
 - **Browsers from Flatpak** cannot use the certificate, because they cannot load
   modules from outside. Those from **Snap** can, such as the Firefox that Ubuntu
-  comes with.
+  comes with. If you connected one with version 0.1.0, connect it once more.
 
 ## If something does not work
 

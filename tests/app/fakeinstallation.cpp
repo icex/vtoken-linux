@@ -29,6 +29,7 @@ QByteArray status(const char *chromium, const char *firefox)
 constexpr char Connected[] = R"("connected": true, "outdated": false)";
 constexpr char NotConnected[] = R"("connected": false, "outdated": false)";
 constexpr char Outdated[] = R"("connected": true, "outdated": true)";
+constexpr char Incomplete[] = R"("connected": false, "outdated": false, "incomplete": true)";
 
 } // namespace
 
@@ -81,4 +82,9 @@ QByteArray nothingConnected()
 QByteArray someConnected()
 {
     return status(Connected, Outdated);
+}
+
+QByteArray partlyConnected()
+{
+    return status(NotConnected, Incomplete);
 }

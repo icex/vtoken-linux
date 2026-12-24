@@ -8,6 +8,7 @@
 #include "background.h"
 #include "commandline.h"
 #include "documentstore.h"
+#include "environment.h"
 #include "filenames.h"
 #include "httpserver.h"
 #include "launch.h"
@@ -110,7 +111,7 @@ void print(const QString &address)
 
 void openInBrowser(const QString &address)
 {
-    if (!launch(QStringLiteral("xdg-open"), {address}))
+    if (!launch(QStringLiteral("xdg-open"), {address}, environmentForOthers()))
         throw std::runtime_error("cannot open a browser; with --print-url you can do it yourself");
     // The browser may still fail to come up. This does not go into logs,
     // because the address gives access to the document.

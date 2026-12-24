@@ -57,6 +57,9 @@ This is for logging in to websites. Signing PDFs works without it.
 If a browser is not in the list, start it once and open the list again. Or connect
 everything from a terminal, with `vtoken-setup connect --all`.
 
+If a browser from Snap is **Partly connected**, for example because it has a new profile,
+press **Connect** to add what is missing, or **Disconnect**.
+
 ## 4. Log in to ANAF
 
 1. Start vTOKEN if it is not running.
@@ -79,9 +82,17 @@ code, so read codes that come by e-mail on your phone or in another program.
 
 Okular can sign as well: **Tools**, then **Digitally Sign…**. It asks for two codes: one
 for a trial, and one for the document. Each code works only once, so wait for the next
-one. If Okular finds no certificate, look under **Settings**, **Configure Backends…**,
-**PDF**, enter one of the folders that `vtoken-setup status` shows as a **Custom**
-certificate database, and start Okular again.
+one.
+
+If Okular finds no certificate, as with a Firefox from Snap:
+
+1. Run `vtoken-setup connect chromium` in a terminal, even if you have no Chromium.
+2. Run `vtoken-setup status`. It shows a folder under `chromium`.
+3. In Okular, look under **Settings**, **Configure Backends…**, **PDF**, enter that
+   folder as a **Custom** certificate database, and start Okular again.
+
+Do not enter a folder in `~/snap` or `~/.var`. The browser that it belongs to can change
+it, and could make Okular run any program.
 
 The signing page has an address like `http://127.0.0.1:33245`. That is vTOKEN on your
 own computer. Other computers cannot reach it, other users and websites are turned
@@ -109,10 +120,19 @@ With the AppImage, write its path and `setup` in place of `vtoken-setup`, such a
 
 ## Update and remove
 
+vTOKEN does not look for new versions of itself. To hear of them, press **Watch** at the
+top of [its page on GitHub](https://github.com/icex/vtoken-linux), then choose **Custom**
+and **Releases**; you need an account there. Install them soon: the `.deb` and the AppImage
+have their own copies of libraries such as Qt and Poppler, which get security fixes only in
+this way.
+
 To update, install the new version like the first one. Then choose **Exit** in the menu
 of the tray icon, and **Just exit** if you want to stay signed in. Start vTOKEN again, and
 restart the browsers. A new AppImage is another file: turn on **Start at login** again in
 its menu, and delete the old file.
+
+A browser from Snap that you connected with version 0.1.0 has to be connected once more, as
+in step 3. If you have entered a folder in `~/snap` in Okular, replace it as in step 5.
 
 To remove it, disconnect the browsers first:
 

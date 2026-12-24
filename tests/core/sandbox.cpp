@@ -88,6 +88,17 @@ QByteArray Sandbox::read(const QString &path)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
+void Sandbox::connectSnap(const QString &name)
+{
+    write(data() + QStringLiteral("/vtoken/snap.") + name, {});
+}
+
+void Sandbox::disconnectSnap(const QString &name)
+{
+    if (!QFile::remove(data() + QStringLiteral("/vtoken/snap.") + name))
+        qFatal("%s is not connected", qPrintable(name));
+}
+
 bool waitFor(const std::function<bool()> &condition)
 {
     QTimer patience;

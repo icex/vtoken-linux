@@ -31,7 +31,7 @@ private:
 
     void updateEverything();
     void updateRows();
-    void change(const SetupTool::Target &target);
+    void change(const SetupTool::Target &target, bool connected);
     void showProblem(const QString &message);
 
     SetupTool &m_setup;

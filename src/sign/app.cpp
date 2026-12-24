@@ -81,7 +81,7 @@ AppState askApp()
 
 bool startApp(const QString &option)
 {
-    return launch(paths::program(QStringLiteral("vtoken")), {option});
+    return launch(paths::program(QStringLiteral("vtoken")), {option}, QProcessEnvironment::systemEnvironment());
 }
 
 } // namespace vtoken::sign

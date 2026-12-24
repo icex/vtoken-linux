@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QString>
 
 #include <cerrno>
@@ -45,14 +46,20 @@ inline QString module()
     return prefix() + QStringLiteral("/" VTOKEN_REL_LIBDIR "/" VTOKEN_MODULE_FILE);
 }
 
-/// The file of the AppImage that this program is in, or empty. The variables alone
-/// do not say so: whatever is started from another AppImage, such as a terminal,
-/// has them as well.
+/// Where the AppImage that this program is in is mounted, or empty. The variable alone
+/// does not say so: whatever is started from another AppImage, such as a terminal, has
+/// it as well.
+inline QString mountPoint()
+{
+    const QString appDir = QFileInfo(qEnvironmentVariable("APPDIR")).canonicalFilePath();
+    const bool isInside = !appDir.isEmpty() && prefix().startsWith(appDir + QLatin1Char('/'));
+    return isInside ? appDir : QString();
+}
+
+/// The file of that AppImage, or empty.
 inline QString appImage()
 {
-    const QString mountPoint = QFileInfo(qEnvironmentVariable("APPDIR")).canonicalFilePath();
-    const bool isInside = !mountPoint.isEmpty() && prefix().startsWith(mountPoint + QLatin1Char('/'));
-    return isInside ? qEnvironmentVariable("APPIMAGE") : QString();
+    return mountPoint().isEmpty() ? QString() : qEnvironmentVariable("APPIMAGE");
 }
 
 /// What starts the app, also after the next login. An AppImage is mounted in
@@ -61,6 +68,12 @@ inline QString launcher()
 {
     const QString image = appImage();
     return image.isEmpty() ? program(QStringLiteral("vtoken")) : image;
+}
+
+/// Of this user, such as ~/.local/share/vtoken. Need not exist yet.
+inline QString dataDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/vtoken");
 }
 
 inline QString runtimeBase()

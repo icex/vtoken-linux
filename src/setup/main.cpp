@@ -21,29 +21,37 @@ using namespace vtoken::setup;
 
 namespace {
 
-enum ExitStatus { Success = 0, Failed = 1, WrongUsage = 2 };
+enum ExitStatus { Success = 0, Failed = 1, WrongUsage = 2, SomethingLeft = 3 };
 
 const QString allTargets = QStringLiteral("--all");
 
 QTextStream out(stdout);
 QTextStream err(stderr);
 
+QList<Target> visibleTargets()
+{
+    QList<Target> visible = targets();
+    visible.removeIf([](const Target &target) { return target.isHidden; });
+    return visible;
+}
+
 /// A browser cannot use a database that this user is not allowed to read, so
-/// "not connected" is the truth, but the user should know why.
+/// "not connected" is the truth, but the user should know why. One from Snap may
+/// have made it unreadable only for us.
 State stateOrWarning(const Target &target)
 {
     try {
         return state(target);
     } catch (const Failure &failure) {
         err << target.name << ": " << failure.what() << '\n';
-        return State::NotConnected;
+        return target.snap && snaps::isConnected(*target.snap) ? State::Incomplete : State::NotConnected;
     }
 }
 
 void printStatusAsJson()
 {
     QJsonArray list;
-    for (const Target &target : targets()) {
+    for (const Target &target : visibleTargets()) {
         const State state = stateOrWarning(target);
         list.append(QJsonObject{
             {QStringLiteral("id"), target.id},
@@ -51,6 +59,7 @@ void printStatusAsJson()
             {QStringLiteral("paths"), QJsonArray::fromStringList(target.paths)},
             {QStringLiteral("connected"), state == State::Connected},
             {QStringLiteral("outdated"), state == State::Outdated || state == State::OtherInstallation},
+            {QStringLiteral("incomplete"), state == State::Incomplete},
         });
     }
     QJsonArray sandboxed;
@@ -74,6 +83,8 @@ QString describe(State state)
     case State::Outdated:
     case State::OtherInstallation:
         return QStringLiteral("connected to another installation of vTOKEN");
+    case State::Incomplete:
+        return QStringLiteral("partly connected");
     case State::NotConnected:
         break;
     }
@@ -84,10 +95,15 @@ void printStatus()
 {
     out << "Module: " << paths::module() << (QFile::exists(paths::module()) ? "" : " (missing)") << '\n'
         << "Start at login: " << (autostart::isOn() ? "on" : "off") << '\n';
-    for (const Target &target : targets()) {
+    for (const Target &target : visibleTargets()) {
         out << '\n' << target.id << '\n' << "    " << target.name << ": " << describe(stateOrWarning(target)) << '\n';
-        for (const QString &path : target.paths)
-            out << "    " << path << '\n';
+        for (const QString &path : target.paths) {
+            // Another program that uses it would run what a browser from Snap has put there.
+            if (target.snap)
+                out << "    " << printable(path) << " (only for this browser)\n";
+            else
+                out << "    " << path << '\n';
+        }
     }
     for (const SandboxedBrowser &browser : sandboxedBrowsers()) {
         out << '\n' << browser.name << " from " << browser.system
@@ -97,8 +113,8 @@ void printStatus()
 
 ExitStatus changeConnections(const QStringList &ids, bool connected)
 {
-    QList<Target> chosen = targets();
     const bool all = ids == QStringList{allTargets};
+    QList<Target> chosen = all ? visibleTargets() : targets();
     if (!all) {
         QStringList known;
         for (const Target &target : std::as_const(chosen))
@@ -124,8 +140,15 @@ ExitStatus changeConnections(const QStringList &ids, bool connected)
                 continue;
             }
         } catch (const Failure &failure) {
-            err << target.name << ": " << failure.what() << '\n';
-            result = Failed;
+            // The app does not answer this browser any more. Only its own files are not as they
+            // were, and with those it must not be able to keep vTOKEN from being removed.
+            const bool isCutOff = !connected && target.snap && !snaps::isConnected(*target.snap);
+            err << target.name << ": " << (isCutOff ? "disconnected, but something may be left in its folder: " : "")
+                << failure.what() << '\n';
+            if (!isCutOff)
+                result = Failed;
+            else if (result == Success)
+                result = SomethingLeft;
             continue;
         }
         changed = true;
@@ -198,6 +221,7 @@ ExitStatus run(QStringList arguments)
         return Success;
     }
     if (command == QLatin1StringView("update") && arguments.isEmpty()) {
+        forgetRemovedSnaps();
         updateCopies();
         return Success;
     }

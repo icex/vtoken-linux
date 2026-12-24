@@ -24,6 +24,7 @@ public:
         QString name; ///< of the browser or browsers
         bool connected = false;
         bool outdated = false; ///< connected, but to another copy of vTOKEN
+        bool incomplete = false; ///< not connected as it should be, but the app answers it
     };
     /// From Flatpak, so it cannot be connected.
     struct SandboxedBrowser {

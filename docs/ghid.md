@@ -61,6 +61,9 @@ Acest pas este pentru autentificarea pe site-uri. Semnarea PDF-urilor merge și 
 Dacă un browser nu apare în listă, porniți-l o dată și deschideți lista din nou. Sau
 conectați totul din terminal, cu `vtoken-setup connect --all`.
 
+Dacă un browser din Snap este **Conectat parțial**, de exemplu pentru că are un profil nou,
+apăsați **Conectează** ca să adăugați ce lipsește sau **Deconectează**.
+
 ## 4. Autentificarea la ANAF
 
 1. Porniți vTOKEN, dacă nu rulează.
@@ -86,10 +89,18 @@ program.
 
 Și Okular poate semna: **Unelte**, apoi **Semnează digital…**. Cere două coduri: unul
 pentru o probă și unul pentru document. Fiecare cod merge o singură dată, așa că
-așteptați-l pe următorul. Dacă Okular nu găsește niciun certificat, deschideți
-configurarea platformelor (**Configure Backends…**) din meniul **Configurări**, alegeți
-**PDF**, scrieți ca bază de date de certificate proprie (**Custom**) unul dintre dosarele
-pe care le arată `vtoken-setup status` și reporniți Okular.
+așteptați-l pe următorul.
+
+Dacă Okular nu găsește niciun certificat, cum se întâmplă cu un Firefox din Snap:
+
+1. Rulați `vtoken-setup connect chromium` într-un terminal, chiar dacă nu aveți Chromium.
+2. Rulați `vtoken-setup status`. Arată un dosar la `chromium`.
+3. În Okular, deschideți configurarea platformelor (**Configure Backends…**) din meniul
+   **Configurări**, alegeți **PDF**, scrieți acel dosar ca bază de date de certificate
+   proprie (**Custom**) și reporniți Okular.
+
+Nu scrieți un dosar din `~/snap` sau `~/.var`. Browserul căruia îi aparține îl poate
+modifica și ar putea face Okular să ruleze orice program.
 
 Pagina de semnare are o adresă de felul `http://127.0.0.1:33245`. Este vTOKEN, pe
 calculatorul dumneavoastră. Alte calculatoare nu pot ajunge la ea, alți utilizatori și
@@ -117,10 +128,19 @@ Cu AppImage-ul, scrieți calea lui și `setup` în loc de `vtoken-setup`, de exe
 
 ## Actualizarea și dezinstalarea
 
+vTOKEN nu caută singur versiuni noi. Ca să aflați de ele, apăsați **Watch** în partea de
+sus a [paginii lui de pe GitHub](https://github.com/icex/vtoken-linux), apoi alegeți
+**Custom** și **Releases**; aveți nevoie de un cont acolo. Instalați-le curând: fișierul
+`.deb` și AppImage-ul au propriile copii ale unor biblioteci, cum sunt Qt și Poppler, care
+primesc remedieri de securitate doar pe această cale.
+
 Pentru actualizare, instalați versiunea nouă la fel ca prima dată. Apoi alegeți
 **Ieșire** din meniul pictogramei și, dacă vreți să rămâneți autentificat, **Doar închide**.
 Porniți din nou vTOKEN și reporniți browserele. Un AppImage nou este alt fișier: bifați din
 nou **Pornește odată cu calculatorul** în meniul lui și ștergeți fișierul vechi.
+
+Un browser din Snap pe care l-ați conectat cu versiunea 0.1.0 trebuie conectat încă o dată,
+ca la pasul 3. Dacă ați scris în Okular un dosar din `~/snap`, înlocuiți-l ca la pasul 5.
 
 Pentru dezinstalare, deconectați mai întâi browserele:
 

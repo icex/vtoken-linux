@@ -4,7 +4,8 @@
 // from. AppArmor lets them neither load the module from where it is installed nor
 // reach the app's socket. But each has a folder in the home directory and a runtime
 // directory of its own. So it gets a copy of the module in the one and a socket of
-// the app in the other, where the module looks for it anyway. QtCore only.
+// the app in the other, where the module looks for it anyway. The app answers there only
+// if the user has connected the browser. QtCore only.
 #pragma once
 
 #include "paths.h"
@@ -41,6 +42,18 @@ inline QString folder(const Snap &snap)
 inline QString module(const Snap &snap)
 {
     return folder(snap) + QStringLiteral("/common/vtoken/" VTOKEN_MODULE_FILE);
+}
+
+/// An empty file that vtoken-setup makes when the user connects the browser. Outside of its
+/// folder, or it could connect itself.
+inline QString record(const Snap &snap)
+{
+    return paths::dataDir() + QStringLiteral("/snap.") + QLatin1StringView(snap.package);
+}
+
+inline bool isConnected(const Snap &snap)
+{
+    return QFileInfo::exists(record(snap));
 }
 
 /// Creates the directory if needed. Empty if it cannot be had.

@@ -53,7 +53,12 @@ private:
 
     static QString snapFolder() { return QDir::homePath() + u"/snap"_s; }
     /// As if there were browsers from Snap on this computer. For before the start of the app.
-    static void useSnap() { QVERIFY(QDir().mkdir(snapFolder())); }
+    static void useSnap()
+    {
+        QVERIFY(QDir().mkdir(snapFolder()));
+        for (const auto &name : {u"brave"_s, u"firefox"_s})
+            Sandbox::connectSnap(name);
+    }
     /// A program that a browser from Snap has started. It finds the app through the socket of that browser.
     std::unique_ptr<Program> programInSnap(const char *snap, const QString &name) const
     {

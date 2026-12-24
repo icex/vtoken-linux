@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "nssdatabase.h"
 
+#include "environment.h"
 #include "files.h"
 #include "paths.h"
 #include "snapfolder.h"
@@ -35,6 +36,13 @@ struct ModuleList {
     QByteArray ignored; ///< the last block, if it is not ours and NSS ignores it
 };
 
+/// The one that begins there, with its end.
+QByteArray lineAt(const QByteArray &text, qsizetype start)
+{
+    const qsizetype newline = text.indexOf('\n', start);
+    return text.sliced(start, (newline < 0 ? text.size() : newline + 1) - start);
+}
+
 ModuleList split(const QByteArray &text)
 {
     ModuleList list;
@@ -48,10 +56,8 @@ ModuleList split(const QByteArray &text)
         names.clear();
     };
     for (qsizetype start = 0; start < text.size();) {
-        const qsizetype newline = text.indexOf('\n', start);
-        const qsizetype end = newline < 0 ? text.size() : newline + 1;
-        const QByteArray line = text.sliced(start, end - start);
-        start = end;
+        const QByteArray line = lineAt(text, start);
+        start += line.size();
         block += line;
         if (line == "\n" || line == "\r\n") // some editors write the second, and NSS accepts it
             finishBlock();
@@ -68,22 +74,33 @@ ModuleList split(const QByteArray &text)
 
 QString libraryOf(const QByteArray &block)
 {
-    for (const QByteArray &line : block.split('\n')) {
+    for (qsizetype start = 0; start < block.size();) {
+        const QByteArray line = lineAt(block, start);
+        start += line.size();
         if (line.startsWith(libraryKey))
             return QFile::decodeName(line.sliced(libraryKey.size()).trimmed());
     }
     return {};
 }
 
+/// The system's or, if it has none, the one that an AppImage brings along.
+QString findModutil()
+{
+    const QString name = QStringLiteral("modutil");
+    const QString installed = QStandardPaths::findExecutable(name);
+    return installed.isEmpty() ? QStandardPaths::findExecutable(paths::program(name)) : installed;
+}
+
 void runModutil(const QString &directory, const QStringList &arguments)
 {
-    const QString modutil = QStandardPaths::findExecutable(QStringLiteral("modutil"));
+    const QString modutil = findModutil();
     if (modutil.isEmpty()) {
         throw Failure(QStringLiteral("The program modutil is needed but not installed. It is in the package "
                                      "nss (Arch), libnss3-tools (Debian, Ubuntu), nss-tools (Fedora) or "
                                      "mozilla-nss-tools (openSUSE)."));
     }
     QProcess process;
+    process.setProcessEnvironment(environmentForOthers());
     process.setProcessChannelMode(QProcess::MergedChannels);
     process.setStandardInputFile(QProcess::nullDevice());
     process.start(modutil,
