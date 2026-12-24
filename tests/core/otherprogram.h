@@ -41,6 +41,8 @@ public:
         m_process.write(request);
     }
 
+    void hangUp() { m_process.kill(); }
+
     /// Of the answer to the last request, or -1 while there is none.
     int status()
     {

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "coreoptions.h"
+#include "ratelimit.h"
 #include "requester.h"
 #include "secret.h"
 #include "signaturejob.h"
@@ -32,6 +33,10 @@ public:
     /// Tells everybody who still waits that the app quits.
     ~SigningQueue() override;
 
+    /// Whether a program asks again and again and gets no signature, so that nobody should
+    /// listen to it for now. To be called once for each request, before anything else
+    /// happens with it.
+    bool asksTooOften(const Caller &caller);
     /// Answers the caller, now or later, unless it hangs up first.
     void add(Caller *caller, const wire::SignRequest &content);
 
@@ -104,6 +109,7 @@ private:
     bool m_lastSessionFailed = false; ///< and has refused that of the one before without ever accepting it
     QTimer m_signInPatience;
     QHash<QString, QDeadlineTimer> m_refused; ///< browsers that the user does not want to hear from
+    RateLimit m_rateLimit;
     Secret m_usedCode; ///< accepted last
     /// For the first request. After a failure it stays, without a request,
     /// until the user has seen it or somebody else needs the popup.

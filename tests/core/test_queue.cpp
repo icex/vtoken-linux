@@ -28,24 +28,27 @@ private:
     QByteArray m_key;
 
     /// With certificates from an earlier sign-in, but without a session.
-    void startApp(const CoreOptions &options = TestApp::quickOptions())
+    void startApp(const CoreOptions &options = TestApp::quickOptions(), FakeKeychain *keychain = nullptr)
     {
+        m_app.reset();
         const QByteArray certificate = Sandbox::read(m_server.pki("user.der")).toBase64();
         Sandbox::write(Sandbox::data() + u"/vtoken/certificates.json"_s,
                        R"({"certificates":[")" + certificate + R"("]})");
-        m_app = std::make_unique<TestApp>(options);
+        m_app = std::make_unique<TestApp>(options, keychain);
         QString error;
         QVERIFY2(m_app->agent().start(&error), qPrintable(error));
         QCOMPARE(m_app->agent().certificates().size(), 1);
     }
 
-    void startAndSignIn(const CoreOptions &options = TestApp::quickOptions())
+    void startAndSignIn(const CoreOptions &options = TestApp::quickOptions(), FakeKeychain *keychain = nullptr)
     {
-        startApp(options);
+        startApp(options, keychain);
         QVERIFY(m_app->signIn(m_server));
     }
 
     ModuleClient::SignRequest request(const char *document = "") const { return pkcs1Request(m_key, document); }
+
+    bool isWaitedForASignIn() const { return !m_app->agent().login().requester.isEmpty(); }
 
     static QString snapFolder() { return QDir::homePath() + u"/snap"_s; }
     /// As if there were browsers from Snap on this computer. For before the start of the app.
@@ -357,6 +360,120 @@ private Q_SLOTS:
         QTest::qWait(400); // nothing comes back
         QVERIFY(!m_app->agent().prompt());
         QVERIFY(m_app->deliveries.isEmpty());
+    }
+
+    // --- asking too often ----------------------------------------------------------
+
+    /// For each request webSIGN may send a code, and the popup comes to the front.
+    void tooOften_data()
+    {
+        QTest::addColumn<bool>("isRefused");
+        QTest::newRow("the user refuses") << true;
+        QTest::newRow("the program hangs up") << false;
+    }
+    void tooOften()
+    {
+        QFETCH(const bool, isRefused);
+        CoreOptions options = TestApp::quickOptions();
+        options.rateLimit = 3;
+        options.ratePeriod = std::chrono::milliseconds(2000);
+        startAndSignIn(options);
+        for (int i = 0; i < 3; ++i) {
+            ModuleClient client(request());
+            QTRY_VERIFY(m_app->asksForCode());
+            if (isRefused)
+                m_app->agent().cancelPrompt(m_app->prompt().id);
+            else
+                client.hangUp();
+            QTRY_VERIFY(!m_app->agent().prompt());
+        }
+        m_app->prompts.clear();
+        ModuleClient oneMore(request());
+        QTRY_COMPARE(oneMore.status(), int(VTK_ERR_BUSY));
+        QVERIFY(m_app->prompts.isEmpty());
+        QCOMPARE(m_server.count("CreateSession"), 3);
+
+        // Another program is another matter.
+        Program other(u"okular"_s, ModuleClient::frame(request()));
+        QTRY_VERIFY(m_app->asksForCode());
+        QCOMPARE(m_app->prompt().requester, u"Okular"_s);
+
+        // After a while it may try again.
+        QTest::qWait(2000);
+        ModuleClient later(request());
+        QTRY_COMPARE(m_app->prompt().waiting, 1);
+    }
+
+    /// Each call for a sign-in brings the window to the front, for which KWin runs a script,
+    /// and shows a notification.
+    void tooOftenWithoutASession()
+    {
+        useSnap();
+        startApp();
+        const QStringList files = {u"brave"_s, u"vtoken-sign"_s, u"some-signer"_s};
+        for (int i = 0; i < 30; ++i) {
+            const auto program = programInSnap("brave", files.at(i % 3));
+            QTRY_VERIFY(program->status() == VTK_ERR_BUSY || isWaitedForASignIn());
+            program->hangUp();
+            QTRY_VERIFY(!isWaitedForASignIn());
+        }
+        QCOMPARE(m_app->signInCalls.size(), 12);
+    }
+
+    /// The password store has a session, but webSIGN cannot be reached. Each request is a reason to try again.
+    void tooOftenWithoutAConnection()
+    {
+        FakeKeychain keychain;
+        startAndSignIn(TestApp::quickOptions(), &keychain);
+        m_server.configure({{u"fail"_s, QJsonObject{{u"appConfig"_s, 503}}}});
+        startApp(TestApp::quickOptions(), &keychain);
+        QTRY_VERIFY(m_app->logins.size() >= 2 && m_app->loginPhase() == LoginState::Phase::Idle);
+        const int before = m_server.count("appConfig.json");
+        for (int i = 0; i < 20; ++i) {
+            ModuleClient client(request());
+            QTRY_VERIFY(client.isOver() || isWaitedForASignIn());
+            client.hangUp();
+            QTRY_VERIFY(!isWaitedForASignIn());
+        }
+        QCOMPARE(m_server.count("appConfig.json"), before + 12);
+    }
+
+    /// Firefox tries ten times more by itself. That must not count once the user has signed in.
+    void whatWasBeforeTheSignInDoesNotCount()
+    {
+        CoreOptions options = TestApp::quickOptions();
+        options.refusalEcho = {};
+        startApp(options);
+        const QByteArray sign = ModuleClient::frame(request());
+        Program firefox(u"firefox"_s, sign);
+        for (int i = 0; i < 10; ++i) {
+            QTRY_COMPARE(firefox.status(), int(VTK_ERR_LOGIN_REQUIRED));
+            firefox.ask(sign);
+        }
+        QTRY_COMPARE(firefox.status(), int(VTK_ERR_LOGIN_REQUIRED));
+        QVERIFY(m_app->signIn(m_server));
+        for (int i = 0; i < 5; ++i) {
+            firefox.ask(sign);
+            QTRY_VERIFY(m_app->asksForCode());
+            m_app->agent().cancelPrompt(m_app->prompt().id);
+            QTRY_COMPARE(firefox.status(), int(VTK_ERR_CANCELLED));
+        }
+    }
+
+    /// A browser opens several connections for one login, and Okular asks twice for one document.
+    void whatIsSignedDoesNotCount()
+    {
+        startAndSignIn();
+        for (int login = 0; login < 5; ++login) {
+            std::vector<std::unique_ptr<ModuleClient>> connections;
+            for (int i = 0; i < 6; ++i)
+                connections.push_back(std::make_unique<ModuleClient>(request()));
+            for (const auto &connection : connections) {
+                QTRY_VERIFY(m_app->asksForCode());
+                m_app->enter("123456");
+                QTRY_COMPARE(connection->status(), int(VTK_OK));
+            }
+        }
     }
 
     // --- without a session -------------------------------------------------------

@@ -22,6 +22,7 @@ SigningQueue::SigningQueue(WebSign &webSign, const Wallet &wallet, const CoreOpt
     : m_webSign(webSign)
     , m_wallet(wallet)
     , m_options(options)
+    , m_rateLimit(options)
 {
     m_signInPatience.setSingleShot(true);
     m_signInPatience.setInterval(options.signInWait);
@@ -34,6 +35,17 @@ SigningQueue::SigningQueue(WebSign &webSign, const Wallet &wallet, const CoreOpt
 SigningQueue::~SigningQueue()
 {
     answerAll(VTK_ERR_CANCELLED, "vTOKEN exits");
+}
+
+bool SigningQueue::asksTooOften(const Caller &caller)
+{
+    // Whether the user refuses or the program hangs up: webSIGN may have sent a code by
+    // SMS, and a window has come to the front.
+    const int excess = m_rateLimit.excess(caller.program());
+    if (excess == 1) // and not each time, or the log would soon have nothing else
+        qCWarning(lcCore, "%s, process %d: asks too often, so its requests are refused for up to a minute",
+                  qUtf8Printable(caller.requester().name), int(caller.pid()));
+    return excess > 0;
 }
 
 void SigningQueue::add(Caller *caller, const wire::SignRequest &content)
@@ -174,6 +186,7 @@ void SigningQueue::deliver(const QByteArray &signature)
 {
     const std::unique_ptr<SignatureJob> job = std::move(m_job);
     const Request request = m_requests.takeFirst();
+    m_rateLimit.reset(request.program);
     answer(request, VTK_OK, "signed", wire::Writer().blob(signature).payload());
     Q_EMIT delivered(job->prompt().requester, job->prompt().document);
     Q_EMIT promptChanged();
@@ -218,6 +231,7 @@ void SigningQueue::beginSession()
 {
     m_session = Session::Open;
     m_sessionWorked = false;
+    m_rateLimit.resetAll(); // Firefox has probably tried ten times before the user was done
     m_signInPatience.stop();
     Q_EMIT waitingForSignInChanged();
     serveNext();

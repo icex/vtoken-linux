@@ -95,6 +95,7 @@ only its fingerprint (a hash).
 | ANAF says "Utilizator neautorizat" and vTOKEN has not asked for a code | The browser has not used the certificate. Check step 3, close the browser completely, start it again, and log in from <https://spv.anaf.ro>. Reloading the page with the error does not help. |
 | The same after you have entered a code | The certificate is probably not registered at ANAF. That can also happen after it was renewed. |
 | The browser does not ask for a certificate | As in the first row. A private window rules out old cookies. |
+| The popup does not come any more after several attempts | A program that has asked 12 times within a minute and got no code is turned away until the minute is over. Wait a little, then reload the page. |
 | A browser from Flatpak | It cannot use the certificate. Install the browser from the packages of your distribution or from Snap. |
 | Nothing seems to happen after **Open With…** on Ubuntu 24.04 | The page is open, but behind the file manager. Click on the message at the top of the screen, or on the browser. |
 | There is no icon in GNOME | GNOME shows such icons only with the extension [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Ubuntu has it already; perhaps it is turned off. |

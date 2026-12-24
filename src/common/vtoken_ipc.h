@@ -114,7 +114,7 @@ enum vtk_status {
     VTK_ERR_BAD_DATA = 4,       /* unsupported mechanism, parameters or data */
     VTK_ERR_CANCELLED = 5,      /* the user closed the popup, or the app quit */
     VTK_ERR_LOGIN_REQUIRED = 6, /* sign in first, then try again */
-    VTK_ERR_BUSY = 7,           /* too many requests are waiting */
+    VTK_ERR_BUSY = 7,           /* too many requests, waiting or in a short time */
     VTK_ERR_FAILED = 8          /* wrong code, network or server trouble */
 };
 

@@ -103,6 +103,7 @@ site-urile sunt refuzate, iar adresa funcționează o singură dată. Documentul
 | ANAF spune „Utilizator neautorizat”, iar vTOKEN nu a cerut niciun cod | Browserul nu a folosit certificatul. Verificați pasul 3, închideți complet browserul, porniți-l din nou și autentificați-vă de la <https://spv.anaf.ro>. Reîncărcarea paginii cu eroarea nu ajută. |
 | Același mesaj după ce ați introdus codul | Probabil certificatul nu este înregistrat la ANAF. Se poate întâmpla și după reînnoire. |
 | Browserul nu întreabă ce certificat să folosească | Ca pe primul rând. O fereastră privată exclude cookie-urile vechi. |
+| Fereastra vTOKEN nu mai apare după mai multe încercări | Un program care a cerut de 12 ori într-un minut și nu a primit niciun cod este refuzat până trece minutul. Așteptați puțin, apoi reîncărcați pagina. |
 | Un browser din Flatpak | Nu poate folosi certificatul. Instalați browserul din pachetele distribuției sau din Snap. |
 | Pe Ubuntu 24.04 pare că nu se întâmplă nimic după **Deschide cu…** | Pagina este deschisă, dar în spatele managerului de fișiere. Faceți clic pe mesajul din partea de sus a ecranului sau pe browser. |
 | În GNOME nu apare nicio pictogramă | GNOME arată astfel de pictograme doar cu extensia [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Ubuntu o are deja; poate este dezactivată. |

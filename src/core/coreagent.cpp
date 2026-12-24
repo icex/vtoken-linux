@@ -169,6 +169,8 @@ void CoreAgent::handle(Caller *caller, quint16 type, const QByteArray &payload)
         m_visitors.hasRead(ProcessId::of(caller->pid()), token);
         caller->answer(token.isEmpty() ? VTK_ERR_NO_TOKEN : VTK_OK, token.listing());
     } else if (const auto request = wire::parseSignRequest(payload); request && type == VTK_SIGN) {
+        if (m_queue.asksTooOften(*caller))
+            return caller->answer(VTK_ERR_BUSY);
         m_signIn.resume(); // if there was no connection the last time
         m_queue.add(caller, *request);
     } else {

@@ -182,7 +182,12 @@ webSIGN refuses it.
 
 ### Signing
 
-One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
+One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`). A program that has
+asked 12 times within a minute and got no signature gets `VTK_ERR_BUSY` as well until the
+minute is over, before anything is shown or sent to webSIGN: each request may cost the
+user an SMS, and brings a window to the front. The log says so once. A signature or a
+sign-in ends that at once, because Firefox may have asked eleven times by itself while
+nobody was signed in.
 
 1. Validate: known key id; for PKCS#1 v1.5 a well-formed DigestInfo for SHA-1,
    256, 384 or 512; for PSS a hash of the right length, and mgf hash equal to

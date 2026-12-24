@@ -13,6 +13,10 @@ struct CoreOptions {
     Duration codeEntry = std::chrono::minutes(5);    ///< until the popup gives up
     Duration signInWait = std::chrono::minutes(10);  ///< until a program stops waiting for a sign-in
     Duration refusalEcho = std::chrono::seconds(3);  ///< refuse a refused browser's further requests as well
+    /// How often a program may do within this time what costs the user a look at the
+    /// screen, or a line in the log. Firefox asks up to eleven times by itself.
+    int rateLimit = 12;
+    Duration ratePeriod = std::chrono::minutes(1);
     Duration socketPatience = std::chrono::seconds(5); ///< for a program to send its request
     Duration transfer = std::chrono::seconds(30);    ///< without a byte from webSIGN, during the sign-in
     /// The same after the sign-in, when webSIGN may have to send an SMS or wait
