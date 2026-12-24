@@ -4,3 +4,5 @@
 leak:KF6WindowSystemKWaylandPlugin.so
 # The sound of an error message, on a computer without a sound server.
 leak:ca_context_play_full
+# Qt 6.12 sometimes leaves one surface of a window behind at the end, however often the window was opened.
+leak:QtWaylandClient::QWaylandWindow::initializeWlSurface
