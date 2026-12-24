@@ -5,12 +5,15 @@
 #include "certificatename.h"
 #include "displaytext.h"
 #include "logging.h"
+#include "looks.h"
 #include "pdfform.h"
 
 #include <QBuffer>
+#include <QHash>
 #include <QImage>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <mutex>
 #include <stdexcept>
@@ -93,15 +96,30 @@ int rotationOf(const Poppler::Page &page)
     return 0;
 }
 
-QList<EmptyField> readEmptyFields(const Poppler::Page &page)
+/// The empty signature fields on the pages, but none that shares its name with
+/// another signature field: a request only says the name.
+QList<EmptyField> readEmptyFields(const Poppler::Document &document)
 {
     QList<EmptyField> result;
-    for (const auto &field : page.formFields()) {
-        const auto *signature = dynamic_cast<const FormFieldSignature *>(field.get());
-        if (signature && isEmpty(*signature))
-            result.append(EmptyField{signature->fullyQualifiedName(), page.index(), signature->rect().normalized(),
-                                     rotationOf(page)});
+    QHash<QString, int> onPages;
+    for (int index = 0; index < document.numPages(); ++index) {
+        const std::unique_ptr<Poppler::Page> page = document.page(index);
+        if (!page)
+            continue;
+        for (const auto &field : page->formFields()) {
+            const auto *signature = dynamic_cast<const FormFieldSignature *>(field.get());
+            if (!signature)
+                continue;
+            const QString name = signature->fullyQualifiedName();
+            ++onPages[name];
+            if (isEmpty(*signature))
+                result.append(EmptyField{name, index, signature->rect().normalized(), rotationOf(*page)});
+        }
     }
+    QHash<QString, int> inForm;
+    for (const auto &signature : document.signatures())
+        ++inForm[signature->fullyQualifiedName()];
+    result.removeIf([&](const EmptyField &field) { return onPages[field.name] != 1 || inForm[field.name] != 1; });
     return result;
 }
 
@@ -184,18 +202,16 @@ QList<Signature> readSignatures(const QByteArray &pdf, const QByteArray &passwor
 PdfContent readContent(const Poppler::Document &document, const QByteArray &pdf, const QByteArray &password)
 {
     constexpr QSizeF a4(595, 842);
+    constexpr auto LongestLook = std::chrono::seconds(10);
 
     PdfContent content;
     for (const Poppler::EmbeddedFile *file : document.embeddedFiles())
         content.attachments.append(displayText(file->name()));
     const auto form = document.formType();
     content.isXfaForm = form == Poppler::Document::XfaForm;
-    const bool hasForm = form != Poppler::Document::NoForm;
     for (int index = 0; index < document.numPages(); ++index) {
         const std::unique_ptr<Poppler::Page> page = document.page(index);
         content.pages.append(page ? PageLayout{page->pageSizeF()} : PageLayout{a4, true});
-        if (page && hasForm)
-            content.emptyFields.append(readEmptyFields(*page));
     }
     if (const std::optional<std::string> reason = findAmbiguity(pdf)) {
         qCInfo(signLog, "Other programs could read the document in another way: %s", reason->c_str());
@@ -204,17 +220,22 @@ PdfContent readContent(const Poppler::Document &document, const QByteArray &pdf,
         qCInfo(signLog, "Poppler had to repair the document");
         content.obstacle = Obstacle::Ambiguous;
     }
-    if (!hasForm)
+    if (form == Poppler::Document::NoForm)
         return content;
 
     content.signatures = readSignatures(pdf, password);
     const FormReport report = examineForm(pdf);
     if (report.forbidsChanges)
         content.obstacle = Obstacle::ChangesForbidden;
+    if (content.obstacle != Obstacle::None)
+        return content;
+
+    content.emptyFields = readEmptyFields(document);
     // Nobody would find a signature in a field that the form does not list.
     if (report.signatureFields)
         content.emptyFields.removeIf(
             [&](const EmptyField &field) { return !report.signatureFields->contains(field.name); });
+    content.emptyFields = blankFields(pdf, password, content.emptyFields, LongestLook);
     // Poppler writes along the paper, even if the page is turned. signPdf()
     // prevents that with a change that could invalidate other signatures.
     if (content.signatures.isEmpty()) {

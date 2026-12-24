@@ -13,6 +13,7 @@
 #include <cmath>
 #include <future>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <poppler-form.h>
@@ -21,9 +22,11 @@ namespace vtoken::sign {
 
 namespace {
 
+using namespace Qt::StringLiterals;
 using Clock = std::chrono::steady_clock;
 
-/// What Poppler complains about although it draws everything.
+/// What Poppler complains about although it draws everything. More may follow,
+/// but it can come from the document.
 constexpr const char *HarmlessComplaints[] = {
     "Invalid Font Weight",                               // would only help to choose a substitute
     "Mismatch between font type and embedded font file", // it goes by the file
@@ -35,8 +38,10 @@ constexpr const char *HarmlessComplaints[] = {
 
 bool isHarmless(const QString &complaint)
 {
+    // "Error (1234): " comes first, with the place in the document.
+    const QString text = complaint.mid(complaint.indexOf(u": "_s) + 2);
     return std::ranges::any_of(HarmlessComplaints,
-                               [&](const char *harmless) { return complaint.contains(QLatin1String(harmless)); });
+                               [&](const char *harmless) { return text.startsWith(QLatin1String(harmless)); });
 }
 
 /// Large enough for the smallest detail to leave a trace.
@@ -89,11 +94,43 @@ public:
         return looks;
     }
 
+    QList<EmptyField> blankFields(const QList<EmptyField> &fields) const
+    {
+        const auto document = openPdf(m_pdf, m_password);
+        std::unique_ptr<Poppler::Page> page;
+        QImage picture;
+        QList<EmptyField> blank;
+        for (const EmptyField &field : fields) {
+            if (!page || page->index() != field.page) {
+                page = document ? document->page(field.page) : nullptr;
+                if (!page)
+                    return {};
+                picture = draw(*page);
+            }
+            hideSignature(*page, field.name);
+            const QImage without = draw(*page);
+            if (isOver())
+                return {};
+            if (std::exchange(picture, without) == without)
+                blank.append(field);
+        }
+        return blank;
+    }
+
 private:
     struct DrawnPage {
         PageLook look;
         bool isIncomplete = false;
     };
+
+    /// Of a page, those with this name.
+    static void hideSignature(const Poppler::Page &page, const QString &name)
+    {
+        for (const auto &field : page.formFields()) {
+            if (field->type() == Poppler::FormField::FormSignature && field->fullyQualifiedName() == name)
+                field->setVisible(false);
+        }
+    }
 
     size_t threads() const
     {
@@ -163,11 +200,7 @@ private:
         const auto page = document ? document->page(m_signature->page) : nullptr;
         if (!page)
             return {};
-        for (const auto &field : page->formFields()) {
-            if (field->type() == Poppler::FormField::FormSignature
-                && field->fullyQualifiedName() == m_signature->field)
-                field->setVisible(false);
-        }
+        hideSignature(*page, m_signature->field);
         return draw(*page);
     }
 
@@ -204,6 +237,12 @@ std::optional<Looks> drawPages(const QByteArray &pdf, const QByteArray &password
                                const std::stop_token &stop)
 {
     return Drawing(pdf, password, signature, limit, stop).run();
+}
+
+QList<EmptyField> blankFields(const QByteArray &pdf, const QByteArray &password, const QList<EmptyField> &fields,
+                              std::chrono::milliseconds limit)
+{
+    return fields.isEmpty() ? fields : Drawing(pdf, password, {}, limit, {}).blankFields(fields);
 }
 
 } // namespace vtoken::sign

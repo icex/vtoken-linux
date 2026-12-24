@@ -208,6 +208,7 @@ void TestLooks::missing_data()
 
     QTest::newRow("nothing") << document({{Square}, {text, fonts({})}}) << -1;
     QTest::newRow("a picture") << document({{Square}, {Square + " /Nope Do"}, {"/Nope Do"}}) << 1;
+    QTest::newRow("a picture with a harmless name") << document({{"/Invalid#20Font#20Weight Do"}}) << 0;
     QTest::newRow("a font") << document({{text}}) << 0;
     // The contents of the page are not something that an annotation can show.
     QTest::newRow("an annotation")

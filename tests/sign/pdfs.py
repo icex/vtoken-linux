@@ -37,6 +37,7 @@ class Field:
     rect: tuple = (100, 100, 300, 150)
     kind: str = "Sig"
     extra: str = ""
+    picture: str = ""       # what it shows, from its lower left corner
 
 
 # How a document can say where its objects are: in a table, in a compressed
@@ -62,7 +63,8 @@ def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes2
     # Page objects come first, because fields and pages refer to each other.
     page_numbers = [len(objects) + 1 + index for index in range(len(pages))]
     objects += [b""] * len(pages)
-    widgets = [add(_widget(field, page_numbers[field.page])) for field in fields]
+    widgets = [add(_widget(field, page_numbers[field.page], field.picture and add(_appearance(field))))
+               for field in fields]
     one_list = add(b"[]") if shared_annotations else None
     for number, page in enumerate(pages):
         if page is None:
@@ -199,8 +201,8 @@ def _with_index_stream(objects, trailer, packed):
     return data + b"startxref\n%d\n%%%%EOF\n" % entries[own][1]
 
 
-def _stream(content):
-    return b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content)
+def _stream(content, about=b""):
+    return b"<< %s/Length %d >>\nstream\n%s\nendstream" % (about, len(content), content)
 
 
 def _picture(page, index):
@@ -214,10 +216,16 @@ def _picture(page, index):
     return ("0.85 G 0.5 w\n" + "\n".join(lines) + "\nS\n" + "\n".join(texts) + "\n" + page.more).encode()
 
 
-def _widget(field, page_number):
+def _widget(field, page_number, appearance):
     rect = " ".join(map(str, field.rect))
+    shown = f"/AP << /N {appearance} 0 R >>" if appearance else ""
     return (f"<< /Type /Annot /Subtype /Widget /FT /{field.kind} /T ({field.name}) /Rect [{rect}] /F 4 "
-            f"/P {page_number} 0 R {field.extra} >>").encode()
+            f"/P {page_number} 0 R {shown} {field.extra} >>").encode()
+
+
+def _appearance(field):
+    left, bottom, right, top = field.rect
+    return _stream(field.picture.encode(), b"/Type /XObject /Subtype /Form /BBox [0 0 %d %d] " % (right - left, top - bottom))
 
 
 # ------------------------------------------------------------------ Encryption

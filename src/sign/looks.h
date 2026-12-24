@@ -41,4 +41,10 @@ std::optional<Looks> drawPages(const QByteArray &pdf, const QByteArray &password
                                const std::optional<SignaturePlace> &signature, std::chrono::milliseconds limit,
                                const std::stop_token &stop);
 
+/// Those of the fields, which are in the order of the pages, that do not show
+/// anything yet. A signature replaces what a field shows, and then everybody
+/// can see what that has covered. None if this takes too long.
+QList<EmptyField> blankFields(const QByteArray &pdf, const QByteArray &password, const QList<EmptyField> &fields,
+                              std::chrono::milliseconds limit);
+
 } // namespace vtoken::sign

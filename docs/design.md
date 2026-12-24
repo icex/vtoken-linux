@@ -548,9 +548,9 @@ and refuses what it cannot read. So:
   long as the file has its first size, so by the other one after signing. Both have
   to lead to the same objects. `openPdf()` adds a byte, so that Poppler goes by the
   one at the end from the beginning.
-- Nothing is hidden or depends on the situation: layers that are off or have
-  conditions, pictures with another version for paper, pages from other documents,
-  annotations that are only printed.
+- Nothing is hidden or depends on the situation: layers that are off, have conditions,
+  or could be switched by a script or another action; pictures with another version for
+  paper; pages from other documents; annotations that are only printed.
 
 **Nothing may be missing on a page.** If Poppler has no font for a text, or cannot read
 a picture, it leaves that out and writes a complaint, which the user would not see. So
@@ -559,13 +559,14 @@ complaint that is not known to be harmless, the document is not signed (`incompl
 
 **Signing may only add the signature.** Afterwards all pages are drawn again. Apart from
 the place of the signature, every picture has to be the same as before, or the result is
-discarded (`altered`).
+discarded (`altered`). A field that already shows something is not offered: that would
+disappear with the signature, and what it covers could be seen for the first time.
 
 What this does not cover: how other programs draw. They have their own fonts if a
-document does not contain them, and a document can run scripts or other actions there. A
-form field can have another value than the text that is shown in it. Annotations can be
-left out on paper. And anybody can add something after the signature; programs then say
-that it does not cover the whole document.
+document does not contain them, and a document can run scripts there. A form field can
+have another value than the text that is shown in it. Annotations can be left out on
+paper, as the buttons of many real forms are. And anybody can add something after the
+signature; programs then say that it does not cover the whole document.
 
 ### Other programs
 
@@ -644,7 +645,7 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
   "signatures": [{ "field": "…", "signer": "…", "time": "…Z", "reason": "", "location": "",
                    "status": "valid",     // "invalid", "unknown"
                    "coversWholeDocument": true }],
-  "fields": [{ "name": "…", "page": 0, "rect": Rect,       // empty signature fields
+  "fields": [{ "name": "…", "page": 0, "rect": Rect,       // empty signature fields that can be used
                "rotation": 0 }] }         // how far text in them will be turned, clockwise
 
 // Rect: fractions of the displayed page, origin top left

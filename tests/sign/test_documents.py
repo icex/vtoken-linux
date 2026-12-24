@@ -157,6 +157,24 @@ class DocumentTest(SignTest):
         self.assertEqual(len(shorter), len(pdf))
         self.assertEqual([one["name"] for one in self.open().put_document(shorter).json["fields"]], ["Client"])
 
+    def test_fields_that_are_not_offered(self):
+        """A request only says the name. And what a field shows disappears with
+        the signature: then what it covers could be seen for the first time."""
+        client, bank, other = Field("Client"), (100, 300, 300, 350), (100, 500, 300, 550)
+        for name, fields in (("something in it", [Field("Bank", rect=bank, picture="0 0 50 50 re f")]),
+                             ("something under it", [Field("Bank", rect=bank, picture="1 g 0 0 200 50 re f")]),
+                             ("the same name twice", [Field("Bank", rect=bank), Field("Bank", rect=other)]),
+                             ("the name of a signed one", [Field("Bank", rect=bank), pdfs.signed_field("Bank")])):
+            with self.subTest(name):
+                server = self.open()
+                document = server.put_document(pdfs.document(fields=[client, *fields])).json
+                self.assertEqual([field["name"] for field in document["fields"]], ["Client"])
+                self.assertEqual(server.sign(field="Bank").error, (400, "bad-request"))
+
+    def test_fields_with_an_empty_picture(self):
+        document = self.open().put_document(pdfs.document(fields=[Field("Client", picture="% empty")])).json
+        self.assertEqual([field["name"] for field in document["fields"]], ["Client"])
+
     def test_the_same_signed_document_many_times(self):
         """NSS shares certificates between documents, and Poppler lends it their memory."""
         server = self.open()
