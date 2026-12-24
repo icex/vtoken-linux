@@ -62,6 +62,10 @@ Q_SIGNALS:
 
     void openUrlRequested(const QUrl &url);
 
+    /// The user has signed out, but the password store still has the session. The next
+    /// start of the app tries to remove it again.
+    void sessionNotRemoved();
+
     /// A signature was delivered.
     void signatureDelivered(const QString &requester, const QString &document);
 };

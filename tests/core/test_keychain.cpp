@@ -4,7 +4,9 @@
 // files of its own, so that it is not the user's.
 #include "keychainstore.h"
 #include "sandbox.h"
+#include "settings.h"
 
+#include <QLibrary>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -28,6 +30,10 @@ private:
 
     void startKeyring()
     {
+        // libsecret would hold on to the service that it has found first.
+        const auto forgetService = QLibrary::resolve(u"secret-1"_s, 0, "secret_service_disconnect");
+        QVERIFY(forgetService);
+        forgetService();
         // With the rights that its file may have, it would not trust our environment.
         m_keyring.setChildProcessModifier([] { prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); });
         m_keyring.start(QStringLiteral(TEST_KEYRING), {u"--foreground"_s, u"--unlock"_s, u"--components=secrets"_s});
@@ -35,7 +41,17 @@ private:
         m_keyring.closeWriteChannel();
         QVERIFY(m_keyring.waitForStarted());
         // It is there as soon as it gives an answer, whatever that says.
-        QTRY_VERIFY(content().error == QKeychain::EntryNotFound);
+        const auto answers = [] {
+            const QKeychain::Error error = content().error;
+            return error == QKeychain::NoError || error == QKeychain::EntryNotFound;
+        };
+        QTRY_VERIFY(answers());
+    }
+
+    void stopKeyring()
+    {
+        m_keyring.terminate();
+        QVERIFY(m_keyring.waitForFinished());
     }
 
     struct Content {
@@ -54,6 +70,15 @@ private:
         if (!waitFor([&] { return isDone; }))
             qFatal("The password store does not answer");
         return {job.error(), job.binaryData()};
+    }
+
+    /// Empties the store, also without our class.
+    static void cleanUp()
+    {
+        auto *job = new QKeychain::DeletePasswordJob(u"vTOKEN"_s);
+        job->setKey(u"webSIGN session"_s);
+        job->start();
+        QTRY_VERIFY(content().error == QKeychain::EntryNotFound);
     }
 
     /// What a store gives us, if it ever calls back.
@@ -91,8 +116,11 @@ private Q_SLOTS:
 
     void init()
     {
-        KeychainStore().remove();
-        QVERIFY(m_keyring.state() == QProcess::NotRunning || content().error == QKeychain::EntryNotFound);
+        if (m_keyring.state() == QProcess::NotRunning)
+            startKeyring();
+        cleanUp();
+        Settings().setSessionKept(false);
+        Settings().setSessionLeftOver(false);
     }
 
     void theNextStart()
@@ -128,23 +156,24 @@ private Q_SLOTS:
         KeychainStore store;
         store.save(secret("session"));
         QTRY_COMPARE(content().session, "session");
-        store.remove();
+        store.remove([] { QFAIL("It did not work"); });
         QVERIFY(store.isEmpty()); // at once
         QTRY_VERIFY(content().error == QKeychain::EntryNotFound);
         QVERIFY(KeychainStore().isEmpty());
+        QVERIFY(!Settings().isSessionLeftOver()); // so the next start leaves the store alone
     }
 
     void oneRightAfterTheOther()
     {
         KeychainStore store;
         store.save(secret("one"));
-        store.remove();
+        store.remove({});
         QTest::qWait(100);
         QVERIFY(store.isEmpty());
         QVERIFY(content().error == QKeychain::EntryNotFound);
 
         store.save(secret("two"));
-        store.remove();
+        store.remove({});
         store.save(secret("three"));
         QTest::qWait(100);
         QVERIFY(!store.isEmpty());
@@ -157,10 +186,7 @@ private Q_SLOTS:
         KeychainStore store;
         store.save(secret("session"));
         QTRY_COMPARE(content().session, "session");
-        auto *job = new QKeychain::DeletePasswordJob(u"vTOKEN"_s);
-        job->setKey(u"webSIGN session"_s);
-        job->start();
-        QTRY_VERIFY(content().error == QKeychain::EntryNotFound);
+        cleanUp();
 
         QVERIFY(!store.isEmpty());
         QCOMPARE(load(store), "");
@@ -190,14 +216,13 @@ private Q_SLOTS:
         QCOMPARE(load(store), "session");
     }
 
-    // --- without a password store, so these have to be the last ones -----------------
+    // --- the password store is not always there ----------------------------------------
 
     void noStoreToReadFrom()
     {
         KeychainStore().save(secret("session"));
         QCOMPARE(content().session, "session");
-        m_keyring.terminate();
-        QVERIFY(m_keyring.waitForFinished());
+        stopKeyring();
         KeychainStore store;
         QCOMPARE(load(store), "");
         QVERIFY(store.isEmpty()); // nobody is asked again
@@ -206,6 +231,7 @@ private Q_SLOTS:
 
     void noStoreToWriteTo()
     {
+        stopKeyring();
         KeychainStore store;
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"The session will end with vTOKEN"_s));
         store.save(secret("session"));
@@ -213,6 +239,92 @@ private Q_SLOTS:
         store.save(secret("again")); // is not even tried
         QVERIFY(store.isEmpty());
         QVERIFY(KeychainStore().isEmpty());
+        QVERIFY(!Settings().isSessionLeftOver()); // there never was one
+    }
+
+    /// The user has signed out, so nobody may go on with the session, and it must not stay there.
+    void noStoreToRemoveFrom()
+    {
+        KeychainStore store;
+        store.save(secret("session"));
+        QCOMPARE(content().session, "session");
+        stopKeyring();
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"still has the old session"_s));
+        bool hasFailed = false;
+        store.remove([&] { hasFailed = true; });
+        content(); // comes after it
+        QVERIFY(hasFailed);
+        QVERIFY(store.isEmpty());
+
+        startKeyring();
+        QCOMPARE(content().session, "session");
+        KeychainStore next;
+        QVERIFY(next.isEmpty());
+        QVERIFY(content().error == QKeychain::EntryNotFound);
+    }
+
+    /// The app may exit before the store has done it.
+    void exitRightAfterSigningOut()
+    {
+        KeychainStore().save(secret("session"));
+        QCOMPARE(content().session, "session");
+        stopKeyring();
+        KeychainStore().remove({});
+        QVERIFY(Sandbox::read(Sandbox::config() + u"/vtokenrc"_s).contains("Leftover=true"));
+        content();
+        startKeyring();
+        QCOMPARE(content().session, "session");
+        KeychainStore next;
+        QVERIFY(next.isEmpty());
+        QVERIFY(content().error == QKeychain::EntryNotFound);
+    }
+
+    void anOlderSessionStays_data()
+    {
+        QTest::addColumn<bool>("isNextStart");
+        QTest::newRow("until the user signs out") << false;
+        QTest::newRow("until the next start") << true;
+    }
+    /// If the store cannot be written to, it still has what it had.
+    void anOlderSessionStays()
+    {
+        QFETCH(const bool, isNextStart);
+        KeychainStore store;
+        store.save(secret("old"));
+        QCOMPARE(content().session, "old");
+        stopKeyring();
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"The session will end with vTOKEN"_s));
+        store.save(secret("new"));
+        QTRY_VERIFY(store.isEmpty());
+
+        startKeyring();
+        QCOMPARE(content().session, "old");
+        std::optional<KeychainStore> next;
+        if (isNextStart)
+            QVERIFY(next.emplace().isEmpty());
+        else
+            store.remove({});
+        QVERIFY(content().error == QKeychain::EntryNotFound);
+    }
+
+    /// The user signs in again before the old session is gone.
+    void aNewSessionInItsPlace()
+    {
+        KeychainStore().save(secret("old"));
+        QCOMPARE(content().session, "old");
+        stopKeyring();
+        KeychainStore().remove({});
+        content();
+
+        startKeyring();
+        KeychainStore next;
+        next.save(secret("new"));
+        QVERIFY(!next.isEmpty());
+        QCOMPARE(content().session, "new");
+        KeychainStore third;
+        QVERIFY(!third.isEmpty());
+        QCOMPARE(load(third), "new");
+        QCOMPARE(content().session, "new");
     }
 };
 

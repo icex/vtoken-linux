@@ -59,6 +59,8 @@ public Q_SLOTS:
 
     void openUrl(const QString &url) { Q_EMIT m_agent->openUrlRequested(QUrl(url)); }
 
+    void keepSession() { Q_EMIT m_agent->sessionNotRemoved(); }
+
     /// The objectNames of the windows on the screen.
     QStringList windows() const
     {

@@ -112,7 +112,7 @@ void CoreAgent::signOut()
     m_queue.clear();
     m_signIn.end();
     m_webSign.forgetSession();
-    m_store->remove(); // even if we have not been able to look into it
+    m_store->remove([this] { Q_EMIT sessionNotRemoved(); }); // even if we have not been able to look into it
     m_settings.setClientId({});
     m_wallet.clear();
 
@@ -150,7 +150,7 @@ void CoreAgent::keepSession()
     if (m_webSign.hasAccessToken())
         m_store->save(m_webSign.session());
     else
-        m_store->remove();
+        m_store->remove({});
 }
 
 void CoreAgent::endSession()

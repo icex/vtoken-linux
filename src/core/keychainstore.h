@@ -14,10 +14,13 @@ namespace vtoken {
 class KeychainStore : public SessionStore
 {
 public:
+    /// Removes what could not be removed the last time.
+    KeychainStore();
+
     bool isEmpty() const override;
     void load(QObject *context, const std::function<void(const Secret &)> &done) override;
     void save(const Secret &session) override;
-    void remove() override;
+    void remove(const std::function<void()> &failed) override;
 
 private:
     Settings m_settings;
@@ -25,6 +28,7 @@ private:
     // user for its password, and the user may have said no.
     bool m_isUnreadable = false;
     bool m_isUnwritable = false;
+    int m_lastJob = 0; ///< one follows the other, so it decides what is in the store in the end
     QObject m_context; ///< of what is under way
 };
 

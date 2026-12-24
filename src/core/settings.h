@@ -27,6 +27,9 @@ public:
     /// Whether the password store has a session of ours.
     bool isSessionKept() const;
     void setSessionKept(bool isKept);
+    /// Whether it may have one that has to go, and that nobody may use.
+    bool isSessionLeftOver() const;
+    void setSessionLeftOver(bool isLeftOver);
 
 private:
     void save();

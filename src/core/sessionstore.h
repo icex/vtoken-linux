@@ -22,7 +22,9 @@ public:
     /// not at all once the context is destroyed.
     virtual void load(QObject *context, const std::function<void(const Secret &)> &done) = 0;
     virtual void save(const Secret &session) = 0;
-    virtual void remove() = 0;
+    /// Calls back later if the session is still there. Nobody will use it any more, and
+    /// the next start of the app tries to remove it again.
+    virtual void remove(const std::function<void()> &failed) = 0;
 };
 
 } // namespace vtoken

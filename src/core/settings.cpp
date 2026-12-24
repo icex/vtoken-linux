@@ -69,6 +69,17 @@ void Settings::setSessionKept(bool isKept)
     save();
 }
 
+bool Settings::isSessionLeftOver() const
+{
+    return session(m_config).readEntry("Leftover", false);
+}
+
+void Settings::setSessionLeftOver(bool isLeftOver)
+{
+    session(m_config).writeEntry("Leftover", isLeftOver);
+    save();
+}
+
 void Settings::save()
 {
 #if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)

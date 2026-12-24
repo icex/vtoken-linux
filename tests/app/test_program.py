@@ -309,6 +309,11 @@ class NotificationTest(DesktopTest):
         program.tell("setPhase", "Failed", "")
         self.assertIn("Problem with the sign-in: webSIGN cannot be reached", self.newest())
 
+    def test_the_password_store_keeps_the_session(self):
+        program = self.start("--background")
+        program.tell("keepSession")
+        self.assertIn("Problem with the sign-out: The password store", self.newest())
+
 
 if __name__ == "__main__":
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)

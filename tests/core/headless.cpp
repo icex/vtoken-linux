@@ -242,7 +242,7 @@ public:
     bool isEmpty() const override { return true; }
     void load(QObject *, const std::function<void(const Secret &)> &) override {}
     void save(const Secret &) override {}
-    void remove() override {}
+    void remove(const std::function<void()> &) override {}
 };
 
 /// Ends the application, instead of the process, at SIGTERM and SIGINT.

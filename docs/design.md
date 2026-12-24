@@ -84,6 +84,7 @@ Language=            ; en, ro, fr, sq; empty follows the desktop
 [Session]
 ClientId=            ; account GUID remembered by webSIGN's sign-in
 Kept=false           ; whether the password store has a session of ours
+Leftover=false       ; whether it may have one that has to go
 [Server]
 RootUrl=https://websign.ro
 CompatVersion=1.0.9581.20968   ; version of the original app we speak like
@@ -166,6 +167,11 @@ webSIGN refuses it.
   the store is left alone, because opening it may ask the user for a password. It
   is also left alone until the next start if it says no. Nothing takes its place:
   without a password store the session ends with the app.
+- **Nothing stays behind.** Signing out removes the session from the password store. If
+  the store is not there just then, or does not take the next session and still has the
+  one before, `Leftover` says so. Such a session is never used again. The next start
+  removes it, before anything else happens with the store, and after a sign-out a
+  notification tells the user.
 - KWallet 6.24, which Kubuntu 26.04 has, sometimes hands out nothing and calls that a
   success, because its two halves have not agreed on a key (3 of 400 starts of
   `kwalletd6`; not in 6.33). The app writes that to the log, and the user has to

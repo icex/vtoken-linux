@@ -42,6 +42,11 @@ UserInterface::UserInterface(Agent &agent, const QString &logFile, QObject *pare
     connect(&m_agent, &Agent::loginChanged, this, &UserInterface::followLogin);
     connect(&m_agent, &Agent::signInNeeded, this, &UserInterface::callForSignIn);
     connect(&m_agent, &Agent::openUrlRequested, this, &openPage);
+    connect(&m_agent, &Agent::sessionNotRemoved, this, [this] {
+        notify(QStringLiteral("problem"), i18nc("@title of a notification", "Problem with the sign-out"),
+               i18nc("@info notification", "The password store of your desktop has not deleted your sign-in. vTOKEN "
+                                           "tries again when it starts the next time."));
+    });
 
     connect(m_loginWindow.get(), &LoginWindow::connectBrowsersRequested, this, &UserInterface::showBrowsers);
 
