@@ -22,6 +22,7 @@ class VisitorsTest : public QObject
 private:
     static inline QtMessageHandler s_print = nullptr;
     static inline int s_newcomers = 0; ///< that the log speaks of
+    static inline QString s_newcomer;  ///< what it says of the last one
 
     const ProcessId m_me = ProcessId::of(getpid());
     /// It had our pid before us.
@@ -31,8 +32,10 @@ private Q_SLOTS:
     void initTestCase()
     {
         s_print = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &text) {
-            if (text.endsWith(u"has loaded the module"))
+            if (text.endsWith(u"has loaded the module")) {
                 ++s_newcomers;
+                s_newcomer = text;
+            }
             s_print(type, context, text);
         });
     }
@@ -87,6 +90,31 @@ private Q_SLOTS:
         QCOMPARE(s_newcomers, 0);
         visitors.hasAsked(m_ended);
         QCOMPARE(s_newcomers, 1);
+    }
+
+    /// A program could start one process after the other until there is nothing else in the log.
+    void manyProcesses()
+    {
+        CoreOptions options;
+        options.rateLimit = 3;
+        options.ratePeriod = std::chrono::milliseconds(500);
+        Visitors visitors(options);
+        for (quint64 startedAt = 1; startedAt <= 10; ++startedAt)
+            visitors.hasAsked({.pid = m_me.pid, .startedAt = startedAt});
+        QCOMPARE(s_newcomers, 3);
+        visitors.hasAsked({.pid = getppid(), .startedAt = 1}); // of another program
+        QCOMPARE(s_newcomers, 4);
+        QTest::qWait(500);
+        visitors.hasAsked(m_me);
+        QCOMPARE(s_newcomers, 5);
+    }
+
+    /// As in the popup, whatever its file is called.
+    void nameInsideOfASnap()
+    {
+        Visitors visitors;
+        visitors.hasAsked(m_me, &snaps::browsers[0]);
+        QCOMPARE(s_newcomer, u"Brave, process %1: has loaded the module"_s.arg(getpid()));
     }
 
     void startTime_data()

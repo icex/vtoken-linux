@@ -296,7 +296,9 @@ far the browser has come:
 These lines come with the first `VTK_STATUS` and the first `VTK_LIST` of a
 process, and with the next `VTK_LIST` when the generation has changed. The others
 get no line, because browsers ask all the time. A process is a pid and a start
-time, since Linux uses pids again; the app forgets those that have ended.
+time, since Linux uses pids again; the app forgets those that have ended. And no program
+gets more than about a dozen lines a minute, or by starting again and again it could push
+everything else out of the log. The same goes for requests that make no sense.
 
 ## User interface
 

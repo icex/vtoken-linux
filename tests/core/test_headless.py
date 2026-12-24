@@ -33,11 +33,12 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 
 MOCK = pathlib.Path(__file__).parent.parent / "mock" / "websign_mock.py"
-HEADLESS = PROGRAM = None  # from the command line
+HEADLESS = None  # from the command line
+SIGNING_PAGE = None  # a program that the app takes for vtoken-sign, because of its name
 
 MAGIC, VERSION, RESPONSE = 0x56544B31, 1, 0x8000
 STATUS, LIST, SIGN = 1, 2, 3
-OK, NO_TOKEN, CANCELLED = 0, 2, 5
+OK, PROTOCOL, NO_TOKEN, CANCELLED = 0, 1, 2, 5
 RSA_PKCS, RSA_PSS = 1, 2
 SHA256 = 2
 SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
@@ -98,13 +99,11 @@ class Client:
 
 
 class SigningPage(Client):
-    """The same from another process. The app takes it for vtoken-sign because of its name."""
+    """The same from another process, each time a new one."""
 
-    def __init__(self, path, kind, payload):
+    def __init__(self, path, kind, payload=b""):
         self.kind = kind
-        with tempfile.TemporaryDirectory(prefix="vt-") as directory:
-            program = shutil.copy(PROGRAM, pathlib.Path(directory, "vtoken-sign"))
-            self.process = subprocess.Popen([program, path], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.process = subprocess.Popen([SIGNING_PAGE, path], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         with self.process.stdin as requests:
             requests.write(frame(kind, payload))
 
@@ -367,6 +366,23 @@ class HeadlessTest(unittest.TestCase):
             f"read 3 certificates, generation {after:08x}",
         ])
 
+    def test_flood(self):
+        """Nobody can fill the log, and so push out of it what happened before."""
+        app = self.start_signed_in()
+        key_id, _ = app.certificates()[0].popitem()[1]
+        for _ in range(30):
+            self.assertEqual(SigningPage(app.path, LIST).answer()[0], OK)
+            for kind, payload in ((STATUS, b"?"), (SIGN, b"?"), (99, b"")):
+                self.assertEqual(app.request(kind, payload).answer(), (PROTOCOL, b""))
+            app.sign(key_id, bytes(32)).hang_up()
+        self.assertEqual(app.request(STATUS).answer()[0], OK)
+        self.assertEqual(app.stop(), 0)
+
+        log = (self.home / "state/vtoken/vtoken.log").read_text()
+        for line in (" vTOKEN, process [0-9]+: ", "Refused a request of process ", "Request [0-9]+ by "):
+            with self.subTest(line):
+                self.assertIn(len(re.findall(line, log)), range(1, 14))
+
     def test_exit_and_hanging_up(self):
         app = self.start_signed_in()
         key_id, _ = app.certificates()[0].popitem()[1]
@@ -393,5 +409,7 @@ class HeadlessTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    HEADLESS, PROGRAM = sys.argv.pop(1), sys.argv.pop(1)
-    unittest.main()
+    HEADLESS, fake_program = sys.argv.pop(1), sys.argv.pop(1)
+    with tempfile.TemporaryDirectory(prefix="vt-") as programs:
+        SIGNING_PAGE = shutil.copy(fake_program, pathlib.Path(programs, "vtoken-sign"))
+        unittest.main()

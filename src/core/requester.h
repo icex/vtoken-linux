@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "snaps.h"
+
 #include <QString>
 
 #include <sys/types.h>
@@ -21,14 +23,17 @@ struct Requester {
 };
 
 /// Works out who that is from the program's file name. Anybody can choose a
-/// file name, so this is information for the user and no protection.
-Requester identifyRequester(pid_t pid);
+/// file name, so this is information for the user and no protection. But if `snap`
+/// is not null, the request came through the socket of that browser from Snap. Then
+/// it is always that browser, whatever the file is called: it may have been taken over.
+Requester identifyRequester(pid_t pid, const snaps::Snap *snap);
 
 /// The same for a program that is not running, such as /usr/lib/firefox/firefox.
 Requester describeProgram(const QString &executable);
 
 /// What all processes of a program have in common: the path of its file. If that is
-/// hidden, each process counts as a program.
-QString programOf(pid_t pid);
+/// hidden, each process counts as a program. A browser from Snap is one program, however
+/// many files it has.
+QString programOf(pid_t pid, const snaps::Snap *snap);
 
 } // namespace vtoken

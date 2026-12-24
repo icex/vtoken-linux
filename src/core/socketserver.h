@@ -38,6 +38,7 @@ private:
 
     const CoreOptions::Duration m_patience;
     const snaps::Snap *const m_snap;
+    RateLimit m_complaints; ///< see Caller
     int m_directory = -1; ///< where the socket is
     QByteArray m_name;
     int m_socket = -1;

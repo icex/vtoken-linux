@@ -83,8 +83,10 @@ QString iconOf(const KnownProgram &program)
 
 } // namespace
 
-Requester identifyRequester(pid_t pid)
+Requester identifyRequester(pid_t pid, const snaps::Snap *snap)
 {
+    if (snap)
+        return describeProgram(QLatin1StringView(snap->package));
     const QString path = pathOf(pid);
     Requester requester = describeProgram(path.isEmpty() ? processName(pid) : path);
     if (requester.name.isEmpty())
@@ -109,8 +111,10 @@ Requester describeProgram(const QString &executable)
     return {.name = displayText(file)};
 }
 
-QString programOf(pid_t pid)
+QString programOf(pid_t pid, const snaps::Snap *snap)
 {
+    if (snap)
+        return QLatin1StringView(snap->package);
     const QString path = pathOf(pid);
     return path.isEmpty() ? QString::number(pid) : path;
 }

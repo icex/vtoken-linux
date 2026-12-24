@@ -56,6 +56,7 @@ int probe(const sockaddr_un &address)
 SocketServer::SocketServer(const CoreOptions &options, const snaps::Snap *snap)
     : m_patience(options.socketPatience)
     , m_snap(snap)
+    , m_complaints(options)
 {
     m_retry.setSingleShot(true);
     m_retry.setInterval(std::chrono::seconds(1));
@@ -154,7 +155,7 @@ void SocketServer::take(int connection)
         close(connection);
         return;
     }
-    auto *caller = new Caller(connection, peer.pid, m_snap, m_patience, this);
+    auto *caller = new Caller(connection, peer.pid, m_snap, m_patience, m_complaints, this);
     ++m_callers;
     connect(caller, &QObject::destroyed, this, [this] {
         --m_callers;
