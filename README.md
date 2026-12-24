@@ -1,7 +1,7 @@
 # vTOKEN for Linux
 
 > **This is not an official app.** It is an unofficial port for Linux of the
-> *Paperless vToken* app that certSIGN makes for Windows and macOS. certSIGN has
+> *Paperless vToken* app that certSIGN makes for Windows and macOS. I built it for my own use migrating fully from Windows / Mac to Linux. certSIGN has
 > not made it, does not endorse it and will not help you with it. It was written
 > anew and contains nothing of certSIGN's: no code, no logo, no icons.
 
