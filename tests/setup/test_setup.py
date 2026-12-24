@@ -5,6 +5,7 @@
 Expects in the environment
     VTOKEN_SETUP        the program to test
     VTOKEN_TEST_MODULE  any PKCS#11 library that loads, to stand in for ours
+    VTOKEN_HEADLESS     the core of the app; without it, one test is skipped
 """
 
 import contextlib
@@ -13,7 +14,10 @@ import json
 import os
 import resource
 import shutil
+import socket
 import sqlite3
+import struct
+import subprocess
 import unittest
 
 from gi.repository import GLib
@@ -393,6 +397,16 @@ class SetupTest(unittest.TestCase):
         self.make_firefox(common / ".mozilla/firefox", *used)
         return common
 
+    def make_chromium_snap(self, name="chromium"):
+        snap = self.home.path / "snap" / name
+        (snap / "3390").mkdir(parents=True)
+        (snap / "current").symlink_to("3390")
+        return snap
+
+    def record(self, snap):
+        """What the app goes by."""
+        return self.home.data / "vtoken" / f"snap.{snap}"
+
     def test_firefox_from_snap(self):
         common = self.make_firefox_snap("a1.default", "b2.work")
         copy = common / "vtoken/libvtoken-pkcs11.so"
@@ -406,12 +420,15 @@ class SetupTest(unittest.TestCase):
             self.succeed("connect", "firefox-snap")
             self.assertState("firefox-snap", connected=True)
             self.assertEqual(copy.read_bytes(), self.module.read_bytes())
+            self.assertEqual({path.stat().st_mode & 0o077 for path in (self.record("firefox").parent,
+                                                                       self.record("firefox"))}, {0})
             for profile in profiles:
                 self.assertEqual(self.loaded_modules(profile)[MODULE_NAME], str(copy))
         for _ in range(2):
             self.succeed("disconnect", "firefox-snap")
             self.assertState("firefox-snap")
             self.assertFalse(copy.parent.exists())
+            self.assertFalse(self.record("firefox").parent.exists())
             self.assertNotIn(MODULE_NAME, self.loaded_modules(profiles[0]))
         self.assertTrue(common.exists())
 
@@ -477,6 +494,99 @@ class SetupTest(unittest.TestCase):
         self.assertState("firefox-snap", outdated=True)
         self.succeed("connect", "firefox-snap")
         self.assertState("firefox-snap", connected=True)
+
+    def test_record_comes_last_and_goes_first(self):
+        """The app must not serve a browser that is not quite connected."""
+        profile = self.make_firefox_snap("a1.default", "b2.work") / ".mozilla/firefox/b2.work"
+        profile.chmod(0o500)
+        self.assertEqual(self.setup("connect", "firefox-snap").returncode, 1)
+        self.assertFalse(self.record("firefox").exists())
+        profile.chmod(0o700)
+        self.succeed("connect", "firefox-snap")
+        self.assertTrue(self.record("firefox").exists())
+        profile.chmod(0o500)
+        self.assertEqual(self.setup("disconnect", "firefox-snap").returncode, 1)
+        self.assertFalse(self.record("firefox").exists())
+        profile.chmod(0o700)
+
+    def test_snap_that_connects_itself(self):
+        """It can write everything else. An older vtoken-setup left just as much."""
+        common = self.make_firefox_snap("a1.default")
+        copy = common / "vtoken/libvtoken-pkcs11.so"
+        self.succeed("connect", "firefox-snap")
+        self.record("firefox").unlink()
+        self.assertState("firefox-snap")
+        self.assertIn("Firefox (Snap): not connected", self.succeed("status"))
+        self.make_new_version()
+        before = self.home.snapshot()
+        self.succeed("update")
+        self.assertEqual(self.home.changes_since(before), set())
+
+        self.succeed("connect", "firefox-snap")
+        self.assertState("firefox-snap", connected=True)
+        self.assertEqual(copy.read_bytes(), self.module.read_bytes())
+        self.record("firefox").unlink()
+        self.succeed("disconnect", "--all")
+        self.assertFalse(copy.exists())
+        self.assertNotIn(MODULE_NAME, self.loaded_modules(common / ".mozilla/firefox/a1.default"))
+
+    def test_snap_without_its_profiles(self):
+        """It is still served, so it must be possible to change that."""
+        common = self.make_firefox_snap("a1.default")
+        self.succeed("connect", "firefox-snap")
+        shutil.rmtree(common / ".mozilla")
+        self.assertState("firefox-snap")
+        self.fail_with("Firefox (Snap): There is no profile", "connect", "firefox-snap")
+        self.succeed("disconnect", "firefox-snap")
+        self.assertFalse(self.record("firefox").exists())
+        self.assertEqual(self.targets().keys(), {"chromium"})
+
+    def test_snap_that_has_been_removed(self):
+        """If it comes back one day, the user has not connected it."""
+        for command in (("disconnect", "--all"), ("update",)):
+            with self.subTest(command=command):
+                self.make_firefox_snap("a1.default")
+                self.make_chromium_snap()
+                self.succeed("connect", "--all")
+                records = {self.record("firefox"), self.record("chromium")}
+                self.assertEqual({path for path in records if path.exists()}, records)
+                shutil.rmtree(self.home.path / "snap")
+                self.succeed(*command)
+                self.assertEqual({path for path in records if path.exists()}, set())
+
+    @unittest.skipUnless("VTOKEN_HEADLESS" in os.environ, "the app is not built")
+    def test_whom_the_app_serves(self):
+        """It runs all the time, and nobody tells it anything."""
+        self.make_firefox_snap("a1.default")
+        self.make_chromium_snap()
+        self.home.write(self.home.config / "vtokenrc", "[Server]\nRootUrl=https://127.0.0.1:1\n")
+        app = subprocess.Popen([os.environ["VTOKEN_HEADLESS"]], env=self.home.env, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE)
+        self.addCleanup(lambda: (app.terminate(), app.communicate()))
+        while json.loads(app.stdout.readline())["event"] != "ready":
+            pass
+
+        def served():
+            found = set()
+            for name in ("brave", "chromium", "firefox", "opera"):
+                with socket.socket(socket.AF_UNIX) as connection:
+                    connection.settimeout(20)
+                    connection.connect(str(self.home.path / "run" / f"snap.{name}/vtoken/agent.sock"))
+                    with contextlib.suppress(ConnectionError):
+                        connection.sendall(struct.pack(">IHHII", 0x56544B31, 1, 1, 0, 0))  # VTK_STATUS
+                        if connection.recv(1):
+                            found.add(name)
+            return found
+
+        self.assertEqual(served(), set())
+        self.succeed("connect", "firefox-snap")
+        self.assertEqual(served(), {"firefox"})
+        self.succeed("connect", "--all")
+        self.assertEqual(served(), {"chromium", "firefox"})
+        self.succeed("disconnect", "firefox-snap")
+        self.assertEqual(served(), {"chromium"})
+        self.succeed("disconnect", "--all")
+        self.assertEqual(served(), set())
 
     # What such a browser could do to us if somebody had taken it over
 

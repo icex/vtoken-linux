@@ -29,6 +29,10 @@ public:
     static void write(const QString &path, const QByteArray &content);
     static QByteArray read(const QString &path);
 
+    /// What vtoken-setup does for the app when it connects or disconnects this browser.
+    static void connectSnap(const QString &name);
+    static void disconnectSnap(const QString &name);
+
 private:
     QTemporaryDir m_dir;
 };

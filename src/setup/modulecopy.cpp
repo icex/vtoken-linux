@@ -5,7 +5,6 @@
 #include "paths.h"
 
 #include <QFileInfo>
-#include <QStandardPaths>
 
 namespace vtoken::setup::modulecopy {
 
@@ -13,8 +12,7 @@ QString forEverybody()
 {
     if (paths::appImage().isEmpty())
         return paths::module();
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
-        + QStringLiteral("/vtoken/" VTOKEN_MODULE_FILE);
+    return paths::dataDir() + QStringLiteral("/" VTOKEN_MODULE_FILE);
 }
 
 bool isCopy(const QString &path)

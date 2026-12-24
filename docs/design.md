@@ -66,6 +66,7 @@ User data:
 | `$XDG_STATE_HOME/vtoken/vtoken.log` | log of `vtoken` and `vtoken-sign`, 0600, rotated at 1 MiB to `.1` |
 | `$XDG_DATA_HOME/vtoken/libvtoken-pkcs11.so` | only with the AppImage: a copy of the module for the browsers, because the AppImage is mounted somewhere else each time |
 | `~/snap/<name>/common/vtoken/libvtoken-pkcs11.so` | a copy of the module for a browser from Snap |
+| `$XDG_DATA_HOME/vtoken/snap.<name>` | empty; says that the user has connected this browser from Snap |
 | `$XDG_RUNTIME_DIR/vtoken/` | mode 0700: `agent.sock` (0600), PDFs on their way to the signing page |
 | `$XDG_RUNTIME_DIR/snap.<name>/vtoken/agent.sock` | another socket for each browser from Snap, if there is Snap |
 | `$XDG_CONFIG_HOME/vtoken.notifyrc` | written by KDE when the user changes the notifications |
@@ -682,8 +683,8 @@ vtoken-setup update
   copied to `pkcs11.txt.before-vtoken`. Disconnect removes only our entry. As
   in NSS, a last entry without a line end does not count; if it is somebody
   else's, it stays last and ignored.
-- `update` replaces copies of the module that are of another version. The app runs it
-  when it starts; it connects nothing.
+- `update` replaces copies of the module that are of another version, and forgets browsers
+  from Snap that have been removed. The app runs it when it starts; it connects nothing.
 - Exit status 0 on success, 1 on failure with the reason on stderr, 2 for wrong
   usage. A failure with one browser does not keep the others from being
   connected; an unknown ID changes nothing at all.
@@ -704,6 +705,11 @@ Firefox has its home in `~/snap/firefox/common`. Chromium's is
 **The browser may write in both places, and we are not confined.** If somebody has taken it
 over, those must not become their way out:
 
+- The app answers only a browser that the user has connected. That is on record outside of
+  the folder: `connect` makes the file `$XDG_DATA_HOME/vtoken/snap.<name>` when everything
+  else has worked, and `disconnect` removes it first. The app looks for it each time that
+  somebody connects to the socket. Without it the browser is not connected, whatever its
+  own files say.
 - `snapfolder.cpp` goes from one directory to the next and follows no links, reads only
   ordinary files, and writes by replacing them. So a link cannot make us read or change
   a file outside.

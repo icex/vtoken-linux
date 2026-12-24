@@ -438,6 +438,7 @@ private Q_SLOTS:
             QDir().rmdir(snaps);
         });
         QVERIFY(QDir().mkdir(snaps));
+        Sandbox::connectSnap(u"firefox"_s);
         const QString broken = QFile::decodeName(runtime) + u"/snap.brave"_s;
         Sandbox::write(broken, "not a directory");
         startApp();
@@ -456,6 +457,47 @@ private Q_SLOTS:
         m_app.reset();
         QVERIFY(!QFileInfo::exists(socket.filePath()));
         QCOMPARE(Sandbox::read(broken), QByteArray("not a directory"));
+    }
+
+    /// There is a socket for each of them, and the app finds out by itself whom the user has
+    /// connected in the meantime.
+    void onlyConnectedSnaps()
+    {
+        const QByteArray runtime = qgetenv("XDG_RUNTIME_DIR");
+        QDir snaps(QDir::homePath() + u"/snap"_s);
+        const auto tidyUp = qScopeGuard([&] {
+            qputenv("XDG_RUNTIME_DIR", runtime);
+            snaps.removeRecursively();
+        });
+        QVERIFY(QDir().mkdir(snaps.path()));
+        rememberCertificates();
+        startApp();
+        const auto served = [&] {
+            QStringList names;
+            for (const QString &name : {u"brave"_s, u"chromium"_s, u"firefox"_s, u"opera"_s}) {
+                qputenv("XDG_RUNTIME_DIR", runtime + "/snap." + name.toLatin1());
+                const ModuleClient client(ModuleClient::frame(VTK_LIST));
+                if (waitFor([&] { return client.isOver(); }) && client.status() == VTK_OK)
+                    names.append(name);
+            }
+            qputenv("XDG_RUNTIME_DIR", runtime);
+            return names;
+        };
+
+        // This much a browser can do by itself.
+        Sandbox::write(snaps.filePath(u"firefox/common/vtoken/libvtoken-pkcs11.so"_s), "the module");
+        QCOMPARE(served(), QStringList());
+        Sandbox::connectSnap(u"firefox"_s);
+        QCOMPARE(served(), {u"firefox"_s});
+        Sandbox::connectSnap(u"opera"_s);
+        QCOMPARE(served(), QStringList({u"firefox"_s, u"opera"_s}));
+        Sandbox::disconnectSnap(u"firefox"_s);
+        QCOMPARE(served(), {u"opera"_s});
+        Sandbox::disconnectSnap(u"opera"_s);
+        QCOMPARE(served(), QStringList());
+
+        ModuleClient outside(ModuleClient::frame(VTK_LIST));
+        QTRY_COMPARE(outside.status(), int(VTK_OK));
     }
 
     void withoutSnaps()

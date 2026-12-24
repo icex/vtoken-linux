@@ -113,6 +113,9 @@ of the tray icon, and **Just exit** if you want to stay signed in. Start vTOKEN 
 restart the browsers. A new AppImage is another file: turn on **Start at login** again in
 its menu, and delete the old file.
 
+A browser from Snap that you connected with version 0.1.0 has to be connected once more, as
+in step 3.
+
 To remove it, disconnect the browsers first:
 
 ```sh

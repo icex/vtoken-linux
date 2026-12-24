@@ -468,6 +468,7 @@ private Q_SLOTS:
         const QString snaps = QDir::homePath() + u"/snap"_s;
         const auto tidyUp = qScopeGuard([&] { QDir().rmdir(snaps); });
         QVERIFY(QDir().mkdir(snaps));
+        Sandbox::connectSnap(u"firefox"_s);
         startAndSignIn();
 
         qputenv("XDG_RUNTIME_DIR", runtime + "/snap.firefox");

@@ -154,6 +154,12 @@ void SocketServer::take(int connection)
         close(connection);
         return;
     }
+    // Every browser from Snap finds a socket. Whether the user has connected it can change at
+    // any time, and nobody tells the app.
+    if (m_snap && !snaps::isConnected(*m_snap)) {
+        close(connection);
+        return;
+    }
     auto *caller = new Caller(connection, peer.pid, m_snap, m_patience, this);
     ++m_callers;
     connect(caller, &QObject::destroyed, this, [this] {

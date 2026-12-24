@@ -153,7 +153,7 @@ connected browser.
   restart the browser. Brave remembers that there was none.
 - **Browsers from Flatpak** cannot use the certificate, because they cannot load
   modules from outside. Those from **Snap** can, such as the Firefox that Ubuntu
-  comes with.
+  comes with. If you connected one with version 0.1.0, connect it once more.
 
 ## If something does not work
 

@@ -121,6 +121,9 @@ Pentru actualizare, instalați versiunea nouă la fel ca prima dată. Apoi alege
 Porniți din nou vTOKEN și reporniți browserele. Un AppImage nou este alt fișier: bifați din
 nou **Pornește odată cu calculatorul** în meniul lui și ștergeți fișierul vechi.
 
+Un browser din Snap pe care l-ați conectat cu versiunea 0.1.0 trebuie conectat încă o dată,
+ca la pasul 3.
+
 Pentru dezinstalare, deconectați mai întâi browserele:
 
 ```sh

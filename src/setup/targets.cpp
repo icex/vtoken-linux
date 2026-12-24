@@ -5,7 +5,6 @@
 #include "modulecopy.h"
 #include "nssdatabase.h"
 #include "snapfolder.h"
-#include "snaps.h"
 
 #include <QDir>
 #include <QFile>
@@ -126,26 +125,34 @@ QStringList usedProfiles(const QString &home, const QString &configHome)
     return used;
 }
 
-/// The browsers from Snap that have run at least once.
+/// None if the browser has never run.
+QStringList snapDatabases(const snaps::Snap &snap)
+{
+    // The browser's home directory. Chromium's is another one after each update,
+    // with a copy of everything in the last one, and snapd's "current" links to it.
+    const QString folder = snaps::folder(snap) + QLatin1Char('/');
+    const QString version = QFileInfo(QFile::symLinkTarget(folder + QStringLiteral("current"))).fileName();
+    const QString home = folder + (snap.isChromium ? version : QStringLiteral("common"));
+    if ((snap.isChromium && version.isEmpty()) || !isDirectory(home))
+        return {};
+    QStringList paths = snap.isChromium ? sharedDatabases(home, home + QStringLiteral("/.local/share"))
+                                        : usedProfiles(home, home + QStringLiteral("/.config"));
+    // The browser may name any directory as a profile.
+    paths.removeIf([&](const QString &path) { return !path.startsWith(folder); });
+    return paths;
+}
+
 QList<Target> snapTargets()
 {
     QList<Target> targets;
     for (const snaps::Snap &snap : snaps::browsers) {
-        // The browser's home directory. Chromium's is another one after each update,
-        // with a copy of everything in the last one, and snapd's "current" links to it.
-        const QString folder = snaps::folder(snap) + QLatin1Char('/');
-        const QString version = QFileInfo(QFile::symLinkTarget(folder + QStringLiteral("current"))).fileName();
-        const QString home = folder + (snap.isChromium ? version : QStringLiteral("common"));
-        if ((snap.isChromium && version.isEmpty()) || !isDirectory(home))
-            continue;
-        QStringList paths = snap.isChromium ? sharedDatabases(home, home + QStringLiteral("/.local/share"))
-                                            : usedProfiles(home, home + QStringLiteral("/.config"));
-        // The browser may name any directory as a profile.
-        paths.removeIf([&](const QString &path) { return !path.startsWith(folder); });
-        if (paths.isEmpty())
+        const QStringList paths = snapDatabases(snap);
+        // Whatever the app serves, the user can disconnect.
+        if (paths.isEmpty() && !snaps::isConnected(snap))
             continue;
         targets.append({QLatin1StringView(snap.package) + QStringLiteral("-snap"),
-                        QLatin1StringView(snap.browser) + QStringLiteral(" (Snap)"), paths, snaps::module(snap)});
+                        QLatin1StringView(snap.browser) + QStringLiteral(" (Snap)"), paths, snaps::module(snap),
+                        &snap});
     }
     return targets;
 }
@@ -211,6 +218,9 @@ QList<SandboxedBrowser> sandboxedBrowsers()
 
 State state(const Target &target)
 {
+    if (target.snap && !snaps::isConnected(*target.snap))
+        return State::NotConnected;
+
     QSet<State> states;
     for (const QString &path : target.paths)
         states.insert(nssdatabase::state(path, target.module));
@@ -221,6 +231,11 @@ State state(const Target &target)
 
 bool apply(Change change, const Target &target)
 {
+    if (change == Change::Connect && target.paths.isEmpty())
+        throw Failure(QStringLiteral("There is no profile to connect. Start the browser once, and try again."));
+    // The app goes by the record, so that is the first to go and the last to come.
+    if (change != Change::Connect && target.snap)
+        removeFile(snaps::record(*target.snap));
     if (change == Change::Connect && modulecopy::isCopy(target.module))
         modulecopy::provide(target.module);
 
@@ -241,14 +256,28 @@ bool apply(Change change, const Target &target)
         throw Failure(failures.join(QLatin1Char('\n')));
     if (change != Change::Connect && modulecopy::isCopy(target.module) && !isInUse(target.module))
         modulecopy::remove(target.module);
+    if (change == Change::Connect && target.snap) {
+        makeDirectory(paths::dataDir());
+        writeFile(snaps::record(*target.snap), {});
+    }
     return complete;
 }
 
 void updateCopies()
 {
     for (const Target &target : targets()) {
+        if (target.snap && !snaps::isConnected(*target.snap))
+            continue;
         if (modulecopy::isCopy(target.module) && exists(target.module))
             modulecopy::provide(target.module);
+    }
+}
+
+void forgetRemovedSnaps()
+{
+    for (const snaps::Snap &snap : snaps::browsers) {
+        if (snaps::isConnected(snap) && !isDirectory(snaps::folder(snap) + QStringLiteral("/common")))
+            removeFile(snaps::record(snap));
     }
 }
 

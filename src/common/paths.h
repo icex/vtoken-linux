@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QString>
 
 #include <cerrno>
@@ -67,6 +68,12 @@ inline QString launcher()
 {
     const QString image = appImage();
     return image.isEmpty() ? program(QStringLiteral("vtoken")) : image;
+}
+
+/// Of this user, such as ~/.local/share/vtoken. Need not exist yet.
+inline QString dataDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/vtoken");
 }
 
 inline QString runtimeBase()

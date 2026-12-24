@@ -3,6 +3,7 @@
 // The browsers of this user that vTOKEN can be connected to.
 #pragma once
 
+#include "snaps.h"
 #include "state.h"
 
 #include <QList>
@@ -16,6 +17,7 @@ struct Target {
     QString name; ///< of the browser, or of all the browsers that share the databases
     QStringList paths; ///< of the NSS databases
     QString module;    ///< the file that this browser gets
+    const snaps::Snap *snap = nullptr; ///< if the browser is from there
 };
 
 QList<Target> targets();
@@ -43,5 +45,8 @@ bool apply(Change change, const Target &target);
 
 /// Brings the copies of the module that browsers have to this version.
 void updateCopies();
+
+/// So that a browser from Snap that comes back one day has to be connected again.
+void forgetRemovedSnaps();
 
 } // namespace vtoken::setup

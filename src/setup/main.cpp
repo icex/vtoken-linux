@@ -198,6 +198,7 @@ ExitStatus run(QStringList arguments)
         return Success;
     }
     if (command == QLatin1StringView("update") && arguments.isEmpty()) {
+        forgetRemovedSnaps();
         updateCopies();
         return Success;
     }
