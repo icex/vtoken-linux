@@ -68,6 +68,9 @@ public:
     PartsCheck(const PdfStructure &pdf, const PdfValue &catalog)
         : m_pdf(pdf), m_metadata(catalog["Metadata"]), m_encryption(pdf.trailer()["Encrypt"])
     {
+        // Then some programs would not find what is packed there.
+        if (m_pdf.isEncrypted() && m_pdf.isPacket(m_metadata.reference.number))
+            throw UnreadablePdf("something that could be encrypted or not");
         const PdfValue about = m_pdf.resolve(catalog["OCProperties"]);
         for (const PdfValue &layer : m_pdf.resolve(about["OCGs"]).items) {
             // Some programs do not read any further.
@@ -129,7 +132,7 @@ private:
     /// different ways. So nothing may be drawn from them.
     void checkDecryption(PdfReference reference, const PdfValue &value) const
     {
-        if (reference == m_metadata.reference || reference == m_encryption.reference
+        if (reference.number == m_metadata.reference.number || reference.number == m_encryption.reference.number
             || m_pdf.resolve(value["Type"]).isName("Metadata"))
             throw UnreadablePdf("something that could be encrypted or not");
     }

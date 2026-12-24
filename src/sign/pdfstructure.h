@@ -41,6 +41,9 @@ public:
     /// The objects that are not packed into streams.
     std::vector<PdfReference> unpackedObjects() const;
 
+    /// Whether other objects are packed into the one with this number.
+    bool isPacket(int number) const;
+
     /// Null if there is no such object. Throws if it is a stream.
     PdfValue object(PdfReference wanted) const;
     /// The object that a reference refers to, or any other value as it is.

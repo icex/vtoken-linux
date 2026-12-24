@@ -633,6 +633,9 @@ void TestAmbiguity::protectedAmbiguous_data()
         {.page = FirstPage.chopped(2) + "/Metadata 4 0 R >>", .contentsKeys = "/Type /Metadata"}, orNot);
     row("contents that are the metadata of the document", {.catalog = Catalog.chopped(2) + "/Metadata 4 0 R >>"},
         orNot);
+    row("the same with another generation", {.catalog = Catalog.chopped(2) + "/Metadata 4 1 R >>"}, orNot);
+    row("packed pages that are the metadata of the document",
+        {.isPacked = true, .catalog = Catalog.chopped(2) + "/Metadata 7 0 R >>"}, orNot);
     row("a page that uses the description", {.page = FirstPage.chopped(2) + "/Resources 8 0 R >>"}, orNot);
 
     // Programs repair these in different ways.

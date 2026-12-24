@@ -422,6 +422,13 @@ std::vector<PdfReference> PdfStructure::unpackedObjects() const
     return result;
 }
 
+bool PdfStructure::isPacket(int number) const
+{
+    return std::ranges::any_of(m_entries, [number](const Entry &entry) {
+        return entry.kind == Entry::InStream && entry.position == number;
+    });
+}
+
 PdfValue PdfStructure::resolve(const PdfValue &value) const
 {
     if (value.kind != PdfValue::Kind::Reference)
