@@ -34,7 +34,7 @@ download() {
 # Downloads a library and unpacks it to $work/source/NAME.
 unpack() {
     local name=$1 version=$2 url=$3 checksum=$4
-    local file="$work/download/${url##*/}"
+    local file="$work/download/$name-${url##*/}"
     # Some of the mirrors that Qt's server sends us to refuse some files; its original does not.
     [[ -e $file ]] || download "$url" "$file" || download "${url/download.qt.io/master.qt.io}" "$file"
     sha256sum --check --quiet <<<"$checksum  $file"
@@ -71,6 +71,7 @@ build_qtwayland() { build_qtbase "$1"; }
 build_appimage-runtime() { install -D -t "$prefix/share/$1" "$work/source/$1/runtime-x86_64"; }
 build_icu() { cp -a "$work/source/$1"/*.so* "$prefix/lib/"; }
 build_icu-license() { :; }
+build_appimage-runtime-license() { :; }
 
 build_wayland-protocols() {
     meson setup --prefix "$prefix" -Dtests=false "$work/build/$1" "$work/source/$1"
@@ -87,7 +88,7 @@ build_kiconthemes() { build "$1" -DKICONTHEMES_USE_QTQUICK=OFF; }
 build_kwindowsystem() { build "$1" -DKWINDOWSYSTEM_QML=OFF; }
 build_qtkeychain() { build "$1" -DBUILD_TRANSLATIONS=OFF; }
 build_poppler() {
-    build "$1" -DCMAKE_BUILD_TYPE=Release -DENABLE_UTILS=OFF -DENABLE_CPP=OFF -DENABLE_GLIB=OFF \
+    build "$1" -DCMAKE_BUILD_TYPE=Release -DENABLE_UTILS=OFF -DENABLE_CPP=ON -DENABLE_GLIB=OFF \
         -DENABLE_QT5=OFF -DENABLE_GPGME=OFF -DENABLE_LIBCURL=OFF -DENABLE_LIBTIFF=OFF -DENABLE_BROTLI=OFF \
         -DBUILD_MANUAL_TESTS=OFF -DBUILD_QT6_TESTS=OFF -DBUILD_CPP_TESTS=OFF -DBUILD_GTK_TESTS=OFF
 }

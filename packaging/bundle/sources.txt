@@ -21,5 +21,7 @@ kdbusaddons 6.33.0 https://download.kde.org/stable/frameworks/6.33/kdbusaddons-6
 knotifications 6.33.0 https://download.kde.org/stable/frameworks/6.33/knotifications-6.33.0.tar.xz 829ad19135c82bda43bb5ae7a936e47d9e271091403bba43461cc3e970b9bb9f
 kstatusnotifieritem 6.33.0 https://download.kde.org/stable/frameworks/6.33/kstatusnotifieritem-6.33.0.tar.xz 7ba77f0e887f954014569b584d829766fa0692a2b7c6b1bc663f19760fb81c44
 qtkeychain 0.18.0 https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/0.18.0.tar.gz 837af59f2b950760a73eff81ccae817f7d3051183b447438dc610bb984a41691
+poppler-data 0.4.12 https://poppler.freedesktop.org/poppler-data-0.4.12.tar.gz c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74
 poppler 26.12.0 https://poppler.freedesktop.org/poppler-26.12.0.tar.xz 1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024
 appimage-runtime 20251108 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+appimage-runtime-license 20251108 https://raw.githubusercontent.com/AppImage/type2-runtime/20251108/LICENSE aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1

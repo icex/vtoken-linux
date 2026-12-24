@@ -13,7 +13,9 @@ Comment:
  .
  The AppImage also has libraries of Ubuntu 24.04, whose sources are in
  https://launchpad.net/ubuntu/noble, and begins with the runtime of the AppImage
- project, https://github.com/AppImage/type2-runtime (Expat licence).
+ project, https://github.com/AppImage/type2-runtime (Expat licence). Its licence, which
+ also names the libraries in it, is in licenses/appimage-runtime-license/LICENSE. What
+ this file has as /usr/share/common-licenses is there in licenses/common-licenses, too.
 
 Files: *
 Copyright: 2026 the authors of vTOKEN for Linux
@@ -37,6 +39,12 @@ Files: usr/lib/vtoken/lib/libpoppler*
 Copyright: 1996-2011, 2022 Glyph & Cog, LLC
  the Poppler developers
 License: GPL-2 or GPL-3
+
+Files: usr/share/vtoken/poppler/*
+Copyright: 1990-2019 Adobe
+ Glyph & Cog, LLC
+License: BSD-3-clause and (GPL-2 or GPL-3)
+ See licenses/poppler-data/COPYING.adobe for cMap, and COPYING for the rest.
 
 Files: usr/lib/vtoken/lib/libqt6keychain*
 Copyright: 2011-2025 Frank Osterfeld

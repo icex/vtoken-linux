@@ -228,6 +228,25 @@ class SignatureTest(SignTest):
         self.assertEqual(server.outcome(), {"state": "failed", "error": "incomplete", "page": 1, "result": None})
         self.assertEqual(self.app("count", "sign"), "0")
 
+    def test_tables_for_asian_characters(self):
+        """Such a document counts on every program having them. Our packages bring them along, and Poppler looks
+        for them there; that is why an empty directory makes a difference."""
+        font = ("/F2 << /Type /Font /Subtype /Type0 /BaseFont /SimSun /Encoding /GBK-EUC-H /DescendantFonts [<< "
+                "/Type /Font /Subtype /CIDFontType2 /BaseFont /SimSun "
+                "/CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /FontDescriptor << "
+                "/Type /FontDescriptor /FontName /SimSun /Flags 4 /FontBBox [0 -141 1000 859] /ItalicAngle 0 "
+                "/Ascent 859 /Descent -141 /CapHeight 683 /StemV 80 >> >>] >>")
+        document = pdfs.document([Page(fonts=font, more="BT /F2 24 Tf 72 700 Td <BACFCDAC> Tj ET")])
+        ours = self.home.path / "share/vtoken/poppler"
+        self.sign(self.open(self.home.document(document)))
+        ours.mkdir(parents=True)
+        server = self.open(self.home.document(document))
+        self.assertEqual(server.sign().status, 202)
+        self.assertEqual(server.outcome()["error"], "incomplete")
+        ours.rmdir()
+        ours.symlink_to("/usr/share/poppler")
+        self.sign(self.open(self.home.document(document)))
+
     def test_copies_that_look_different(self):
         """Poppler adds the signature to a list that belongs to both pages, so it would be on both."""
         original = pdfs.document([Page(), Page()], shared_annotations=True)

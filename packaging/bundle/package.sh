@@ -90,6 +90,10 @@ done
 # Browsers load this one, and it needs only what they have.
 patchelf --remove-rpath "$private/libvtoken-pkcs11.so"
 
+# Poppler's tables for Chinese, Japanese and Korean, see initialisePoppler().
+mkdir -p "$work/tree/usr/share/vtoken"
+cp -r "$libraries/share/poppler" "$work/tree/usr/share/vtoken/"
+
 package=vtoken-linux
 doc=usr/share/doc/$package
 install -D -m 644 -t "$work/tree/$doc" "$here/copyright" "$here/sources.txt"
@@ -103,6 +107,7 @@ rm -rf "$work/tree/$doc/licenses"/{cmake,extra-cmake-modules,plasma-wayland-prot
 deb=$work/deb
 rm -rf "$deb" "$work/control"
 cp -a "$work/tree" "$deb"
+rm -r "$deb/$doc/licenses/appimage-runtime-license"
 # GNOME's file manager has no menu like Dolphin's; there the program is under "Open
 # With". Ubuntu has a program that opens PDFs by default, and this does not change it.
 sed -i '/^# No MimeType/,$d; /^Exec=/a MimeType=application/pdf;' "$deb/usr/share/applications/vtoken-sign.desktop"
@@ -170,6 +175,8 @@ for library in "$bundled"/*; do
     owner=$(dpkg-query --search "*/${library##*/}" | head -n 1 | cut -d: -f1)
     install -D -m 644 "/usr/share/doc/$owner/copyright" "$app_dir/$doc/licenses/$owner/copyright"
 done
+# These files, and our own, point to texts that other distributions do not have.
+cp -rL /usr/share/common-licenses "$app_dir/$doc/licenses/"
 find "$bundled" -name '*.so*' -exec patchelf --set-rpath "\$ORIGIN" {} +
 patchelf --set-rpath "\$ORIGIN/../lib/vtoken/lib" "$app_dir/usr/bin/modutil"
 install -m 755 "$here/AppRun" "$app_dir/AppRun"

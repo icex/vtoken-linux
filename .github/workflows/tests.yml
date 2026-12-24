@@ -49,7 +49,8 @@ jobs:
           pacman -Syu --noconfirm --needed --quiet
           cmake gettext git kcoreaddons libp11-kit ninja
           kcolorscheme kconfig kdbusaddons kguiaddons ki18n kiconthemes knotifications kstatusnotifieritem
-          kwidgetsaddons kwindowsystem libmicrohttpd nspr nss openssl poppler-qt6 qt6-base qtkeychain-qt6 xdg-utils zlib
+          kwidgetsaddons kwindowsystem libmicrohttpd nspr nss openssl poppler poppler-data poppler-qt6
+          qt6-base qtkeychain-qt6 xdg-utils zlib
           python-aiohttp python-cryptography python-dbus python-gobject python-pillow
           at-spi2-core bubblewrap dbus desktop-file-utils firefox gnome-keyring gnutls gtk-update-icon-cache iproute2
           kdialog kwallet kwin noto-fonts p11-kit plasma-integration ttf-dejavu unzip

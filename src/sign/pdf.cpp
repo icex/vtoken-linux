@@ -6,9 +6,11 @@
 #include "displaytext.h"
 #include "logging.h"
 #include "looks.h"
+#include "paths.h"
 #include "pdfform.h"
 
 #include <QBuffer>
+#include <QFileInfo>
 #include <QHash>
 #include <QImage>
 
@@ -19,6 +21,7 @@
 
 #include <nss.h>
 #include <poppler-form.h>
+#include <poppler-global.h>
 #include <prerror.h>
 #include <secport.h>
 
@@ -143,6 +146,12 @@ void initialisePoppler()
                 (*currentListener)(message);
         },
         {});
+
+    // Without these tables it leaves out much Chinese, Japanese and Korean text. Our packages
+    // bring them along; other installations have them where their Poppler looks by itself.
+    const QString tables = paths::prefix() + QStringLiteral("/" VTOKEN_REL_DATADIR "/poppler");
+    if (QFileInfo::exists(tables) && !poppler::set_data_dir(QFile::encodeName(tables).toStdString()))
+        throw std::runtime_error("cannot tell Poppler where its tables are");
 
     // Otherwise Poppler would open the certificate store of the user's Firefox.
     if (NSS_NoDB_Init(nullptr) != SECSuccess)
