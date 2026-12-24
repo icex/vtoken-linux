@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vtoken\n"
 "Report-Msgid-Bugs-To: https://github.com/icex/vtoken-linux/issues\n"
-"POT-Creation-Date: 2026-12-24 11:32+0200\n"
+"POT-Creation-Date: 2026-12-24 11:48+0200\n"
 "PO-Revision-Date: 2026-12-23 18:00+0200\n"
 "Last-Translator: The vtoken-linux authors\n"
 "Language-Team: Romanian\n"
@@ -503,7 +503,7 @@ msgstr "Limba"
 
 #: src/app/loginwindow.cpp:250
 #, kde-format
-msgctxt "@action:button opens a PDF"
+msgctxt "@action:button opens a web page"
 msgid "User manual"
 msgstr "Manual de utilizare"
 

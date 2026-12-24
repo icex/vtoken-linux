@@ -299,7 +299,8 @@ so that somebody who is typing elsewhere does not answer them unread.
 **Sign-in window.** 500×540, fixed, centred. Language selector top right. Centre
 column 340 wide: logo and "vTOKEN" (24 px, medium), the description, the "Sign
 in" button (200×50, 20 px) with the failure text in red under it, then the
-instructions. "User manual" link bottom right. While something is going on a
+instructions. "User manual" link bottom right, which opens our guide on GitHub:
+`ghid.md` in Romanian, `guide.md` otherwise. While something is going on a
 translucent overlay covers the window, with eight dots fading in a circle
 (1.6 s); while waiting for approval it also shows what to do, the user code,
 "Open the page again" and "Cancel". An optional panel at the bottom, with a line

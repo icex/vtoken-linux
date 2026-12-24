@@ -247,7 +247,7 @@ void LoginWindow::updateEverything()
 
     m_language->setCurrentIndex(m_language->findData(language::current()));
     m_language->setToolTip(i18nc("@info:tooltip", "Language"));
-    m_manual->setText(i18nc("@action:button opens a PDF", "User manual"));
+    m_manual->setText(i18nc("@action:button opens a web page", "User manual"));
     updateIntroduction(state);
 
     m_signIn->setText(i18nc("@action:button", "Sign in"));

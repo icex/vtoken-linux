@@ -3,18 +3,22 @@
 // The sign-in window.
 #include "fakeagent.h"
 #include "fakeinstallation.h"
+#include "language.h"
 #include "loginwindow.h"
 #include "openedpages.h"
 #include "sandbox.h"
 #include "setuptool.h"
 
+#include <QFileInfo>
 #include <QLabel>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 using namespace vtoken;
 using Phase = LoginState::Phase;
@@ -326,8 +330,14 @@ void TestLoginWindow::showsTheMostImportantMessage()
 
 void TestLoginWindow::opensTheManual()
 {
-    click("manualLink");
-    QCOMPARE(m_pages->next(), QStringLiteral("https://www.certsign.ro/vToken/Paperless_vToken_User_Manual_W.pdf"));
+    const auto restore = qScopeGuard([] { language::choose(QStringLiteral("en")); });
+    const std::pair<const char *, const char *> manuals[] = {{"en", "guide.md"}, {"ro", "ghid.md"}, {"fr", "guide.md"}};
+    for (const auto &[code, file] : manuals) {
+        language::choose(QLatin1StringView(code));
+        click("manualLink");
+        QCOMPARE(m_pages->next(), QStringLiteral("https://github.com/icex/vtoken-linux/blob/main/docs/") + QLatin1StringView(file));
+        QVERIFY(QFileInfo::exists(QStringLiteral(DOCS_DIR "/") + QLatin1StringView(file)));
+    }
 }
 
 SANDBOXED_TEST_MAIN(TestLoginWindow)

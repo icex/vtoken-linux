@@ -3,6 +3,8 @@
 // What the windows share about the app itself.
 #pragma once
 
+#include "language.h"
+
 #include <QIcon>
 #include <QUrl>
 
@@ -16,11 +18,11 @@ inline QIcon appIcon()
 
 namespace links {
 
-/// certSIGN's manual, for the Windows app. Signing in and the codes work the
-/// same way here.
+/// Our step-by-step guide, which there is in Romanian and in English.
 inline QUrl manual()
 {
-    return QUrl(QStringLiteral("https://www.certsign.ro/vToken/Paperless_vToken_User_Manual_W.pdf"));
+    const QLatin1StringView file(language::current() == QLatin1StringView("ro") ? "ghid.md" : "guide.md");
+    return QUrl(QStringLiteral("https://github.com/icex/vtoken-linux/blob/main/docs/") + file);
 }
 
 } // namespace links

@@ -339,7 +339,7 @@ void TestUserInterface::describesTheStateInTheTray()
 void TestUserInterface::opensPagesAndWindowsFromTheTray()
 {
     menuItem("manual")->trigger();
-    QCOMPARE(m_pages->next(), QStringLiteral("https://www.certsign.ro/vToken/Paperless_vToken_User_Manual_W.pdf"));
+    QCOMPARE(m_pages->next(), QStringLiteral("https://github.com/icex/vtoken-linux/blob/main/docs/guide.md"));
     Q_EMIT m_agent->openUrlRequested(QUrl(QStringLiteral("https://example.invalid/logout")));
     QCOMPARE(m_pages->next(), QStringLiteral("https://example.invalid/logout"));
 
@@ -362,7 +362,7 @@ void TestUserInterface::saysThatAPageDoesNotOpen()
     qputenv("PATH", "/nonexistent"); // ~OpenedPages restores it
     menuItem("manual")->trigger();
     QVERIFY(error().contains(QStringLiteral("could not be opened")));
-    QVERIFY(error().contains(QStringLiteral("Paperless_vToken_User_Manual_W.pdf")));
+    QVERIFY(error().contains(QStringLiteral("docs/guide.md")));
 }
 
 void TestUserInterface::startsAtLoginIfWanted()

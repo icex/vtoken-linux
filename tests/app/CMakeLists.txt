@@ -28,6 +28,8 @@ add_custom_command(OUTPUT "${french}/vtoken.mo"
 target_sources(app-language PRIVATE "${french}/vtoken.mo")
 target_compile_definitions(app-language PRIVATE TEST_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
 
+target_compile_definitions(app-loginwindow PRIVATE DOCS_DIR="${CMAKE_SOURCE_DIR}/docs")
+
 add_dependencies(app-layout translations)
 target_compile_definitions(app-layout PRIVATE TRANSLATIONS_DIR="${CMAKE_BINARY_DIR}/po/locale")
 
