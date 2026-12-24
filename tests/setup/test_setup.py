@@ -87,9 +87,10 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr), (0, complaint))
         return {target["id"]: target for target in json.loads(result.stdout)["targets"]}
 
-    def assertState(self, target, *, connected=False, outdated=False):
+    def assertState(self, target, *, connected=False, outdated=False, incomplete=False):
         found = self.targets()[target]
-        self.assertEqual((found["connected"], found["outdated"]), (connected, outdated))
+        self.assertEqual((found["connected"], found["outdated"], found["incomplete"]),
+                         (connected, outdated, incomplete))
 
     def make_database(self, directory, extra="", line_end="\n"):
         directory.mkdir(parents=True)
@@ -500,7 +501,7 @@ class SetupTest(unittest.TestCase):
         self.assertState("chromium-snap", connected=True)
 
         self.make_database(snap / "3391/.pki/nssdb")
-        self.assertState("chromium-snap")
+        self.assertState("chromium-snap", incomplete=True)
         self.succeed("connect", "chromium-snap")
         self.assertEqual(self.loaded_modules(snap / "current/.pki/nssdb")[MODULE_NAME], str(copy))
 
@@ -552,9 +553,9 @@ class SetupTest(unittest.TestCase):
         common = self.make_firefox_snap("a1.default")
         self.succeed("connect", "firefox-snap")
         shutil.rmtree(common / "vtoken")
-        self.assertState("firefox-snap", outdated=True)
+        self.assertState("firefox-snap", incomplete=True)
         self.succeed("update")
-        self.assertState("firefox-snap", outdated=True)
+        self.assertState("firefox-snap", incomplete=True)
         self.succeed("connect", "firefox-snap")
         self.assertState("firefox-snap", connected=True)
 
@@ -593,12 +594,34 @@ class SetupTest(unittest.TestCase):
         self.assertFalse(copy.exists())
         self.assertNotIn(MODULE_NAME, self.loaded_modules(common / ".mozilla/firefox/a1.default"))
 
+    def test_snap_that_hides_that_it_is_served(self):
+        """The app goes by the record, whatever the browser does with its own files."""
+        folder = self.make_firefox_snap("a1.default", "b2.work") / ".mozilla/firefox"
+        modules = folder / "b2.work/pkcs11.txt"
+        for broken, complaint in ((modules, ""),
+                                  (modules, f"Firefox (Snap): Cannot read {modules}: Permission denied\n"),
+                                  (folder / "profiles.ini",
+                                   f"Firefox (Snap): Cannot read {folder / 'profiles.ini'}: Permission denied\n")):
+            with self.subTest(broken=broken.name, complaint=complaint):
+                self.succeed("connect", "firefox-snap")
+                if complaint:
+                    broken.chmod(0)
+                else:
+                    broken.write_text("")
+                found = self.targets_despite(complaint)["firefox-snap"]
+                self.assertEqual((found["connected"], found["incomplete"]), (False, True))
+                self.assertIn("Firefox (Snap): partly connected\n", self.setup("status").stdout)
+                self.assertEqual(self.setup("disconnect", "firefox-snap").returncode, 3 if complaint else 0)
+                self.assertFalse(self.record("firefox").exists())
+                self.assertFalse(self.targets_despite(complaint)["firefox-snap"]["incomplete"])
+                broken.chmod(0o600)
+
     def test_snap_without_its_profiles(self):
         """It is still served, so it must be possible to change that."""
         common = self.make_firefox_snap("a1.default")
         self.succeed("connect", "firefox-snap")
         shutil.rmtree(common / ".mozilla")
-        self.assertState("firefox-snap")
+        self.assertState("firefox-snap", incomplete=True)
         self.fail_with("Firefox (Snap): There is no profile", "connect", "firefox-snap")
         self.succeed("disconnect", "firefox-snap")
         self.assertFalse(self.record("firefox").exists())
@@ -990,7 +1013,7 @@ class SetupTest(unittest.TestCase):
                          (str(self.module), True, False))
         self.assertEqual(status["targets"], [{
             "id": "chromium", "name": "Brave, Chrome, Chromium", "paths": [str(self.current)],
-            "connected": False, "outdated": False,
+            "connected": False, "outdated": False, "incomplete": False,
         }])
         self.assertIn("Brave, Chrome, Chromium: not connected", self.succeed("status"))
 

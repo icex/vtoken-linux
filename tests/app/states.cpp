@@ -218,6 +218,7 @@ const QList<UiState> &uiStates()
 
         browsers("none", nothingConnected()),
         browsers("some", someConnected()),
+        browsers("partly", partlyConnected()),
         browsers("no-module", nothingConnected().replace("\"moduleExists\": true", "\"moduleExists\": false")),
         browsers("problem", "this is not JSON"),
         {QStringLiteral("about"), someConnected(),

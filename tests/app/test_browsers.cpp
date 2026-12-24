@@ -45,6 +45,7 @@ private Q_SLOTS:
     void changesNothingWithoutAClick();
     void connectsAndDisconnects();
     void offersToReplaceAnotherCopy();
+    void offersBothIfSomethingIsMissing();
     void showsAProblemUntilTheNextTry();
     void warnsAboutAMissingModule();
     void mentionsBrowsersThatCannotBeConnected();
@@ -115,6 +116,7 @@ void TestBrowsers::knowsWhenNothingIsConnected_data()
     QTest::newRow("nothing") << nothingConnected() << true;
     QTest::newRow("a browser") << someConnected() << false;
     QTest::newRow("only another copy") << outdated << true;
+    QTest::newRow("a part of a browser") << partlyConnected() << false;
 }
 
 void TestBrowsers::knowsWhenNothingIsConnected()
@@ -222,6 +224,27 @@ void TestBrowsers::offersToReplaceAnotherCopy()
     QTRY_VERIFY(!m_setup->isBusy());
     QCOMPARE(m_installation->takeCalls().first(), QStringLiteral("connect ") + Firefox);
     QVERIFY(button(QStringLiteral("disconnect:") + Firefox));
+}
+
+/// The app serves the browser, so the user must be able to end that as well.
+void TestBrowsers::offersBothIfSomethingIsMissing()
+{
+    const QString connectName = QStringLiteral("connect:") + Firefox;
+    const QString disconnectName = QStringLiteral("disconnect:") + Firefox;
+    for (const QString &command : {QStringLiteral("connect "), QStringLiteral("disconnect ")}) {
+        const bool connects = command.startsWith(u'c');
+        m_installation->setStatus(partlyConnected());
+        openDialog();
+        QVERIFY(button(connectName)->isVisible());
+        QVERIFY(button(disconnectName)->isVisible());
+        QVERIFY(!button(QStringLiteral("disconnect:chromium")));
+        m_installation->takeCalls();
+        button(connects ? connectName : disconnectName)->click();
+        QTRY_VERIFY(!m_setup->isBusy());
+        QCOMPARE(m_installation->takeCalls().first(), command + Firefox);
+        QCOMPARE(button(connectName) != nullptr, !connects);
+        QCOMPARE(button(disconnectName) != nullptr, connects);
+    }
 }
 
 void TestBrowsers::showsAProblemUntilTheNextTry()

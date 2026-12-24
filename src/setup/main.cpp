@@ -36,14 +36,15 @@ QList<Target> visibleTargets()
 }
 
 /// A browser cannot use a database that this user is not allowed to read, so
-/// "not connected" is the truth, but the user should know why.
+/// "not connected" is the truth, but the user should know why. One from Snap may
+/// have made it unreadable only for us.
 State stateOrWarning(const Target &target)
 {
     try {
         return state(target);
     } catch (const Failure &failure) {
         err << target.name << ": " << failure.what() << '\n';
-        return State::NotConnected;
+        return target.snap && snaps::isConnected(*target.snap) ? State::Incomplete : State::NotConnected;
     }
 }
 
@@ -58,6 +59,7 @@ void printStatusAsJson()
             {QStringLiteral("paths"), QJsonArray::fromStringList(target.paths)},
             {QStringLiteral("connected"), state == State::Connected},
             {QStringLiteral("outdated"), state == State::Outdated || state == State::OtherInstallation},
+            {QStringLiteral("incomplete"), state == State::Incomplete},
         });
     }
     QJsonArray sandboxed;
@@ -81,6 +83,8 @@ QString describe(State state)
     case State::Outdated:
     case State::OtherInstallation:
         return QStringLiteral("connected to another installation of vTOKEN");
+    case State::Incomplete:
+        return QStringLiteral("partly connected");
     case State::NotConnected:
         break;
     }

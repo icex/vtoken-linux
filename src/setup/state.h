@@ -11,6 +11,7 @@ enum class State {
     Connected,
     Outdated,          ///< what is registered is gone or from another version
     OtherInstallation, ///< it knows another one, which is still there
+    Incomplete,        ///< the app answers this browser from Snap, but not everything else is as it should be
 };
 
 /// What it means that this file is registered where ours should be.

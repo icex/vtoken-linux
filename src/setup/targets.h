@@ -33,8 +33,8 @@ struct SandboxedBrowser {
 };
 QList<SandboxedBrowser> sandboxedBrowsers();
 
-/// The state of every path; NotConnected if they differ, as something is missing then.
-/// Throws Failure if it cannot be found out.
+/// The state of every path. If they differ, something is missing: Incomplete if the app
+/// answers the browser all the same, else NotConnected. Throws Failure if it cannot be found out.
 State state(const Target &target);
 
 enum class Change {

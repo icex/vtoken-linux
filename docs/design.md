@@ -651,9 +651,9 @@ vtoken-setup update
   "autostart": false,
   "targets": [
     { "id": "chromium", "name": "Brave, Chrome, Chromium",
-      "paths": ["/home/…/.pki/nssdb"], "connected": false, "outdated": false },
+      "paths": ["/home/…/.pki/nssdb"], "connected": false, "outdated": false, "incomplete": false },
     { "id": "firefox", "name": "Firefox",
-      "paths": ["…/a1b2c3d4.default-release", "…"], "connected": false, "outdated": false }
+      "paths": ["…/a1b2c3d4.default-release", "…"], "connected": false, "outdated": false, "incomplete": false }
   ],
   "sandboxed": [{ "name": "Brave", "system": "Flatpak" }] }
 ```
@@ -678,6 +678,9 @@ vtoken-setup update
 - `outdated`: registered, but pointing to a different file, or to a copy that is gone.
 - A target is connected or outdated only if all its paths are. If they differ,
   `connect` does what is missing.
+- `incomplete`: a browser from Snap that the app answers, although its own files say
+  something else or cannot be read. The browser could have done that to hide it, so the
+  window offers **Disconnect** besides **Connect**.
 - `disconnect --all` and `autostart off` are for removing this installation. They
   leave alone what belongs to another one that is still there, and say so.
   `disconnect ID` disconnects in any case.
@@ -700,7 +703,8 @@ vtoken-setup update
   usage. `disconnect` has another one, 3: the app does not answer a browser from Snap any
   more, but something in its folder cannot be read or changed. `uninstall.sh` goes on then.
 - A failure with one browser does not keep the others from being connected, disconnected
-  or updated. `status` shows that browser as not connected and has the reason on stderr.
+  or updated. `status` shows that browser as not connected (or `incomplete`) and has the
+  reason on stderr.
   An unknown ID changes nothing at all.
 
 ### Browsers from Snap

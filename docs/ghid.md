@@ -61,6 +61,9 @@ Acest pas este pentru autentificarea pe site-uri. Semnarea PDF-urilor merge și 
 Dacă un browser nu apare în listă, porniți-l o dată și deschideți lista din nou. Sau
 conectați totul din terminal, cu `vtoken-setup connect --all`.
 
+Dacă un browser din Snap este **Conectat parțial**, de exemplu pentru că are un profil nou,
+apăsați **Conectează** ca să adăugați ce lipsește sau **Deconectează**.
+
 ## 4. Autentificarea la ANAF
 
 1. Porniți vTOKEN, dacă nu rulează.

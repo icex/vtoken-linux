@@ -57,6 +57,9 @@ This is for logging in to websites. Signing PDFs works without it.
 If a browser is not in the list, start it once and open the list again. Or connect
 everything from a terminal, with `vtoken-setup connect --all`.
 
+If a browser from Snap is **Partly connected**, for example because it has a new profile,
+press **Connect** to add what is missing, or **Disconnect**.
+
 ## 4. Log in to ANAF
 
 1. Start vTOKEN if it is not running.

@@ -252,11 +252,15 @@ State state(const Target &target)
     QSet<State> states;
     for (const QString &path : target.paths)
         states.insert(nssdatabase::state(path, target.module));
-    if (target.snap && !snaps::isConnected(*target.snap))
-        return State::NotConnected;
     const State common = states.size() == 1 ? *states.cbegin() : State::NotConnected;
     const bool isGone = modulecopy::isCopy(target.module) && !exists(target.module);
-    return common == State::Connected && isGone ? State::Outdated : common;
+    const State found = common == State::Connected && isGone ? State::Outdated : common;
+    if (!target.snap)
+        return found;
+    // The browser can change everything but the record, and must not be able to hide that it is served.
+    if (!snaps::isConnected(*target.snap))
+        return State::NotConnected;
+    return found == State::Connected ? State::Connected : State::Incomplete;
 }
 
 bool apply(Change change, const Target &target)

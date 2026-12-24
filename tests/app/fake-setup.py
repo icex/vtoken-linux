@@ -33,5 +33,5 @@ if command == "autostart":
 for target in status["targets"]:
     if target["id"] == value:
         target["connected"] = command == "connect"
-        target["outdated"] = False
+        target["outdated"] = target["incomplete"] = False
 status_file.write_text(json.dumps(status))

@@ -31,3 +31,4 @@ private:
 /// Answers of vtoken-setup: two browsers.
 QByteArray nothingConnected();
 QByteArray someConnected();
+QByteArray partlyConnected();
