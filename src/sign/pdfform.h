@@ -20,16 +20,17 @@ struct FormReport {
     /// The form lists a field whose signature covers the whole file.
     bool listsLastSignature = false;
     /// The full names of the signature fields that the form lists. Missing if
-    /// that cannot be found out, because the document is damaged or encrypted.
+    /// that cannot be found out, because the document is damaged.
     std::optional<QSet<QString>> signatureFields;
 };
 
+/// The password is the one that opens the document, or empty, here and below.
 /// What cannot be read is left out.
-FormReport examineForm(const QByteArray &pdf);
+FormReport examineForm(const QByteArray &pdf, const QByteArray &password);
 
 /// Whether the last revision, provided that Poppler has written it, adds the
 /// field that it signs to the form. This can be found out even if the rest of
-/// the document is damaged or encrypted.
+/// the document is damaged.
 bool listsNewField(const QByteArray &pdf);
 
 enum class SignedField { New, Existing };
@@ -38,6 +39,6 @@ enum class SignedField { New, Existing };
 /// This is the document itself, or if necessary with one more revision. The
 /// revision says the same as before in another way, so earlier signatures stay
 /// valid.
-QByteArray withFormForSigning(const QByteArray &pdf, SignedField field);
+QByteArray withFormForSigning(const QByteArray &pdf, const QByteArray &password, SignedField field);
 
 } // namespace vtoken::sign

@@ -148,9 +148,58 @@ QByteArray withoutPngFilter(const QByteArray &data, qsizetype rowSize)
     return result;
 }
 
+/// Calls the function for every string in the value, in their order.
+template <typename Value, typename Function>
+void forEachString(Value &value, const Function &function)
+{
+    if (value.kind == PdfValue::Kind::String)
+        function(value);
+    for (Value &item : value.items)
+        forEachString(item, function);
+}
+
+bool hasReference(const PdfValue &value)
+{
+    return value.kind == PdfValue::Kind::Reference || std::ranges::any_of(value.items, hasReference);
+}
+
+/// The text of the value with other strings.
+template <typename Function>
+QByteArray withStrings(const PdfValue &value, const Function &convert)
+{
+    QByteArray result;
+    const char *end = value.text.begin();
+    forEachString(value, [&](const PdfValue &string) {
+        result.append(end, string.text.begin() - end);
+        result += '<' + convert(string).toHex() + '>';
+        end = string.text.end();
+    });
+    return result.append(end, value.text.end() - end);
+}
+
+/// Signatures are not encrypted, but it depends on the program what it takes
+/// for one.
+void checkForSignatures(const PdfValue &value)
+{
+    if (value["Contents"].kind == PdfValue::Kind::String)
+        throw UnreadablePdf("a string that could be encrypted or not");
+    std::ranges::for_each(value.items, checkForSignatures);
+}
+
+/// The first string at /ID, which belongs to the key.
+QByteArray firstId(const PdfValue &trailer)
+{
+    const PdfValue &id = trailer["ID"];
+    if (id.isNull())
+        return {};
+    if (id.kind != PdfValue::Kind::Array || id.items.empty() || id.items.front().kind != PdfValue::Kind::String)
+        throw UnreadablePdf("an unusual identifier of the document");
+    return id.items.front().toBytes();
+}
+
 } // namespace
 
-PdfStructure::PdfStructure(const QByteArray &pdf, Extent extent) : m_pdf(pdf)
+PdfStructure::PdfStructure(const QByteArray &pdf, const QByteArray &password, Extent extent) : m_pdf(pdf)
 {
     constexpr QByteArrayView start("startxref");
     const qsizetype found = m_pdf.lastIndexOf(start);
@@ -179,6 +228,40 @@ PdfStructure::PdfStructure(const QByteArray &pdf, Extent extent) : m_pdf(pdf)
         if (isUsed(int(number)))
             throw UnreadablePdf("more objects than the last section knows of");
     }
+    checkEncryption();
+    if (isEncrypted())
+        m_cipher.emplace(readCipher(password));
+}
+
+/// Throws unless all revisions are encrypted in the same way, if at all.
+void PdfStructure::checkEncryption() const
+{
+    const auto isSame = [](const PdfValue &one, const PdfValue &other) {
+        return one.kind == other.kind && one.reference == other.reference
+            && (one.isNull() || one.kind == PdfValue::Kind::Reference || one.text == other.text);
+    };
+    for (const PdfValue &trailer : m_allTrailers) {
+        const PdfValue &encryption = trailer["Encrypt"];
+        // In files for the web the older section can be without all of this.
+        const bool isIncomplete = trailer["Root"].isNull();
+        if (!(isIncomplete && encryption.isNull()) && !isSame(encryption, m_trailer["Encrypt"]))
+            throw UnreadablePdf("revisions with different encryption");
+        if (isEncrypted() && !(isIncomplete && trailer["ID"].isNull()) && firstId(trailer) != firstId(m_trailer))
+            throw UnreadablePdf("revisions with different identifiers");
+    }
+}
+
+PdfCipher PdfStructure::readCipher(const QByteArray &password) const
+{
+    const PdfValue &place = m_trailer["Encrypt"];
+    if (place.kind == PdfValue::Kind::Reference)
+        checkedObject(place.reference);
+    const PdfValue encryption = resolve(place);
+    // Some programs would read what is there without decrypting it, and then
+    // use it like that wherever else it is needed.
+    if (hasReference(encryption))
+        throw UnreadablePdf("an encryption that is described in several objects");
+    return PdfCipher(encryption, firstId(m_trailer), password);
 }
 
 /// Adds the objects of a section of the cross-reference, and returns its
@@ -223,6 +306,7 @@ PdfValue PdfStructure::readTable(PdfScanner &scanner)
     const PdfValue trailer = scanner.readValue();
     if (trailer.kind != PdfValue::Kind::Dictionary)
         throw UnreadablePdf("no trailer");
+    m_allTrailers.push_back(trailer);
     // What is free here can be in this stream.
     if (const PdfValue &stream = trailer["XRefStm"]; !stream.isNull()) {
         const QScopedValueRollback audience(m_isForNewPrograms, true);
@@ -240,6 +324,7 @@ PdfValue PdfStructure::readTableStream(qint64 position)
     const PdfValue &trailer = object.value;
     if (!trailer["Type"].isName("XRef"))
         throw UnreadablePdf("no cross-reference section where it should be");
+    m_allTrailers.push_back(trailer);
     const QByteArray data = readStream(object);
 
     qsizetype widths[3];
@@ -337,6 +422,13 @@ std::vector<PdfReference> PdfStructure::unpackedObjects() const
     return result;
 }
 
+bool PdfStructure::isPacket(int number) const
+{
+    return std::ranges::any_of(m_entries, [number](const Entry &entry) {
+        return entry.kind == Entry::InStream && entry.position == number;
+    });
+}
+
 PdfValue PdfStructure::resolve(const PdfValue &value) const
 {
     if (value.kind != PdfValue::Kind::Reference)
@@ -383,6 +475,8 @@ PdfValue PdfStructure::checkedObject(PdfReference wanted) const
     value.isStream = found->data >= 0;
     if (value.isStream)
         checkStream(*found);
+    if (m_cipher)
+        checkStrings(value);
     return value;
 }
 
@@ -407,6 +501,8 @@ PdfStructure::Object PdfStructure::readObject(qint64 position) const
     } else {
         scanner.expect("endobj");
     }
+    if (m_cipher)
+        forEachString(object.value, [&object](PdfValue &string) { string.reference = object.id; });
     return object;
 }
 
@@ -444,7 +540,15 @@ void PdfStructure::checkStream(const Object &object) const
         return std::ranges::any_of(UsualFilters, [&](const char *name) { return filter.isName(name); });
     };
 
-    streamData(object);
+    const QByteArrayView data = streamData(object);
+    if (m_cipher) {
+        const PdfValue type = resolve(object.value["Type"]);
+        if (type.isName("XRef"))
+            throw UnreadablePdf("a stream that could be encrypted or not");
+        // This is often not encrypted.
+        if (!type.isName("Metadata"))
+            m_cipher->check(object.id, data);
+    }
     const PdfValue filter = resolve(object.value["Filter"]);
     const bool areUsual = filter.kind == PdfValue::Kind::Array ? std::ranges::all_of(filter.items, isUsual)
                                                                : filter.isNull() || isUsual(filter);
@@ -456,6 +560,42 @@ void PdfStructure::checkStream(const Object &object) const
     if (std::ranges::any_of(ShortKeys, [&](const char *key) { return object.value.hasKey(key); })
         || hasShortDepth(parameters) || std::ranges::any_of(parameters.items, hasShortDepth))
         throw UnreadablePdf("a stream with keys that programs understand in different ways");
+}
+
+/// Throws unless all programs can decrypt the strings and get the same.
+void PdfStructure::checkStrings(const PdfValue &value) const
+{
+    if (value.kind == PdfValue::Kind::String && value.reference != PdfReference())
+        m_cipher->checkString(value.reference, value.toBytes());
+    // To some programs this is a part of what describes the encryption.
+    if (value.hasKey("CF"))
+        throw UnreadablePdf("a string that could be encrypted or not");
+    // The contents of a signature are not encrypted.
+    const bool isSignature = value.hasKey("ByteRange");
+    for (size_t index = 0; index < value.items.size(); ++index) {
+        const PdfValue &item = value.items[index];
+        if (!isSignature || value.keys[index] != "Contents" || item.kind != PdfValue::Kind::String)
+            checkStrings(item);
+    }
+}
+
+QByteArray PdfStructure::decryptedString(const PdfValue &string) const
+{
+    const bool isEncrypted = string.reference != PdfReference();
+    return isEncrypted ? m_cipher->decrypted(string.reference, string.toBytes()) : string.toBytes();
+}
+
+QString PdfStructure::toString(const PdfValue &string) const
+{
+    return fromPdfText(decryptedString(string));
+}
+
+QByteArray PdfStructure::decryptedText(const PdfValue &value) const
+{
+    if (!m_cipher)
+        return value.text.toByteArray();
+    checkForSignatures(value);
+    return withStrings(value, [this](const PdfValue &string) { return decryptedString(string); });
 }
 
 QByteArray PdfStructure::readStream(const Object &object) const
@@ -470,7 +610,15 @@ QByteArray PdfStructure::readStream(const Object &object) const
         return resolved.items.empty() ? PdfValue() : resolve(resolved.items.front());
     };
 
-    const QByteArrayView data = streamData(object);
+    // Some programs take the short names, too, or look for another file.
+    if (object.value.hasKey("F") || object.value.hasKey("DP") || onlyOne(object.value["DecodeParms"]).hasKey("BPC"))
+        throw UnreadablePdf("a stream with keys that programs understand in different ways");
+    QByteArrayView data = streamData(object);
+    QByteArray decrypted;
+    if (m_cipher) {
+        m_limits.countUnpacked(data.size());
+        data = decrypted = m_cipher->decrypted(object.id, data);
+    }
     const PdfValue filter = onlyOne(object.value["Filter"]);
     if (filter.isNull()) {
         // Many streams can share the same part of the file.
@@ -512,8 +660,8 @@ const PdfStructure::ObjectStream &PdfStructure::objectStream(int number) const
 
 PdfStructure::ObjectStream PdfStructure::readObjectStream(int number) const
 {
-    if (isEncrypted())
-        throw UnreadablePdf("an encrypted object stream");
+    if (isEncrypted() && !m_cipher)
+        throw UnreadablePdf("an object stream that cannot be decrypted yet");
     if (size_t(number) >= m_entries.size() || m_entries[size_t(number)].kind != Entry::InFile)
         throw UnreadablePdf("an object stream that is not there");
     const std::optional<Object> object = find(number);
@@ -565,7 +713,13 @@ QByteArray PdfStructure::withObject(PdfReference object, const QByteArray &value
     const auto id = [](PdfReference reference) {
         return QByteArray::number(reference.number) + ' ' + QByteArray::number(reference.generation);
     };
-    result += id(object) + " obj\n" + value + "\nendobj\n";
+    QByteArray text = value;
+    if (m_cipher) {
+        const PdfValue parsed = PdfScanner(value, 0, m_limits).readValue();
+        text = withStrings(parsed,
+                           [&](const PdfValue &string) { return m_cipher->encrypted(object, string.toBytes()); });
+    }
+    result += id(object) + " obj\n" + text + "\nendobj\n";
     const qsizetype sectionPosition = result.size();
 
     // As this section is of the same kind as the last one, it needs no new

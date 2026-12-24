@@ -51,8 +51,8 @@ FORMS = ("direct", "own list", "own form", "own form and list")
 
 def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes256", index="table", form="direct",
              form_extra="", catalog_extra="", attachments=(), shared_annotations=False):
-    """The bytes of a PDF. With a password it is encrypted; `cipher` is "aes256"
-    or "rc4", which is what old programs write. A page can be None: then it is
+    """The bytes of a PDF. With a password it is encrypted; `cipher` is one of
+    CIPHERS, or what encryption() has returned. A page can be None: then it is
     missing. `attachments` are names of files. All pages can have the same list
     of annotations."""
     objects = [b"", b"", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
@@ -94,13 +94,19 @@ def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes2
     kids = " ".join(f"{number} 0 R" for number in page_numbers)
     objects[1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode()
 
-    trailer = b""
+    trailer, encrypted = b"", lambda number, body: body
     if password is not None:
-        encryption = _Aes256(password, owner) if cipher == "aes256" else _Rc4(password, owner)
-        objects = [encryption.apply(number, body) for number, body in enumerate(objects, 1)]
-        trailer = b"/Encrypt %d 0 R /ID [<%s> <%s>]" % (add(encryption.dictionary), _ID.hex().encode(),
-                                                        _ID.hex().encode())
-    return _assemble(objects, trailer) if index == "table" else _with_index_stream(objects, trailer, index == "packed")
+        cipher = encryption(password, owner, cipher) if isinstance(cipher, str) else cipher
+        encrypted = cipher.apply
+        trailer = b"/Encrypt %d 0 R /ID [<%s> <%s>]" % (add(cipher.dictionary), _ID.hex().encode(), _ID.hex().encode())
+    if index == "table":
+        return _assemble(objects, trailer, encrypted)
+    return _with_index_stream(objects, trailer, encrypted, index == "packed")
+
+
+def encryption(password, owner=None, cipher="aes256"):
+    """For tests that also want to read the document: it can decrypt(), too."""
+    return CIPHERS[cipher](password, owner)
 
 
 def signed_field(name, transform=None, permission=1, lock=None):
@@ -189,11 +195,11 @@ def with_broken_index(pdf):
     return pdf[:start] + b"7\n%%EOF\n"
 
 
-def _assemble(objects, trailer):
+def _assemble(objects, trailer, encrypted):
     data, offsets = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", []
     for number, body in enumerate(objects, 1):
         offsets.append(len(data))
-        data += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+        data += b"%d 0 obj\n%s\nendobj\n" % (number, encrypted(number, body))
     start = len(data)
     data += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
     data += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
@@ -201,10 +207,11 @@ def _assemble(objects, trailer):
     return data
 
 
-def _with_index_stream(objects, trailer, packed):
+def _with_index_stream(objects, trailer, encrypted, packed):
     data, entries = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", {0: (0, 0, 65535)}
     if packed:
-        inside = {n: body for n, body in enumerate(objects, 1) if b"\nstream\n" not in body}
+        inside = {n: body for n, body in enumerate(objects, 1)
+                  if b"\nstream\n" not in body and b"/Filter /Standard" not in body}
         holder = len(objects) + 1
         head, rest = b"", b""
         for place, (number, body) in enumerate(inside.items()):
@@ -217,7 +224,7 @@ def _with_index_stream(objects, trailer, packed):
     for number, body in enumerate(objects, 1):
         if number not in entries:
             entries[number] = (1, len(data), 0)
-            data += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+            data += b"%d 0 obj\n%s\nendobj\n" % (number, encrypted(number, body))
     own = len(objects) + 1
     entries[own] = (1, len(data), 0)
     rows = [bytes([kind]) + a.to_bytes(4) + b.to_bytes(2) for _, (kind, a, b) in sorted(entries.items())]
@@ -265,14 +272,20 @@ _PERMISSIONS = -4  # everything is allowed
 
 
 class _Encryption:
+    _STRING = re.compile(rb"\(([^()\\]*)\)")
+
     def apply(self, number, body):
-        """Encrypts the object if it is a stream. The tests' documents have no
-        secrets in strings."""
-        head, separator, rest = body.partition(b"\nstream\n")
-        if not separator:
+        """Encrypts what is in the object. In strings there are no brackets, and
+        those in hexadecimal digits are signatures, which are never encrypted."""
+        if body == self.dictionary:
             return body
+        head, separator, rest = body.partition(b"\nstream\n")
+        head = self._STRING.sub(lambda string: b"<%s>" % self.encrypt(number, string[1]).hex().encode(), head)
+        if not separator:
+            return head
         content = self.encrypt(number, rest.removesuffix(b"\nendstream"))
-        return _stream(content)
+        head = re.sub(rb"/Length \d+", b"/Length %d" % len(content), head)
+        return b"%s\nstream\n%s\nendstream" % (head, content)
 
 
 class _Aes256(_Encryption):
@@ -309,13 +322,16 @@ class _Aes256(_Encryption):
                 return key[:32]
 
     def encrypt(self, _, content):
-        padding = 16 - len(content) % 16
-        start = os.urandom(16)
-        return start + _aes(self.key, modes.CBC(start), content + bytes([padding]) * padding)
+        return _with_padding(self.key, content)
+
+    def decrypt(self, _, data):
+        return _without_padding(self.key, data)
 
 
 class _Rc4(_Encryption):
     """Revision 3: 128-bit RC4, with passwords in an 8-bit encoding."""
+
+    _PARAMETERS = b"/V 2 /R 3"
 
     _PADDING = bytes.fromhex("28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a")
 
@@ -326,8 +342,8 @@ class _Rc4(_Encryption):
         permissions = _PERMISSIONS.to_bytes(4, "little", signed=True)
         self.key = self._stretched(user + o + permissions + _ID)
         u = self._layered(self.key, hashlib.md5(self._PADDING + _ID).digest()) + bytes(16)
-        self.dictionary = b"<< /Filter /Standard /V 2 /R 3 /Length 128 /P %d /U <%s> /O <%s> >>" % (
-            _PERMISSIONS, u.hex().encode(), o.hex().encode())
+        self.dictionary = b"<< /Filter /Standard %s /Length 128 /P %d /U <%s> /O <%s> >>" % (
+            self._PARAMETERS, _PERMISSIONS, u.hex().encode(), o.hex().encode())
 
     def _padded(self, password):
         return (password.encode("latin-1") + self._PADDING)[:32]
@@ -344,9 +360,43 @@ class _Rc4(_Encryption):
             data = _rc4(bytes(byte ^ number for byte in key), data)
         return data
 
+    def _key_of(self, number, more=b""):
+        return hashlib.md5(self.key + number.to_bytes(3, "little") + bytes(2) + more).digest()
+
     def encrypt(self, number, content):
-        key = hashlib.md5(self.key + number.to_bytes(3, "little") + bytes(2)).digest()
-        return _rc4(key, content)
+        return _rc4(self._key_of(number), content)
+
+    decrypt = encrypt
+
+
+class _Aes128(_Rc4):
+    """Revision 4: the same passwords as with RC4."""
+
+    _PARAMETERS = (b"/V 4 /R 4 /CF << /StdCF << /CFM /AESV2 /AuthEvent /DocOpen /Length 16 >> >> "
+                   b"/StmF /StdCF /StrF /StdCF")
+
+    def encrypt(self, number, content):
+        return _with_padding(self._key_of(number, b"sAlT"), content)
+
+    def decrypt(self, number, data):
+        return _without_padding(self._key_of(number, b"sAlT"), data)
+
+
+CIPHERS = {"rc4": _Rc4, "aes128": _Aes128, "aes256": _Aes256}
+
+
+def _with_padding(key, content):
+    padding = 16 - len(content) % 16
+    start = os.urandom(16)
+    return start + _aes(key, modes.CBC(start), content + bytes([padding]) * padding)
+
+
+def _without_padding(key, data):
+    decryptor = Cipher(algorithms.AES(key), modes.CBC(data[:16])).decryptor()
+    content = decryptor.update(data[16:]) + decryptor.finalize()
+    if content[-content[-1]:] != content[-1:] * content[-1]:
+        raise ValueError("damaged padding")
+    return content[:-content[-1]]
 
 
 def _aes(key, mode, data):

@@ -537,11 +537,18 @@ do not turn with their page, so their text is upright. For existing fields the
 same is done, but only while the document has no signatures, which such a change
 could invalidate. Otherwise the text is turned, and the preview shows that.
 
+A document with a password opens with the user's or the owner's, and many need none.
+Our own reader (below) decrypts it as well, in `pdfcipher.cpp`, with NSS for the
+ciphers: RC4 with 40 to 128 bits, AES-128 and AES-256, which is all that the standard
+handler of PDF knows.
+
 Three things need more than Poppler (checked with 26.12):
 
 - If the list of form fields is an object of its own, Poppler adds the new field
   to a copy that it never writes, and nobody else finds the signature. So before
   signing, `withFormForSigning()` appends a revision with the list in the form.
+  Strings in it are encrypted for the object that they are written to, because
+  they can come from an object stream, where they are not encrypted.
   For existing fields it sets `SigFlags`, which Poppler forgets. Afterwards the
   form must list the field, or the result is discarded (`unsupported-form`).
 - Poppler does not tell whether an earlier signature forbids all changes (`P` is
@@ -574,6 +581,11 @@ and refuses what it cannot read. So:
   long as the file has its first size, so by the other one after signing. Both have
   to lead to the same objects. `openPdf()` adds a byte, so that Poppler goes by the
   one at the end from the beginning.
+- If the document is encrypted, everything in it is, in one way that all programs
+  understand alike, and every revision says the same about it. The end of encrypted
+  data is as it should be, because programs repair that in different ways. Nothing is
+  drawn from a part that some programs do not decrypt, such as metadata, or a text
+  that could be taken for a signature.
 - Nothing is hidden or depends on the situation: layers that are off, have conditions,
   or could be switched by a script or another action; pictures with another version for
   paper; pages from other documents; annotations that are only printed; actions that
@@ -588,6 +600,10 @@ complaint that is not known to be harmless, the document is not signed (`incompl
 the place of the signature, every picture has to be the same as before, or the result is
 discarded (`altered`). A field that already shows something is not offered: that would
 disappear with the signature, and what it covers could be seen for the first time.
+
+With AES-256 a document can be made so that the other password shows something else,
+and nobody can find that out without knowing both. If one password is valid as both, it
+has to lead to the same key.
 
 What this does not cover: how other programs draw. They have their own fonts if a
 document does not contain them, and a document can run scripts there. A form field can

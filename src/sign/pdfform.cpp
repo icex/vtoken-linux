@@ -67,7 +67,7 @@ std::vector<Node> examineField(const PdfStructure &pdf, const Node &node, qsizet
     const PdfValue partialName = pdf.resolve(field["T"]);
     QString name = node.parentName;
     if (partialName.kind == Kind::String)
-        name += (name.isEmpty() ? QString() : QStringLiteral(".")) + partialName.toString();
+        name += (name.isEmpty() ? QString() : QStringLiteral(".")) + pdf.toString(partialName);
 
     if (isSignature) {
         if (report.signatureFields)
@@ -111,10 +111,12 @@ void examineFields(const PdfStructure &pdf, const PdfValue &list, qsizetype size
     }
 }
 
-/// The text of the dictionary with another value for the key, which may be new.
-QByteArray withEntry(const PdfValue &dictionary, const char *key, const QByteArray &value)
+/// The dictionary with another value for the key, which may be new.
+QByteArray withEntry(const QByteArray &dictionaryText, const char *key, const QByteArray &value)
 {
-    QByteArray text = dictionary.text.toByteArray();
+    PdfLimits limits;
+    const PdfValue dictionary = PdfScanner(dictionaryText, 0, limits).readValue();
+    QByteArray text = dictionaryText;
     const PdfValue &old = dictionary[key];
     if (old.text.isEmpty())
         return text.insert(text.size() - 2, QByteArray(" /") + key + ' ' + value + ' ');
@@ -123,16 +125,15 @@ QByteArray withEntry(const PdfValue &dictionary, const char *key, const QByteArr
 
 } // namespace
 
-FormReport examineForm(const QByteArray &pdf)
+FormReport examineForm(const QByteArray &pdf, const QByteArray &password)
 {
     FormReport report;
     try {
-        const PdfStructure structure(pdf);
+        const PdfStructure structure(pdf, password);
         const PdfValue catalog = readCatalog(structure);
         const PdfValue permissions = structure.resolve(catalog["Perms"]);
         report.forbidsChanges = forbidsChanges(structure, structure.resolve(permissions["DocMDP"]));
-        if (!structure.isEncrypted())
-            report.signatureFields.emplace();
+        report.signatureFields.emplace();
         examineFields(structure, structure.resolve(catalog["AcroForm"])["Fields"], pdf.size(), report);
     } catch (const UnreadablePdf &problem) {
         qCInfo(signLog, "The document's form cannot be examined: %s", problem.what());
@@ -158,7 +159,7 @@ bool listsNewField(const QByteArray &pdf)
             listed.insert(field.reference);
     };
     try {
-        const PdfStructure revision(pdf, PdfStructure::Extent::LastRevision);
+        const PdfStructure revision(pdf, {}, PdfStructure::Extent::LastRevision);
         for (const PdfReference id : revision.unpackedObjects()) {
             try {
                 examine(revision, id);
@@ -175,10 +176,10 @@ bool listsNewField(const QByteArray &pdf)
     });
 }
 
-QByteArray withFormForSigning(const QByteArray &pdf, SignedField field)
+QByteArray withFormForSigning(const QByteArray &pdf, const QByteArray &password, SignedField field)
 {
     try {
-        const PdfStructure structure(pdf);
+        const PdfStructure structure(pdf, password);
         const PdfValue catalog = readCatalog(structure);
         const PdfValue form = structure.resolve(catalog["AcroForm"]);
         if (form.kind != Kind::Dictionary)
@@ -190,14 +191,15 @@ QByteArray withFormForSigning(const QByteArray &pdf, SignedField field)
             // in vain: it changes a copy that is not written.
             const PdfValue list = structure.resolve(form["Fields"]);
             if (form["Fields"].kind == Kind::Reference && list.kind == Kind::Array)
-                changed = withEntry(form, "Fields", list.text.toByteArray());
+                changed = withEntry(structure.decryptedText(form), "Fields", structure.decryptedText(list));
         } else {
             // Poppler changes these flags, too, but does not write the form if
             // that is all.
             const PdfValue flags = structure.resolve(form["SigFlags"]);
             const qint64 set = flags.isNull() ? 0 : flags.toInteger();
             if ((set & SignedAndAppendOnly) != SignedAndAppendOnly)
-                changed = withEntry(form, "SigFlags", QByteArray::number(set | SignedAndAppendOnly));
+                changed = withEntry(structure.decryptedText(form), "SigFlags",
+                                    QByteArray::number(set | SignedAndAppendOnly));
         }
         if (changed.isEmpty())
             return pdf;
@@ -205,9 +207,10 @@ QByteArray withFormForSigning(const QByteArray &pdf, SignedField field)
         const PdfValue &place = catalog["AcroForm"];
         const QByteArray result = place.kind == Kind::Reference
             ? structure.withObject(place.reference, changed)
-            : structure.withObject(structure.trailer()["Root"].reference, withEntry(catalog, "AcroForm", changed));
-        const PdfStructure check(result);
-        if (check.resolve(readCatalog(check)["AcroForm"]).text != changed)
+            : structure.withObject(structure.trailer()["Root"].reference,
+                                   withEntry(structure.decryptedText(catalog), "AcroForm", changed));
+        const PdfStructure check(result, password);
+        if (check.decryptedText(check.resolve(readCatalog(check)["AcroForm"])) != changed)
             throw UnreadablePdf("the changed form cannot be read back");
         return result;
     } catch (const UnreadablePdf &problem) {

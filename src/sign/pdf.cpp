@@ -228,7 +228,7 @@ PdfContent readContent(const Poppler::Document &document, const QByteArray &pdf,
         if (page)
             addPinnedFiles(*page, content.attachments);
     }
-    if (const std::optional<std::string> reason = findAmbiguity(pdf)) {
+    if (const std::optional<std::string> reason = findAmbiguity(pdf, password)) {
         qCInfo(signLog, "Other programs could read the document in another way: %s", reason->c_str());
         content.obstacle = Obstacle::Ambiguous;
     } else if (document.xrefWasReconstructed() || std::ranges::any_of(content.pages, &PageLayout::isDamaged)) {
@@ -239,7 +239,7 @@ PdfContent readContent(const Poppler::Document &document, const QByteArray &pdf,
         return content;
 
     content.signatures = readSignatures(pdf, password);
-    const FormReport report = examineForm(pdf);
+    const FormReport report = examineForm(pdf, password);
     if (report.forbidsChanges)
         content.obstacle = Obstacle::ChangesForbidden;
     if (content.obstacle != Obstacle::None)

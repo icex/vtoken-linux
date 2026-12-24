@@ -18,6 +18,7 @@ add_library(vtoken-sign-parts STATIC
     logging.cpp
     looks.cpp
     pdf.cpp
+    pdfcipher.cpp
     pdfform.cpp
     pdfstructure.cpp
     pdfvalue.cpp

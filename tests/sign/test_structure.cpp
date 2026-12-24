@@ -3,12 +3,14 @@
 // Reading documents as their bytes are: every kind of value, and documents that
 // are damaged or meant to do harm. That real ones are read, and written, is
 // tested in test_signatures.py.
+#include "encryptions.h"
 #include "pdfform.h"
 #include "pdfstructure.h"
 
 #include <QTest>
 
 #include <functional>
+#include <nss.h>
 #include <zlib.h>
 
 using namespace vtoken::sign;
@@ -32,11 +34,16 @@ QByteArray document(const QList<QByteArray> &objects, const QByteArray &trailer 
         + start + "\n%%EOF\n";
 }
 
+QByteArray trailerOf(const Encryption &encryption)
+{
+    return "/Root 1 0 R /Encrypt " + encryption.dictionary + " /ID [<" + encryption.id + "> <00>]";
+}
+
 PdfValue read(const QByteArray &text)
 {
     // The value keeps a view of the text, so the document must live on.
     static std::vector<std::unique_ptr<PdfStructure>> documents;
-    documents.push_back(std::make_unique<PdfStructure>(document({text})));
+    documents.push_back(std::make_unique<PdfStructure>(document({text}), QByteArray()));
     return documents.back()->object({1, 0});
 }
 
@@ -64,6 +71,7 @@ class TestStructure : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void initTestCase() { QCOMPARE(NSS_NoDB_Init(nullptr), SECSuccess); }
     void values();
     void strings_data();
     void strings();
@@ -71,6 +79,7 @@ private Q_SLOTS:
     void damagedValues();
     void damagedDocuments_data();
     void damagedDocuments();
+    void everyCutAndEveryFlippedByte_data();
     void everyCutAndEveryFlippedByte();
     void updates();
     void formsInACircle();
@@ -78,6 +87,11 @@ private Q_SLOTS:
     void impossibleSize();
     void streamsThatShareTheirData();
     void streamsThatNeedOneAnother();
+    void encryptedForms_data();
+    void encryptedForms();
+    void encryptedStringsFromSeveralObjects();
+    void stringsThatCouldBeEncryptedOrNot();
+    void encryptedStreamsThatShareTheirData();
 };
 
 void TestStructure::values()
@@ -172,30 +186,42 @@ void TestStructure::damagedDocuments_data()
 void TestStructure::damagedDocuments()
 {
     QFETCH(const QByteArray, pdf);
-    QVERIFY_THROWS_EXCEPTION(UnreadablePdf, PdfStructure(pdf).object({1, 0}));
+    QVERIFY_THROWS_EXCEPTION(UnreadablePdf, PdfStructure(pdf, {}).object({1, 0}));
     // The rest of the program does not have to care.
-    const FormReport report = examineForm(pdf);
+    const FormReport report = examineForm(pdf, {});
     QVERIFY(!report.signatureFields && !report.forbidsChanges && !report.listsLastSignature);
-    QCOMPARE(withFormForSigning(pdf, SignedField::New), pdf);
-    QCOMPARE(withFormForSigning(pdf, SignedField::Existing), pdf);
+    QCOMPARE(withFormForSigning(pdf, {}, SignedField::New), pdf);
+    QCOMPARE(withFormForSigning(pdf, {}, SignedField::Existing), pdf);
+}
+
+void TestStructure::everyCutAndEveryFlippedByte_data()
+{
+    QTest::addColumn<QByteArray>("name");
+    QTest::addColumn<QByteArray>("trailer");
+    const QByteArray encrypted = Aes128.cipher("user").encrypted({3, 0}, "A").toHex();
+    QTest::newRow("ordinary") << "(A)"_ba << "/Root 1 0 R"_ba;
+    QTest::newRow("encrypted") << '<' + encrypted + '>' << trailerOf(Aes128);
 }
 
 void TestStructure::everyCutAndEveryFlippedByte()
 {
-    const QByteArray pdf = document({"<< /AcroForm << /Fields 2 0 R /DA (x) >> >>", "[3 0 R]",
-                                     "<< /FT /Sig /T (A) /V << /ByteRange [0 1 2 3] >> /Kids [3 0 R] >>"});
-    QCOMPARE(examineForm(pdf).signatureFields, std::optional(QSet<QString>{u"A"_s}));
-    QVERIFY(withFormForSigning(pdf, SignedField::New).size() > pdf.size());
+    QFETCH(const QByteArray, name);
+    QFETCH(const QByteArray, trailer);
+    const QByteArray pdf = document({"<< /AcroForm << /Fields 2 0 R /DA () >> >>", "[3 0 R]",
+                                     "<< /FT /Sig /T " + name + " /V << /ByteRange [0 1 2 3] >> /Kids [3 0 R] >>"},
+                                    trailer);
+    QCOMPARE(examineForm(pdf, "user").signatureFields, std::optional(QSet<QString>{u"A"_s}));
+    QVERIFY(withFormForSigning(pdf, "user", SignedField::New).size() > pdf.size());
     // This is for the sanitizers. Nothing may escape, whatever comes out.
     for (qsizetype at = 0; at < pdf.size(); ++at) {
         QByteArray changed = pdf;
         for (const char byte : {'\0', '\xff', '9', '<', '(', char(pdf[at] ^ 1)}) {
             changed[at] = byte;
-            examineForm(changed);
+            examineForm(changed, "user");
             listsNewField(changed);
-            QVERIFY(withFormForSigning(changed, SignedField::New).startsWith(changed));
+            QVERIFY(withFormForSigning(changed, "user", SignedField::New).startsWith(changed));
         }
-        examineForm(pdf.first(at));
+        examineForm(pdf.first(at), "user");
         listsNewField(pdf.first(at));
     }
 }
@@ -203,27 +229,28 @@ void TestStructure::everyCutAndEveryFlippedByte()
 void TestStructure::updates()
 {
     const QByteArray original = document({"<< /AcroForm 2 0 R >>", "<< /Fields 3 0 R /SigFlags 4 >>", "[]"});
-    const QByteArray once = PdfStructure(original).withObject({2, 0}, "(new)");
-    const QByteArray twice = PdfStructure(once).withObject({3, 0}, "7");
+    const QByteArray once = PdfStructure(original, {}).withObject({2, 0}, "(new)");
+    const QByteArray twice = PdfStructure(once, {}).withObject({3, 0}, "7");
     QVERIFY(once.startsWith(original) && twice.startsWith(once));
-    const PdfStructure structure(twice);
+    const PdfStructure structure(twice, {});
     QCOMPARE(structure.object({2, 0}).toString(), u"new"_s);
     QCOMPARE(structure.object({3, 0}).toInteger(), 7);
     QVERIFY(structure.object({4, 0}).isNull());
-    const PdfStructure last(twice, PdfStructure::Extent::LastRevision);
+    const PdfStructure last(twice, {}, PdfStructure::Extent::LastRevision);
     QCOMPARE(last.unpackedObjects(), std::vector<PdfReference>({{3, 0}}));
     QVERIFY(last.object({2, 0}).isNull());
 
-    const QByteArray flagged = withFormForSigning(original, SignedField::Existing);
-    QCOMPARE(PdfStructure(flagged).object({2, 0})["SigFlags"].toInteger(), 7);
-    QCOMPARE(withFormForSigning(flagged, SignedField::Existing), flagged); // nothing left to do
+    const QByteArray flagged = withFormForSigning(original, {}, SignedField::Existing);
+    QCOMPARE(PdfStructure(flagged, {}).object({2, 0})["SigFlags"].toInteger(), 7);
+    QCOMPARE(withFormForSigning(flagged, {}, SignedField::Existing), flagged); // nothing left to do
 }
 
 void TestStructure::formsInACircle()
 {
     const FormReport report = examineForm(
         document({"<< /AcroForm << /Fields [2 0 R] >> >>", "<< /T (A) /Kids [3 0 R 2 0 R] >>",
-                  "<< /T (B) /FT /Sig /Parent 2 0 R /Kids [2 0 R] >>"}));
+                  "<< /T (B) /FT /Sig /Parent 2 0 R /Kids [2 0 R] >>"}),
+        {});
     QCOMPARE(report.signatureFields, std::optional(QSet<QString>{u"A.B"_s}));
 }
 
@@ -235,7 +262,7 @@ void TestStructure::objectsBehindBlanks()
     QByteArray pdf = document({"<< >>", QByteArray(blanks, ' ') + "7"});
     const qsizetype start = pdf.indexOf("2 0 obj");
     pdf.replace(start, 7 + 1 + blanks, QByteArray(blanks, ' ') + "2 0 obj\n");
-    const PdfStructure structure(pdf);
+    const PdfStructure structure(pdf, {});
     QCOMPARE(structure.object({2, 0}).toInteger(), 7);
     const auto readOften = [&structure] {
         for (int times = 0; times < 100; ++times)
@@ -253,10 +280,10 @@ void TestStructure::impossibleSize()
                           + QByteArray::number(pdf.indexOf("xref\n0 3")), QByteArray(3, 0));
     };
     const QByteArray possible = withSize("10");
-    QVERIFY(withFormForSigning(possible, SignedField::New).size() > possible.size());
+    QVERIFY(withFormForSigning(possible, {}, SignedField::New).size() > possible.size());
     for (const char *size : {"9223372036854775807", "9223372036854775806", "2147483647", "4294967296"}) {
         const QByteArray pdf = withSize(size);
-        QCOMPARE(withFormForSigning(pdf, SignedField::New), pdf);
+        QCOMPARE(withFormForSigning(pdf, {}, SignedField::New), pdf);
     }
 }
 
@@ -264,7 +291,7 @@ namespace {
 
 /// A document in which object 1 + count + i is packed into object 1 + i, for
 /// every i below the count.
-QByteArray withPackedObjects(int count, const std::function<QByteArray(int)> &stream)
+QByteArray withPackedObjects(int count, const std::function<QByteArray(int)> &stream, const QByteArray &trailer = {})
 {
     QByteArray pdf = "%PDF-1.7\n";
     QByteArray entries;
@@ -281,8 +308,9 @@ QByteArray withPackedObjects(int count, const std::function<QByteArray(int)> &st
     for (int index = 0; index < count; ++index)
         add(2, 1 + index);
     const QByteArray position = QByteArray::number(pdf.size());
-    return pdf + "\n1000000 0 obj\n<< /Type /XRef /Size 1000001 /W [1 4 1] /Index [1 " + QByteArray::number(2 * count) + "] /Length "
-        + QByteArray::number(entries.size()) + " >>\nstream\n" + entries + "\nendstream\nendobj\nstartxref\n" + position
+    return pdf + "\n1000000 0 obj\n<< /Type /XRef /Size 1000001 /W [1 4 1] /Index [1 " + QByteArray::number(2 * count)
+        + "] " + trailer + " /Length " + QByteArray::number(entries.size()) + " >>\nstream\n" + entries
+        + "\nendstream\nendobj\nstartxref\n" + position
         + "\n%%EOF\n";
 }
 
@@ -304,7 +332,7 @@ void TestStructure::streamsThatShareTheirData()
         pdf.replace(at, 9, QByteArray::number(end - data).rightJustified(9, '0'));
     }
 
-    const PdfStructure structure(pdf);
+    const PdfStructure structure(pdf, {});
     int read = 0;
     try {
         for (; read < count; ++read)
@@ -326,8 +354,135 @@ void TestStructure::streamsThatNeedOneAnother()
             return "<< /Type /ObjStm /N 1 /First 10 /Length " + length + " >>\nstream\n" + data + "\nendstream\nendobj\n";
         });
     };
-    QCOMPARE(PdfStructure(chain(1)).object({2, 0}).toInteger(), 12);
-    QVERIFY_THROWS_EXCEPTION(UnreadablePdf, PdfStructure(chain(100'000)).object({100'001, 0}));
+    QCOMPARE(PdfStructure(chain(1), {}).object({2, 0}).toInteger(), 12);
+    QVERIFY_THROWS_EXCEPTION(UnreadablePdf, PdfStructure(chain(100'000), {}).object({100'001, 0}));
+}
+
+void TestStructure::encryptedForms_data()
+{
+    QTest::addColumn<Encryption>("encryption");
+    QTest::addColumn<bool>("isPacked");
+    QTest::addColumn<bool>("isInCatalog");
+    for (const Encryption &encryption : {Rc4With40Bits, Rc4With128Bits, FilterWithRc4, Aes128, OldAes256, Aes256}) {
+        for (const bool isPacked : {false, true}) {
+            for (const bool isInCatalog : {false, true})
+                QTest::addRow("%s%s%s", encryption.name, isPacked ? ", packed" : "",
+                              isInCatalog ? ", in the catalog" : "")
+                    << encryption << isPacked << isInCatalog;
+        }
+    }
+}
+
+/// In an object stream strings are not encrypted, but where they are written
+/// they have to be.
+void TestStructure::encryptedForms()
+{
+    QFETCH(const Encryption, encryption);
+    QFETCH(const bool, isPacked);
+    QFETCH(const bool, isInCatalog);
+    const PdfCipher cipher = encryption.cipher("user");
+    const auto text = [&](int object, const QByteArray &plain) {
+        return isPacked ? '(' + QByteArray(plain).replace(")", "\\)") + ')'
+                        : '<' + cipher.encrypted({object, 0}, plain).toHex() + '>';
+    };
+    const auto form = [&](int object) {
+        return "<< /Fields 3 0 R /DA " + text(object, "/Helv 9 Tf") + " /DR << /Names [" + text(object, "A)")
+            + "] >> >>";
+    };
+    const QList<QByteArray> objects{
+        "<< /Lang " + text(1, "ro") + " /AcroForm " + (isInCatalog ? form(1) : "2 0 R") + " >>", form(2), "[4 0 R]",
+        "<< /FT /Sig /T " + text(4, "Signature") + " >>"};
+    QByteArray pdf;
+    if (isPacked) {
+        QByteArray list;
+        QByteArray bodies;
+        for (int index = 0; index < objects.size(); ++index) {
+            list += QByteArray::number(index + 1) + ' ' + QByteArray::number(bodies.size()) + ' ';
+            bodies += objects[index] + ' ';
+        }
+        const QByteArray data = cipher.encrypted({5, 0}, list + bodies);
+        pdf = "%PDF-1.7\n5 0 obj\n<< /Type /ObjStm /N 4 /First " + QByteArray::number(list.size()) + " /Length "
+            + QByteArray::number(data.size()) + " >>\nstream\n" + data + "\nendstream\nendobj\n";
+        const QByteArray entries("\2\5\0\2\5\1\2\5\2\2\5\3\1\11\0", 15);
+        pdf = withStream(pdf, "/Size 10 /W [1 1 1] /Index [1 5] " + trailerOf(encryption), entries);
+    } else {
+        pdf = document(objects, trailerOf(encryption));
+    }
+
+    for (const QByteArray &password : {encryption.user, encryption.owner}) {
+        QCOMPARE(examineForm(pdf, password).signatureFields, std::optional(QSet<QString>{u"Signature"_s}));
+        for (const SignedField field : {SignedField::New, SignedField::Existing}) {
+            const QByteArray changed = withFormForSigning(pdf, password, field);
+            QVERIFY(changed.startsWith(pdf) && changed.size() > pdf.size());
+            QVERIFY(!changed.sliced(pdf.size()).contains("Helv"));
+            QCOMPARE(examineForm(changed, password).signatureFields, std::optional(QSet<QString>{u"Signature"_s}));
+
+            const PdfStructure structure(changed, password);
+            const PdfValue catalog = structure.object({1, 0});
+            const PdfValue form = structure.resolve(catalog["AcroForm"]);
+            QCOMPARE(structure.toString(catalog["Lang"]), u"ro"_s);
+            QCOMPARE(structure.toString(form["DA"]), u"/Helv 9 Tf"_s);
+            QCOMPARE(structure.toString(form["DR"]["Names"].items.at(0)), u"A)"_s);
+            QCOMPARE(form["Fields"].kind, field == SignedField::New ? Kind::Array : Kind::Reference);
+        }
+    }
+    QVERIFY(!examineForm(pdf, "other").signatureFields);
+    QCOMPARE(withFormForSigning(pdf, "other", SignedField::New), pdf);
+}
+
+/// The list moves into the form, and what was encrypted for object 3 has to be
+/// encrypted for object 2.
+void TestStructure::encryptedStringsFromSeveralObjects()
+{
+    for (const Encryption &encryption : {Rc4With128Bits, Aes128, Aes256}) {
+        const PdfCipher cipher = encryption.cipher("user");
+        const QByteArray name = cipher.encrypted({3, 0}, "A").toHex();
+        const QByteArray pdf = document(
+            {"<< /AcroForm 2 0 R >>", "<< /Fields 3 0 R >>", "[<< /FT /Sig /T <" + name + "> >>]"},
+            trailerOf(encryption));
+        const QByteArray changed = withFormForSigning(pdf, "user", SignedField::New);
+        QVERIFY(changed != pdf);
+        const PdfStructure structure(changed, "user");
+        const PdfValue field = structure.object({2, 0})["Fields"].items.at(0);
+        QCOMPARE(field["T"].reference, PdfReference(2, 0));
+        QCOMPARE(structure.toString(field["T"]), u"A"_s);
+        QCOMPARE(examineForm(changed, "user").signatureFields, std::optional(QSet<QString>{u"A"_s}));
+    }
+}
+
+void TestStructure::stringsThatCouldBeEncryptedOrNot()
+{
+    const QList<QByteArray> objects{"<< /AcroForm 2 0 R >>", "<< /Fields 3 0 R /X << /Contents <00> >> >>", "[]"};
+    const QByteArray plain = document(objects);
+    QVERIFY(withFormForSigning(plain, {}, SignedField::New) != plain);
+    const QByteArray encrypted = document(objects, trailerOf(Rc4With128Bits));
+    QCOMPARE(withFormForSigning(encrypted, "user", SignedField::New), encrypted);
+}
+
+/// What is decrypted takes memory and time, too, even if it is of no use.
+void TestStructure::encryptedStreamsThatShareTheirData()
+{
+    constexpr int count = 300;
+    const QByteArray start = " /Type /ObjStm /N 1 /First 8 /Filter /FlateDecode >>\nstream\n";
+    QByteArray pdf = withPackedObjects(count, [&](int index) {
+        const QByteArray stream = "<< /Length 000000000" + start;
+        return index + 1 < count ? stream : stream + QByteArray(4'000'000, ' ') + "\nendstream\nendobj\n";
+    }, trailerOf(Rc4With128Bits));
+    const qsizetype end = pdf.lastIndexOf("\nendstream", pdf.lastIndexOf("/XRef"));
+    for (qsizetype at = 0; (at = pdf.indexOf("000000000", at)) >= 0 && at < end; ++at)
+        pdf.replace(at, 9, QByteArray::number(end - at - 9 - start.size()).rightJustified(9, '0'));
+
+    const PdfStructure structure(pdf, "user");
+    int read = 0;
+    for (std::string problem; problem != "too much to unpack"; ++read) {
+        QCOMPARE_LT(read, 100);
+        try {
+            structure.object({1 + count + read, 0});
+        } catch (const UnreadablePdf &unreadable) {
+            problem = unreadable.what();
+        }
+    }
+    QCOMPARE_GT(read, 10);
 }
 
 QTEST_GUILESS_MAIN(TestStructure)
