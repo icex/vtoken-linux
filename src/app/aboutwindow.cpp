@@ -29,6 +29,7 @@ AboutWindow::AboutWindow(const QString &logFile, QWidget *parent)
     m_unofficial = new QLabel;
     m_unofficial->setObjectName(QStringLiteral("unofficialText"));
     m_license = new SignalLabel(KColorScheme::InactiveText);
+    m_license->setObjectName(QStringLiteral("licenseText"));
     for (QLabel *label : {m_version, m_purpose, m_license})
         setTextSize(label, 14);
     setTextSize(m_unofficial, 14, QFont::DemiBold);
@@ -70,7 +71,9 @@ void AboutWindow::updateTexts()
                                       "websites and to sign PDF files."));
     m_unofficial->setText(i18nc("@info", "This is not an official app but an unofficial port for Linux. It is not "
                                            "made or endorsed by certSIGN."));
-    m_license->setText(i18nc("@info", "Free software under the GNU General Public License, version 3 or later."));
+    m_license->setText(i18nc("@info", "Free software under the GNU General Public License, version 3 or later, "
+                                      "without any warranty. The names certSIGN and Paperless vToken belong to "
+                                      "certSIGN."));
     m_log->setText(i18nc("@action:button opens a file", "Log file"));
     m_close->setText(i18nc("@action:button", "Close"));
 }

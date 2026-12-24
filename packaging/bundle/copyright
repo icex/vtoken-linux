@@ -3,7 +3,8 @@ Upstream-Name: vTOKEN for Linux
 Source: https://github.com/icex/vtoken-linux
 Comment:
  This is an unofficial port of the app that certSIGN makes for Windows and macOS.
- It contains nothing of certSIGN's.
+ It contains nothing of certSIGN's and has no connection with it. All names and
+ trademarks belong to their owners.
  .
  It comes with libraries of other projects in /usr/lib/vtoken, unchanged. The
  directory licenses next to this file has their licences and names their authors.

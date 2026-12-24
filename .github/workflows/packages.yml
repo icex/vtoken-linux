@@ -109,7 +109,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           NOTES: |
-            This is not an official app, but an unofficial port of certSIGN's Paperless vToken.
+            This is not an official app, but an unofficial port of certSIGN's Paperless vToken. It is free and comes without any warranty: see the [disclaimer](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#disclaimer).
 
             - **Ubuntu 24.04 and later:** the `.deb`
             - **Other distributions:** the AppImage

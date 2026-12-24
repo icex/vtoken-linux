@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vtoken\n"
 "Report-Msgid-Bugs-To: https://github.com/icex/vtoken-linux/issues\n"
-"POT-Creation-Date: 2026-12-23 22:15+0200\n"
+"POT-Creation-Date: 2026-12-24 11:32+0200\n"
 "PO-Revision-Date: 2026-12-23 18:00+0200\n"
 "Last-Translator: The vtoken-linux authors\n"
 "Language-Team: French\n"
@@ -14,43 +14,43 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/app/aboutwindow.cpp:67
+#: src/app/aboutwindow.cpp:68
 #, kde-format
 msgctxt "@title:window"
 msgid "About vTOKEN"
 msgstr "À propos de vTOKEN"
 
-#: src/app/aboutwindow.cpp:68
+#: src/app/aboutwindow.cpp:69
 #, kde-format
 msgctxt "@info"
 msgid "Version %1"
 msgstr "Version %1"
 
-#: src/app/aboutwindow.cpp:69
+#: src/app/aboutwindow.cpp:70
 #, kde-format
 msgctxt "@info"
 msgid "Lets you use a certSIGN Paperless vToken certificate on Linux, to log in to websites and to sign PDF files."
 msgstr "Permet d’utiliser sous Linux un certificat certSIGN Paperless vToken, pour se connecter à des sites web et signer des fichiers PDF."
 
-#: src/app/aboutwindow.cpp:71
+#: src/app/aboutwindow.cpp:72
 #, kde-format
 msgctxt "@info"
 msgid "This is not an official app but an unofficial port for Linux. It is not made or endorsed by certSIGN."
 msgstr "Ceci n’est pas une application officielle, mais un portage non officiel pour Linux. Il n’est ni réalisé ni approuvé par certSIGN."
 
-#: src/app/aboutwindow.cpp:73
+#: src/app/aboutwindow.cpp:74
 #, kde-format
 msgctxt "@info"
-msgid "Free software under the GNU General Public License, version 3 or later."
-msgstr "Logiciel libre sous licence publique générale GNU, version 3 ou ultérieure."
+msgid "Free software under the GNU General Public License, version 3 or later, without any warranty. The names certSIGN and Paperless vToken belong to certSIGN."
+msgstr "Logiciel libre sous licence publique générale GNU, version 3 ou ultérieure, sans aucune garantie. Les noms certSIGN et Paperless vToken appartiennent à certSIGN."
 
-#: src/app/aboutwindow.cpp:74
+#: src/app/aboutwindow.cpp:77
 #, kde-format
 msgctxt "@action:button opens a file"
 msgid "Log file"
 msgstr "Fichier journal"
 
-#: src/app/aboutwindow.cpp:75 src/app/browsersdialog.cpp:185
+#: src/app/aboutwindow.cpp:78 src/app/browsersdialog.cpp:185
 #: src/app/codewindow.cpp:455
 #, kde-format
 msgctxt "@action:button"
@@ -141,7 +141,7 @@ msgctxt "@action:button"
 msgid "Open the page again"
 msgstr "Rouvrir la page"
 
-#: src/app/busyoverlay.cpp:144 src/app/userinterface.cpp:148
+#: src/app/busyoverlay.cpp:144 src/app/userinterface.cpp:150
 #, kde-format
 msgctxt "@action:button"
 msgid "Cancel"
@@ -461,17 +461,11 @@ msgctxt "@info:shell"
 msgid "The PDF for --sign-pdf."
 msgstr "Le PDF pour --sign-pdf."
 
-#: src/app/dialogs.cpp:18 src/app/main.cpp:50
+#: src/app/dialogs.cpp:16 src/app/main.cpp:62
 #, kde-format
 msgctxt "@title:window"
 msgid "vTOKEN: error"
 msgstr "vTOKEN : erreur"
-
-#: src/app/dialogs.cpp:28
-#, kde-format
-msgctxt "@info"
-msgid "This page could not be opened. Please open it yourself: %1"
-msgstr "Cette page n’a pas pu être ouverte. Ouvrez-la vous-même : %1"
 
 #: src/app/loginwindow.cpp:45
 #, kde-format
@@ -509,7 +503,7 @@ msgctxt "@action:button opens a PDF"
 msgid "User manual"
 msgstr "Manuel d’utilisation"
 
-#: src/app/loginwindow.cpp:253 src/app/userinterface.cpp:210
+#: src/app/loginwindow.cpp:253 src/app/userinterface.cpp:212
 #, kde-format
 msgctxt "@action:button"
 msgid "Sign in"
@@ -593,11 +587,17 @@ msgctxt "@action:button opens the window for connecting browsers"
 msgid "Connect…"
 msgstr "Connecter…"
 
-#: src/app/main.cpp:47
+#: src/app/main.cpp:59
 #, kde-format
 msgctxt "@info %1 is a file name"
 msgid "vTOKEN cannot start, so browsers cannot use your certificate. The reason is in the log file %1."
 msgstr "vTOKEN ne peut pas démarrer ; les navigateurs ne peuvent donc pas utiliser votre certificat. La raison se trouve dans le fichier journal %1."
+
+#: src/app/openpage.cpp:37
+#, kde-format
+msgctxt "@info"
+msgid "This page could not be opened. Please open it yourself: %1"
+msgstr "Cette page n’a pas pu être ouverte. Ouvrez-la vous-même : %1"
 
 #: src/app/setuptool.cpp:26
 #, kde-format
@@ -623,133 +623,133 @@ msgctxt "@info"
 msgid "The program vtoken-setup gave an answer that vTOKEN does not understand. Please install vTOKEN again."
 msgstr "Le programme vtoken-setup a donné une réponse que vTOKEN ne comprend pas. Réinstallez vTOKEN."
 
-#: src/app/trayicon.cpp:72
+#: src/app/trayicon.cpp:81
 #, kde-format
 msgctxt "@info:status"
 msgid "Not signed in"
 msgstr "Non connecté"
 
-#: src/app/trayicon.cpp:74
+#: src/app/trayicon.cpp:83
 #, kde-format
 msgctxt "@info:status"
 msgid "Signed in"
 msgstr "Connecté"
 
-#: src/app/trayicon.cpp:76
+#: src/app/trayicon.cpp:85
 #, kde-format
 msgctxt "@info:status %1 is a person"
 msgid "Signed in as %1"
 msgstr "Connecté en tant que %1"
 
-#: src/app/trayicon.cpp:85
+#: src/app/trayicon.cpp:94
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "Sign in…"
 msgstr "Se connecter…"
 
-#: src/app/trayicon.cpp:87
+#: src/app/trayicon.cpp:96
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "Sign out"
 msgstr "Se déconnecter"
 
-#: src/app/trayicon.cpp:90
+#: src/app/trayicon.cpp:99
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "Sign a PDF…"
 msgstr "Signer un PDF…"
 
-#: src/app/trayicon.cpp:91
+#: src/app/trayicon.cpp:100
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "Connect browsers…"
 msgstr "Connecter les navigateurs…"
 
-#: src/app/trayicon.cpp:92
+#: src/app/trayicon.cpp:101
 #, kde-format
 msgctxt "@option:check in the tray menu"
 msgid "Start at login"
 msgstr "Lancer à l’ouverture de session"
 
-#: src/app/trayicon.cpp:94
+#: src/app/trayicon.cpp:103
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "User manual"
 msgstr "Manuel d’utilisation"
 
-#: src/app/trayicon.cpp:95
+#: src/app/trayicon.cpp:104
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "About"
 msgstr "À propos"
 
-#: src/app/trayicon.cpp:96
+#: src/app/trayicon.cpp:105
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "Exit"
 msgstr "Quitter"
 
-#: src/app/userinterface.cpp:125
+#: src/app/userinterface.cpp:127
 #, kde-format
 msgctxt "@info %1 is the path of a program"
 msgid "The program for signing PDFs cannot be started. Please install vTOKEN again. (%1)"
 msgstr "Le programme de signature de PDF ne peut pas être lancé. Réinstallez vTOKEN. (%1)"
 
-#: src/app/userinterface.cpp:139
+#: src/app/userinterface.cpp:141
 #, kde-format
 msgctxt "@info"
 msgid "Do you want to sign out of webSIGN before vTOKEN exits? If you do not, vTOKEN remembers your sign-in for the next time."
 msgstr "Voulez-vous vous déconnecter de webSIGN avant de quitter vTOKEN ? Sinon, vTOKEN garde votre connexion en mémoire pour la prochaine fois."
 
-#: src/app/userinterface.cpp:143
+#: src/app/userinterface.cpp:145
 #, kde-format
 msgctxt "@title:window"
 msgid "Exit vTOKEN"
 msgstr "Quitter vTOKEN"
 
-#: src/app/userinterface.cpp:146
-#, kde-format
-msgctxt "@action:button"
-msgid "Sign out and exit"
-msgstr "Se déconnecter et quitter"
-
-#: src/app/userinterface.cpp:147
+#: src/app/userinterface.cpp:148
 #, kde-format
 msgctxt "@action:button without signing out"
 msgid "Just exit"
 msgstr "Quitter seulement"
 
-#: src/app/userinterface.cpp:181
+#: src/app/userinterface.cpp:149
+#, kde-format
+msgctxt "@action:button"
+msgid "Sign out and exit"
+msgstr "Se déconnecter et quitter"
+
+#: src/app/userinterface.cpp:183
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Token connected"
 msgstr "Token connecté"
 
-#: src/app/userinterface.cpp:182
+#: src/app/userinterface.cpp:184
 #, kde-format
 msgctxt "@info notification"
 msgid "The virtual token was connected automatically."
 msgstr "Le token virtuel a été connecté automatiquement."
 
-#: src/app/userinterface.cpp:184
+#: src/app/userinterface.cpp:186
 #, kde-format
 msgctxt "@info notification, %1 is a browser"
 msgid "The virtual token is connected. Now go back to %1 and reload the page."
 msgstr "Le token virtuel est connecté. Revenez maintenant dans %1 et rechargez la page."
 
-#: src/app/userinterface.cpp:187
+#: src/app/userinterface.cpp:189
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Problem with the sign-in"
 msgstr "Problème de connexion"
 
-#: src/app/userinterface.cpp:207
+#: src/app/userinterface.cpp:209
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Sign-in needed"
 msgstr "Connexion nécessaire"
 
-#: src/app/userinterface.cpp:209
+#: src/app/userinterface.cpp:211
 #, kde-format
 msgctxt "@info notification, %1 is a program"
 msgid "%1 needs your certificate. Please sign in to webSIGN."

@@ -3,7 +3,8 @@
 *[În română](ghid.md)*
 
 vTOKEN for Linux is **not an official app** but an unofficial port. certSIGN has not
-made it and does not support it.
+made it and does not support it. It is free and comes without any warranty: see the
+[disclaimer](../README.md#disclaimer).
 
 You need a certSIGN **Paperless vToken** certificate, the account of the paperLESS
 webSIGN website, and whatever gives you the codes: an authenticator app, SMS or

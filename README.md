@@ -1,9 +1,13 @@
 # vTOKEN for Linux
 
 > **This is not an official app.** It is an unofficial port for Linux of the
-> *Paperless vToken* app that certSIGN makes for Windows and macOS. I built it for my own use migrating fully from Windows / Mac to Linux. certSIGN has
+> *Paperless vToken* app that certSIGN makes for Windows and macOS. I built it for
+> my own use migrating fully from Windows / Mac to Linux. certSIGN has
 > not made it, does not endorse it and will not help you with it. It was written
 > anew and contains nothing of certSIGN's: no code, no logo, no icons.
+>
+> It is free for everybody and comes without any warranty: see the
+> [disclaimer](#disclaimer).
 
 Makes a certSIGN **Paperless vToken** certificate, the kind that is kept in the
 cloud, usable on Linux:
@@ -197,5 +201,18 @@ browsers, certificates or windows, and never contact certSIGN or ANAF: there are
 stand-ins for both. [tests/e2e/README.md](tests/e2e/README.md) is about the tests
 with real browsers.
 
-vTOKEN for Linux is free software under the GNU General Public License, version 3 or
-later; see [LICENSE](LICENSE).
+## Disclaimer
+
+This is a personal project, given away for nothing. It has **no connection with
+certSIGN**, nor with ANAF or anybody else who is named here: none of them has made,
+checked or approved it, and none of them answers for it.
+
+- **Names.** certSIGN, Paperless vToken, paperLESS webSIGN and all other names, logos
+  and trademarks belong to their owners. They are mentioned only to say what the app
+  works with. This project claims no right to any of them.
+- **No warranty, no liability.** You use the app at your own risk. As far as the law
+  allows, its authors are not responsible for anything that comes of it, be it a
+  signature that is refused, a missed deadline, lost data or a blocked account. The
+  exact terms are in sections 15 and 16 of the [license](LICENSE).
+- **Free for everybody.** Anyone may use, study, change and share it, at home and at
+  work, under the GNU General Public License, version 3 or later.

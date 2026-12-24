@@ -787,5 +787,5 @@ their `objectName`:
 | sign-in, `loginWindow` | `languageBox`, `signInButton`, `signInProblem`, `userCode`, `openPageAgainButton`, `cancelSignInButton`, `signOutButton`, `manualLink`, `panelText`, `panelButton` |
 | popup, `codeWindow` | `requesterText`, `certificateText`, `waitingText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `refuseButton`, `standstillText`, `lateText`; in phase `Failed` `failureText`, `closeButton` |
 | `browsersDialog` | `connect:<target id>`, `disconnect:<target id>`, `sandboxedText`, `browsersProblem`, `closeButton` |
-| `aboutWindow` | `unofficialText`, `logLink` |
+| `aboutWindow` | `unofficialText`, `licenseText`, `logLink` |
 | question at exit | `exitQuestion` |

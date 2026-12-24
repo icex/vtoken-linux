@@ -351,6 +351,8 @@ void TestUserInterface::opensPagesAndWindowsFromTheTray()
     QVERIFY(isShown("aboutWindow"));
     QVERIFY(window("aboutWindow")->findChild<QLabel *>(QStringLiteral("unofficialText"))
                 ->text().contains(QStringLiteral("not made or endorsed by certSIGN")));
+    const auto *license = window("aboutWindow")->findChild<QLabel *>(QStringLiteral("licenseText"));
+    QVERIFY(license && license->text().contains(QStringLiteral("without any warranty")));
     window("aboutWindow")->findChild<QPushButton *>(QStringLiteral("logLink"))->click();
     QCOMPARE(m_pages->next(), QStringLiteral("file:///var/log/vtoken.log"));
 }

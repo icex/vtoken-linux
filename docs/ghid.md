@@ -3,7 +3,8 @@
 *[In English](guide.md)*
 
 vTOKEN pentru Linux **nu este o aplicație oficială**, ci un port neoficial. Nu este
-creată de certSIGN și nu beneficiază de asistența certSIGN.
+creată de certSIGN și nu beneficiază de asistența certSIGN. Este gratuită și vine fără
+nicio garanție: vedeți [declinarea responsabilității](#declinarea-responsabilității).
 
 Aveți nevoie de un certificat certSIGN **Paperless vToken**, de contul de pe site-ul
 paperLESS webSIGN și de sursa codurilor: o aplicație de autentificare, SMS sau
@@ -129,3 +130,19 @@ sudo apt remove vtoken-linux        # Arch Linux: sudo pacman -R vtoken-linux
 ```
 
 Un AppImage se dezinstalează ștergând fișierul, după primele două comenzi.
+
+## Declinarea responsabilității
+
+Acesta este un proiect personal, oferit gratuit. **Nu are nicio legătură cu certSIGN**,
+nici cu ANAF sau cu altcineva menționat aici: niciunul dintre ei nu l-a creat, nu l-a
+verificat, nu l-a aprobat și nu răspunde pentru el.
+
+- **Denumirile.** certSIGN, Paperless vToken, paperLESS webSIGN și toate celelalte
+  denumiri, sigle și mărci aparțin proprietarilor lor. Sunt menționate doar pentru a
+  spune cu ce funcționează aplicația. Proiectul nu revendică niciun drept asupra lor.
+- **Fără garanție și fără răspundere.** Folosiți aplicația pe propriul risc. În măsura
+  permisă de lege, autorii nu răspund pentru nimic din ce decurge din folosirea ei, fie
+  că este vorba de o semnătură refuzată, un termen depășit, date pierdute sau un cont
+  blocat. Condițiile exacte sunt în secțiunile 15 și 16 din [licență](../LICENSE).
+- **Liberă pentru oricine.** Oricine o poate folosi, studia, modifica și distribui, acasă
+  și la serviciu, sub Licența Publică Generală GNU, versiunea 3 sau ulterioară.
