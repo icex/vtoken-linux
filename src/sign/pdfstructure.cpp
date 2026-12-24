@@ -444,9 +444,12 @@ void PdfStructure::checkStream(const Object &object) const
                                                                : filter.isNull() || isUsual(filter);
     if (!areUsual)
         throw UnreadablePdf("a stream that not all programs can unpack");
-    // The data can be in another file. And these are short names, too.
-    if (!object.value["F"].isNull() || !object.value["DP"].isNull())
-        throw UnreadablePdf("a stream with keys that programs understand in different ways");
+    // Short names of other keys, too. Which one counts if there are both depends
+    // on the program. "F" can also mean that the data is in another file.
+    for (const char *key : {"BPC", "CS", "D", "DP", "F", "H", "I", "IM", "W"}) {
+        if (!object.value[key].isNull())
+            throw UnreadablePdf("a stream with keys that programs understand in different ways");
+    }
 }
 
 QByteArray PdfStructure::readStream(const Object &object) const

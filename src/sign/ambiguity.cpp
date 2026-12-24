@@ -123,9 +123,10 @@ private:
 /// Files for the web begin with an index for the first page. Programs go by it
 /// as long as the file has the size that is said there, and later by the end of
 /// the file. Both have to lead to the same document.
-void checkBeginning(const PdfStructure &structure, qsizetype size, const std::vector<PdfReference> &pages)
+void checkBeginning(const PdfStructure &structure, qint64 start, qsizetype size,
+                    const std::vector<PdfReference> &pages)
 {
-    PdfScanner beginning = structure.scannerAt(0);
+    PdfScanner beginning = structure.scannerAt(start);
     beginning.skipSpaceAndComments();
     // Some programs write other things first, but no program takes these for an object.
     if (const char first = PdfScanner(beginning).take(1).front(); !isPdfDigit(first) && !std::strchr("+-.", first))
@@ -176,7 +177,10 @@ std::optional<std::string> findAmbiguity(const QByteArray &pdf)
         for (const char *key : {"Pages", "AcroForm", "OCProperties"})
             parts.checkFrom(catalog[key]);
         const PagesCheck tree(structure, catalog["Pages"]);
-        checkBeginning(structure, pdf.size(), tree.pages());
+        // The first line is a comment, but some programs already read what is
+        // on it after the version.
+        for (const qint64 start : {0, 8})
+            checkBeginning(structure, start, pdf.size(), tree.pages());
         return {};
     } catch (const UnreadablePdf &problem) {
         return problem.what();

@@ -3,6 +3,7 @@
 // Which documents every program reads in the same way, and which ones could
 // show one thing here and another thing elsewhere, or after signing.
 #include "ambiguity.h"
+#include "pdfbuilder.h"
 #include "pdfstructure.h"
 
 #include <QTest>
@@ -15,67 +16,6 @@ using namespace vtoken::sign;
 using namespace Qt::StringLiterals;
 
 namespace {
-
-QByteArray number(qsizetype value, int digits = 0)
-{
-    return QByteArray::number(value).rightJustified(digits, '0');
-}
-
-QByteArray entry(qsizetype position)
-{
-    return number(position, 10) + " 00000 n \n";
-}
-
-QByteArray streamOf(const QByteArray &data, const QByteArray &more = {})
-{
-    return "<< /Length " + number(data.size()) + ' ' + more + " >>\nstream\n" + data + "\nendstream";
-}
-
-/// Puts a document together, and remembers where everything is.
-struct Builder {
-    QByteArray pdf = "%PDF-1.7\n";
-    std::map<int, qsizetype> positions;
-
-    void add(int id, const QByteArray &body)
-    {
-        positions[id] = pdf.size();
-        pdf += number(id) + " 0 obj\n" + body + "\nendobj\n";
-    }
-
-    /// A table with these objects from number 0 on, and the end of the file.
-    void addTable(int count, const QByteArray &trailer)
-    {
-        const qsizetype start = pdf.size();
-        pdf += "xref\n0 " + number(count) + "\n0000000000 65535 f \n";
-        for (int id = 1; id < count; ++id)
-            pdf += positions.contains(id) ? entry(positions[id]) : "0000000000 00000 f \n"_ba;
-        addEnd("trailer\n<< /Size " + number(count) + " /Root 1 0 R " + trailer + " >>\n", start);
-    }
-
-    /// A stream instead of a table. The entries are kind, second and third field.
-    void addTableStream(int first, const QList<std::array<qsizetype, 3>> &entries, const QByteArray &more = {})
-    {
-        const qsizetype start = pdf.size();
-        addEnd("20 0 obj\n" + tableStream(first, entries, "/Root 1 0 R " + more) + "\nendobj\n", start);
-    }
-
-    static QByteArray tableStream(int first, const QList<std::array<qsizetype, 3>> &entries, const QByteArray &more)
-    {
-        QByteArray data;
-        for (const auto &[kind, second, third] : entries) {
-            const char row[] = {char(kind), char(second >> 8), char(second), char(third)};
-            data.append(row, sizeof row);
-        }
-        return streamOf(data, "/Type /XRef /Size 21 /W [1 2 1] /Index [" + number(first) + ' ' + number(entries.size())
-                                  + "] " + more);
-    }
-
-private:
-    void addEnd(const QByteArray &index, qsizetype start)
-    {
-        pdf += index + "startxref\n" + number(start) + "\n%%EOF\n";
-    }
-};
 
 const QByteArray Catalog = "<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R >>";
 const QByteArray Pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
@@ -323,8 +263,9 @@ void TestAmbiguity::ambiguous_data()
     const QByteArray web = linearized();
     const qsizetype front = web.indexOf("xref\n0 9");
     const qsizetype rest = web.lastIndexOf("xref\n0 9");
-    row("an index at the beginning that the end does not know")
-        << web.chopped(QByteArrayView("000000\n%%EOF\n").size()) + number(rest, 6) + "\n%%EOF\n";
+    const QByteArray split = web.chopped(QByteArrayView("000000\n%%EOF\n").size()) + number(rest, 6) + "\n%%EOF\n";
+    row("an index at the beginning that the end does not know") << split;
+    row("the same, announced on the first line") << changed("%PDF-1.7\n%\xe2\xe3\n", "%PDF-1.7     ", split);
     row("the rest of the index is elsewhere") << changed("/T " + number(rest + 8, 6), "/T " + number(front + 8, 6), web);
     row("another first page at the beginning") << changed("/O 3", "/O 5", web);
     row("another number of pages at the beginning") << changed("/N 1", "/N 2", web);
@@ -345,6 +286,9 @@ void TestAmbiguity::ambiguous_data()
     row("contents that few programs can unpack twice") << withContents("/Filter [/FlateDecode /BrotliDecode]");
     row("contents with a filter that is none") << withContents("/Filter (FlateDecode)");
     row("contents that are explained twice") << withContents("/Filter /FlateDecode /DP << /Predictor 2 >>");
+    row("a picture that some programs invert") << withContents("/Subtype /Image /Decode [0 1] /D [1 0]");
+    row("a picture that is a mask for some programs") << withContents("/Subtype /Image /IM true");
+    row("a picture with two widths") << withContents("/Subtype /Image /Width 9 /W 1");
     row("contents without a line of their own") << changed("stream\n0 0 9 9 re f\n", "stream 0 0 9 9 re f\n");
     row("a page without end") << changed("/Rotate 0 >>\nendobj", "/Rotate 0 >>\n%ndobj");
 
@@ -404,6 +348,15 @@ void TestAmbiguity::clear_data()
     // What programs write, although they should not.
     row("something behind the end") << good + QByteArray(5000, '\0') + "<html>";
     row("spaces before the index") << changed("startxref\n", "startxref\n\r\n ");
+    {
+        Builder builder;
+        builder.pdf = "%PDF-1.4 Scanner 2000\n";
+        for (const auto &[id, body] : {std::pair(1, Catalog), std::pair(2, Pages), std::pair(3, FirstPage)})
+            builder.add(id, body);
+        builder.add(4, streamOf("0 0 9 9 re f"));
+        builder.addTable(5, {});
+        row("a name on the first line") << builder.pdf;
+    }
     row("no last line") << changed("\n%%EOF\n", "");
     row("space in front of the index") << changed("\n" + number(good.indexOf("xref\n0 7")) + "\n",
                                                   "\n" + number(good.indexOf("xref\n0 7") - 1) + "\n");
