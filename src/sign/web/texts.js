@@ -359,10 +359,10 @@ export const texts = {
     sq: 'Shkruani kodin në dritaren e vTOKEN',
   },
   waitingText: {
-    en: 'It is in front of the other windows. If vTOKEN asks you to sign in first, do so; signing then continues by itself.',
-    ro: 'Aceasta se află în fața celorlalte ferestre. Dacă vTOKEN vă cere întâi să vă autentificați, faceți acest lucru; semnarea continuă apoi automat.',
-    fr: 'Elle se trouve devant les autres fenêtres. Si vTOKEN vous demande d’abord de vous connecter, faites-le ; la signature se poursuit ensuite d’elle-même.',
-    sq: 'Ajo ndodhet përpara dritareve të tjera. Nëse vTOKEN ju kërkon më parë të identifikoheni, bëjeni; nënshkrimi vazhdon pastaj vetë.',
+    en: 'It opens in front of the other windows; if the document is long, this can take a moment. If vTOKEN asks you to sign in first, do so; signing then continues by itself.',
+    ro: 'Aceasta se deschide în fața celorlalte ferestre; la documentele lungi poate dura puțin. Dacă vTOKEN vă cere întâi să vă autentificați, faceți acest lucru; semnarea continuă apoi automat.',
+    fr: 'Elle s’ouvre devant les autres fenêtres ; si le document est long, cela peut prendre un moment. Si vTOKEN vous demande d’abord de vous connecter, faites-le ; la signature se poursuit ensuite d’elle-même.',
+    sq: 'Ajo hapet përpara dritareve të tjera; nëse dokumenti është i gjatë, kjo mund të zgjasë pak. Nëse vTOKEN ju kërkon më parë të identifikoheni, bëjeni; nënshkrimi vazhdon pastaj vetë.',
   },
   cancel: { en: 'Cancel', ro: 'Renunță', fr: 'Annuler', sq: 'Anulo' },
 
@@ -414,6 +414,18 @@ export const texts = {
     ro: 'Formularul din acest document este construit într-un mod pe care vTOKEN nu îl poate semna. Tipăriți documentul într-un PDF nou, apoi semnați-l pe acela.',
     fr: 'Le formulaire de ce document est construit d’une manière que vTOKEN ne peut pas signer. Imprimez le document dans un nouveau PDF, puis signez celui-ci.',
     sq: 'Formulari i këtij dokumenti është ndërtuar në një mënyrë që vTOKEN nuk mund ta nënshkruajë. Printojeni dokumentin në një PDF të ri, pastaj nënshkruani atë.',
+  },
+  incomplete: {
+    en: 'Page {page} could not be drawn reliably: something on it may be missing here or look different. So you cannot be sure what you would sign. Print the document to a new PDF with a program that shows everything, then sign that one.',
+    ro: 'Pagina {page} nu a putut fi afișată corect: ceva din ea poate lipsi sau poate arăta altfel. Deci nu puteți ști sigur ce ați semna. Tipăriți documentul într-un PDF nou cu un program care arată tot, apoi semnați-l pe acela.',
+    fr: 'La page {page} n’a pas pu être affichée de façon fiable : quelque chose peut y manquer ou avoir un autre aspect. Vous ne pouvez donc pas savoir exactement ce que vous signeriez. Imprimez le document dans un nouveau PDF avec un programme qui montre tout, puis signez celui-ci.',
+    sq: 'Faqja {page} nuk mund të shfaqej saktë: diçka në të mund të mungojë ose të duket ndryshe. Pra nuk mund të dini me siguri se çfarë do të nënshkruanit. Printojeni dokumentin në një PDF të ri me një program që tregon gjithçka, pastaj nënshkruani atë.',
+  },
+  altered: {
+    en: 'vTOKEN could not verify that the signed copy looks like the document that you see here. So there is no signed copy. Print the document to a new PDF, then sign that one.',
+    ro: 'vTOKEN nu a putut verifica dacă documentul semnat arată la fel ca cel pe care îl vedeți aici. De aceea nu există un document semnat. Tipăriți documentul într-un PDF nou, apoi semnați-l pe acela.',
+    fr: 'vTOKEN n’a pas pu vérifier que la copie signée ressemble au document que vous voyez ici. Il n’y a donc pas de copie signée. Imprimez le document dans un nouveau PDF, puis signez celui-ci.',
+    sq: 'vTOKEN nuk mundi të verifikonte që kopja e nënshkruar duket si dokumenti që shihni këtu. Prandaj nuk ka kopje të nënshkruar. Printojeni dokumentin në një PDF të ri, pastaj nënshkruani atë.',
   },
   writeFailed: {
     en: 'The signed copy could not be written. Check that there is free disk space, then press Sign again.',

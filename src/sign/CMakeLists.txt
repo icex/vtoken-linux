@@ -16,6 +16,7 @@ add_library(vtoken-sign-parts STATIC
     launch.cpp
     lifetime.cpp
     logging.cpp
+    looks.cpp
     pdf.cpp
     pdfform.cpp
     pdfstructure.cpp

@@ -27,6 +27,8 @@ namespace {
 using Poppler::FormFieldSignature;
 using Poppler::SignatureValidationInfo;
 
+thread_local const PopplerListener::Function *currentListener = nullptr;
+
 bool isEmpty(const FormFieldSignature &field)
 {
     return field.signatureType() == FormFieldSignature::UnsignedSignature;
@@ -118,7 +120,12 @@ bool hasReadablePage(const Poppler::Document &document)
 void initialisePoppler()
 {
     Poppler::setDebugErrorFunction(
-        [](const QString &message, const QVariant &) { qCDebug(libraryLog, "Poppler: %s", qPrintable(message)); }, {});
+        [](const QString &message, const QVariant &) {
+            qCDebug(libraryLog, "Poppler: %s", qPrintable(message));
+            if (currentListener)
+                (*currentListener)(message);
+        },
+        {});
 
     // Otherwise Poppler would open the certificate store of the user's Firefox.
     if (NSS_NoDB_Init(nullptr) != SECSuccess)
@@ -128,6 +135,16 @@ void initialisePoppler()
     // Poppler prepares itself when it first needs NSS, and that is not safe
     // while there are several threads.
     Poppler::getAvailableSigningCertificates();
+}
+
+PopplerListener::PopplerListener(const Function &function) : m_function(function)
+{
+    currentListener = &m_function;
+}
+
+PopplerListener::~PopplerListener()
+{
+    currentListener = nullptr;
 }
 
 std::unique_ptr<Poppler::Document> openPdf(const QByteArray &pdf, const QByteArray &password)

@@ -18,6 +18,8 @@ class Page:
     height: int = 842
     rotate: int = 0
     crop: tuple = None      # left, bottom, right, top; before the rotation
+    more: str = ""          # is drawn after the grid
+    fonts: str = ""         # for that: names and dictionaries
 
     @property
     def displayed(self):
@@ -46,10 +48,11 @@ FORMS = ("direct", "own list", "own form", "own form and list")
 
 
 def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes256", index="table", form="direct",
-             form_extra="", catalog_extra="", attachments=()):
+             form_extra="", catalog_extra="", attachments=(), shared_annotations=False):
     """The bytes of a PDF. With a password it is encrypted; `cipher` is "aes256"
     or "rc4", which is what old programs write. A page can be None: then it is
-    missing. `attachments` are names of files."""
+    missing. `attachments` are names of files. All pages can have the same list
+    of annotations."""
     objects = [b"", b"", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
 
     def add(body):
@@ -60,16 +63,18 @@ def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes2
     page_numbers = [len(objects) + 1 + index for index in range(len(pages))]
     objects += [b""] * len(pages)
     widgets = [add(_widget(field, page_numbers[field.page])) for field in fields]
+    one_list = add(b"[]") if shared_annotations else None
     for number, page in enumerate(pages):
         if page is None:
             objects[page_numbers[number] - 1] = b"null"
             continue
         contents = add(_stream(_picture(page, number)))
         annotations = " ".join(f"{widget} 0 R" for widget, field in zip(widgets, fields) if field.page == number)
+        listed = f"{one_list} 0 R" if shared_annotations else f"[{annotations}]"
         crop = f"/CropBox [{' '.join(map(str, page.crop))}]" if page.crop else ""
         objects[page_numbers[number] - 1] = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page.width} {page.height}] {crop} /Rotate {page.rotate} "
-            f"/Contents {contents} 0 R /Resources << /Font << /F1 3 0 R >> >> /Annots [{annotations}] >>").encode()
+            f"/Contents {contents} 0 R /Resources << /Font << /F1 3 0 R {page.fonts} >> >> /Annots {listed} >>").encode()
     if fields:
         listed = f"[{' '.join(f'{n} 0 R' for n in widgets)}]"
         if "list" in form:
@@ -206,7 +211,7 @@ def _picture(page, index):
              (10, page.height - 20, "top left"), (page.width - 60, page.height - 20, "top right"),
              (page.width // 2, page.height // 2, f"page {index + 1}")]
     texts = [f"BT /F1 12 Tf {x} {y} Td ({word}) Tj ET" for x, y, word in words]
-    return ("0.85 G 0.5 w\n" + "\n".join(lines) + "\nS\n" + "\n".join(texts)).encode()
+    return ("0.85 G 0.5 w\n" + "\n".join(lines) + "\nS\n" + "\n".join(texts) + "\n" + page.more).encode()
 
 
 def _widget(field, page_number):

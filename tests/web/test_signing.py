@@ -136,6 +136,8 @@ class Signing(PageTest):
         for code, notice, button in (
                 ("refused", "the vTOKEN window says why", "Sign"),
                 ("unsupported-form", "Print the document to a new PDF, then sign that one.", "Sign"),
+                ("incomplete", "Page 2 could not be drawn reliably", "Sign"),
+                ("altered", "So there is no signed copy.", "Sign"),
                 ("write-failed", "Check that there is free disk space", "Sign"),
                 ("internal", "Something went wrong", "Sign"),
                 ("certificate-gone", "Check the name above, then press Sign again", "Sign")):
@@ -338,7 +340,7 @@ class Signing(PageTest):
 
         def closed():
             self.fake.document = None
-            self.fake.signing = {"state": "idle", "error": None, "result": None}
+            self.fake.signing = {"state": "idle", "error": None, "page": None, "result": None}
 
         await self.open("contract.pdf")
         for happens in (replaced, replaced_before_the_download, closed):

@@ -41,7 +41,7 @@ HEADERS = {
     "Cache-Control": "no-store",
 }
 LARGEST = 200 * 1024 * 1024
-NOTHING = {"state": "idle", "error": None, "result": None}
+NOTHING = {"state": "idle", "error": None, "page": None, "result": None}
 ORDINARY = {"obstacle": None, "xfa": False, "attachments": [], "signatures": []}
 
 STEFAN = {"id": "a1" * 32, "label": "Ștefan Țăranu-Test", "name": "Ștefan Țăranu-Test",
@@ -158,13 +158,14 @@ class FakeSign:
         if self.signing["state"] != "working":
             return
         if outcome != "done":
-            self.signing = {"state": "failed", "error": outcome, "result": None}
+            self.signing = {"state": "failed", "error": outcome, "page": 1 if outcome == "incomplete" else None,
+                            "result": None}
             return
         request = self.sign_request
         self._result = self.document["path"].read_bytes() + b"% signed\n"
         signer = next(c["name"] for c in self.certificates if c["id"] == request["certificate"])
         stem = self.document["name"].removesuffix(".pdf")
-        self.signing = {"state": "done", "error": None, "result": {
+        self.signing = {"state": "done", "error": None, "page": None, "result": {
             "name": f"{stem}-semnat.pdf", "size": len(self._result), "savedTo": None,
             "signature": {"field": request["field"] or "Signature1", "signer": signer, "time": now(),
                           "reason": request["reason"], "location": request["location"], "status": "valid",
@@ -309,7 +310,7 @@ class FakeSign:
             raise Refusal(409, "busy")
         if self.token != "ready" or body["certificate"] not in [c["id"] for c in self.certificates]:
             raise Refusal(404, "unknown-certificate")
-        self.signing = {"state": "working", "error": None, "result": None}
+        self.signing = {"state": "working", "error": None, "page": None, "result": None}
         if self.outcome:
             asyncio.get_running_loop().call_later(0.3, self.finish, self.outcome)
         return web.Response(status=202)

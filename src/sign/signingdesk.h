@@ -10,6 +10,8 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <stop_token>
 
 namespace vtoken::sign {
 
@@ -27,8 +29,8 @@ using ResultPtr = std::shared_ptr<const Result>;
 struct SigningStatus {
     enum class State { Idle, Working, Done, Failed };
     State state = State::Idle;
-    SigningProblem problem{}; ///< if it failed
-    ResultPtr result;         ///< if it is done
+    std::optional<SigningFailure> failure; ///< if it failed
+    ResultPtr result;                      ///< if it is done
 };
 
 /// Signs one document at a time, on a thread of its own that does everything
@@ -55,7 +57,7 @@ public:
     void markSaved(const ResultPtr &result, const QString &path);
 
 private:
-    void sign(const SigningJob &job, const QString &resultName);
+    void sign(const SigningJob &job, const QString &resultName, const std::stop_token &stop);
     void finish(const SigningStatus &status);
     void repeatCancellation();
 
@@ -65,7 +67,7 @@ private:
     mutable std::mutex m_mutex;
     std::condition_variable m_finished;
     SigningStatus m_status;
-    bool m_cancelled = false;
+    std::stop_source m_stop; ///< of the signature under way
     QList<Certificate> m_certificates;
 
     Worker m_worker; ///< last, because its tasks use the others

@@ -69,6 +69,10 @@ QString toCode(SigningProblem problem)
         return u"refused"_s;
     case SigningProblem::UnsupportedForm:
         return u"unsupported-form"_s;
+    case SigningProblem::Incomplete:
+        return u"incomplete"_s;
+    case SigningProblem::Altered:
+        return u"altered"_s;
     case SigningProblem::WriteFailed:
         return u"write-failed"_s;
     case SigningProblem::Internal:
@@ -172,7 +176,10 @@ QJsonObject toJson(const Document &document)
 
 QJsonObject toJson(const SigningStatus &status)
 {
-    QJsonObject object{{u"state"_s, u"idle"_s}, {u"error"_s, QJsonValue()}, {u"result"_s, QJsonValue()}};
+    QJsonObject object{{u"state"_s, u"idle"_s},
+                       {u"error"_s, QJsonValue()},
+                       {u"page"_s, QJsonValue()},
+                       {u"result"_s, QJsonValue()}};
     switch (status.state) {
     case SigningStatus::State::Idle:
         break;
@@ -181,7 +188,9 @@ QJsonObject toJson(const SigningStatus &status)
         break;
     case SigningStatus::State::Failed:
         object[u"state"_s] = u"failed"_s;
-        object[u"error"_s] = toCode(status.problem);
+        object[u"error"_s] = toCode(status.failure->problem);
+        if (status.failure->page)
+            object[u"page"_s] = *status.failure->page;
         break;
     case SigningStatus::State::Done:
         const Result &result = *status.result;

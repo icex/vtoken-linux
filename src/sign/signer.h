@@ -7,6 +7,7 @@
 #include "token.h"
 
 #include <optional>
+#include <stop_token>
 #include <variant>
 
 namespace vtoken::sign {
@@ -48,13 +49,25 @@ enum class SigningProblem {
     CertificateGone,
     Refused, ///< the app could not get the signature, or not in time
     UnsupportedForm, ///< the signature was made, but other programs would not find it in the document
+    Incomplete,      ///< something may be missing on a page, so the user cannot know what they sign
+    Altered,         ///< nobody can be sure that the signed copy looks like the document
     WriteFailed,
     Internal,
 };
 
+struct SigningFailure {
+    SigningFailure(SigningProblem theProblem, std::optional<int> thePage = {}) : problem(theProblem), page(thePage) {}
+
+    SigningProblem problem;
+    std::optional<int> page; ///< of an incomplete document, the first one that could not be drawn reliably
+};
+
 /// Asks the token for exactly one signature, and does not return before the
 /// user has typed the code or given up. What it returns has been checked: the
-/// original document followed by one valid signature of the wanted certificate.
-std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job);
+/// original document followed by one valid signature of the wanted certificate,
+/// and all pages look as before, except where the signature is.
+///
+/// `stop` has no influence on the token, which has to be told separately.
+std::variant<SignedPdf, SigningFailure> signPdf(const SigningJob &job, const std::stop_token &stop);
 
 } // namespace vtoken::sign

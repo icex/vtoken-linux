@@ -70,7 +70,7 @@ class SigningTest(SignTest):
         wait_for(lambda: self.app("waiting") == "1", "the request for a signature")
 
     def assertFailed(self, problem):
-        self.assertEqual(self.server.outcome(), {"state": "failed", "error": problem, "result": None})
+        self.assertEqual(self.server.outcome(), {"state": "failed", "error": problem, "page": None, "result": None})
         self.assertEqual(self.server.request("GET", "/api/result").error, (404, "no-result"))
 
     def test_the_app_learns_what_is_signed(self):
@@ -153,10 +153,24 @@ class SigningTest(SignTest):
             self.assertEqual(self.server.request("DELETE", "/api/sign").status, 204)
             self.assertFailed("cancelled")
 
+    def test_cancelling_while_the_pages_are_drawn(self):
+        # That would take minutes.
+        slow = pdfs.Page(more="0 0 595 842 re f " * 200_000)
+        self.server.put_document(pdfs.document([slow, slow]))
+        start = time.monotonic()
+        self.server.sign()
+        time.sleep(0.5)
+        self.assertEqual(self.server.get("/api/sign")["state"], "working")
+        self.assertEqual(self.server.request("DELETE", "/api/sign").status, 204)
+        self.assertFailed("cancelled")
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertEqual(self.app("count", "sign"), "0")
+
     def test_the_page_goes_on_working_while_the_app_waits_for_the_code(self):
         self.start_signing()
         start = time.monotonic()
-        self.assertEqual(self.server.get("/api/sign"), {"state": "working", "error": None, "result": None})
+        self.assertEqual(self.server.get("/api/sign"),
+                         {"state": "working", "error": None, "page": None, "result": None})
         self.assertEqual(len(self.server.state["certificates"]), 1)
         self.assertEqual(self.server.page(0, 800).status, 200)
         self.assertEqual(self.server.sign().error, (409, "busy"))

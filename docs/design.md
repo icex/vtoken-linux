@@ -22,7 +22,7 @@ no code, no logo, no icons. The app says that it is an unofficial port.
 |---|---|---|
 | `libvtoken-pkcs11.so` | PKCS#11 module that browsers load. C, only libc and pthreads. Knows nothing about webSIGN; it asks the app over a Unix socket. | `src/module` |
 | `vtoken` | Tray app: sign-in, certificates, 2FA popup, webSIGN client, socket server. C++20, Qt 6 Widgets, KDE Frameworks 6. | `src/core`, `src/app` |
-| `vtoken-sign` | Serves the PDF signing page on loopback, for one document, then exits. A separate process so that PDF parsing never happens next to the session token. C++20, libmicrohttpd, Poppler, NSS. | `src/sign` |
+| `vtoken-sign` | Serves the PDF signing page on loopback, for one document, then exits. A separate process, so that a document that crashes it does not take the app with it; it is not confined. C++20, libmicrohttpd, Poppler, NSS. | `src/sign` |
 | `vtoken-setup` | Connects the module to browsers, reversibly. C++20, QtCore only. | `src/setup` |
 
 ```
@@ -494,9 +494,10 @@ instructions there.
 NSS is initialised with `NSS_NoDB_Init` and `SECMOD_LoadUserModule` before
 Poppler first uses it. Poppler's own initialisation then changes nothing, so no
 browser certificate store is opened. Checked with Poppler 26.12 and NSS 3.135.
-Poppler documents never leave the thread they were opened on. There are two: one
-draws pages while the other waits for the user's code. Poppler writes the signed
-document to a path, which is a file in memory (`memfd_create`), not on disk.
+Poppler documents never leave the thread they were opened on. One draws pages for
+the browser while another one waits for the user's code, and comparing the pages
+(below) takes several threads with one each. Poppler writes the signed document
+to a path, which is a file in memory (`memfd_create`), not on disk.
 
 Two formats. The default is `adbe.pkcs7.detached`, what Adobe Reader produces by
 default and what ANAF's instructions assume. The other is PAdES
@@ -520,14 +521,51 @@ Three things need more than Poppler (checked with 26.12):
   form must list the field, or the result is discarded (`unsupported-form`).
 - Poppler does not tell whether an earlier signature forbids all changes (`P` is
   1 in DocMDP, FieldMDP or the field's lock). `examineForm()` finds out. Not
-  examined: other restrictions, such as locks of single fields, usage rights
-  (UR3), and encrypted documents with object streams.
+  examined: other restrictions, such as locks of single fields, and usage rights
+  (UR3).
 - NSS keeps one object per certificate, and Poppler lends it the memory of the
   document. A second open document with the same certificate would be left with
   a dangling pointer, so `readSignatures()` has a short-lived document of its own.
 
-`pdfstructure.cpp` is the small reader for this. It repairs nothing and has
-limits for time and memory; if it cannot read a document, Poppler alone decides.
+### What is shown is what is signed
+
+Every PDF program repairs damaged files in its own way, and files can be made in
+which each program reads something else. Somebody could show one contract here and
+present another one with the valid signature. Three things prevent that.
+
+**All programs have to read the same.** `findAmbiguity()` refuses every other
+document (`ambiguous`), before signing and once more afterwards. It uses a reader of
+its own (`pdfstructure.cpp`), which repairs nothing, has limits for time and memory,
+and refuses what it cannot read. So:
+
+- Every object is where the index says, old programs find it, too, and streams have
+  the right length and only the usual filters.
+- No key has two values, no value, or a short name next to the long one, and the
+  list of pages is consistent.
+- Nothing else than the version is on the first line where a program could begin to
+  read.
+- Files for the web ("linearized") begin with a second index. Programs go by it as
+  long as the file has its first size, so by the other one after signing. Both have
+  to lead to the same objects. `openPdf()` adds a byte, so that Poppler goes by the
+  one at the end from the beginning.
+- Nothing is hidden or depends on the situation: layers that are off or have
+  conditions, pictures with another version for paper, pages from other documents,
+  annotations that are only printed.
+
+**Nothing may be missing on a page.** If Poppler has no font for a text, or cannot read
+a picture, it leaves that out and writes a complaint, which the user would not see. So
+before the code is asked for, all pages are drawn (`looks.cpp`), and if there is any
+complaint that is not known to be harmless, the document is not signed (`incomplete`).
+
+**Signing may only add the signature.** Afterwards all pages are drawn again. Apart from
+the place of the signature, every picture has to be the same as before, or the result is
+discarded (`altered`).
+
+What this does not cover: how other programs draw. They have their own fonts if a
+document does not contain them, and a document can run scripts or other actions there. A
+form field can have another value than the text that is shown in it. Annotations can be
+left out on paper. And anybody can add something after the signature; programs then say
+that it does not cover the whole document.
 
 ### Other programs
 
@@ -624,7 +662,8 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
 { "state": "idle",                        // "working", "done", "failed"
   "error": null,                          // failed: "cancelled", "sign-in-required", "not-running",
                                           // "certificate-gone", "refused", "unsupported-form",
-                                          // "write-failed", "internal"
+                                          // "incomplete", "altered", "write-failed", "internal"
+  "page": null,                           // the first incomplete one, from 0
   "result": { "name": "contract-semnat.pdf", "size": 61022, "savedTo": null,
               "signature": { … } } }      // done: like an entry of signatures
 ```

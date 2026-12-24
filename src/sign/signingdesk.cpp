@@ -23,7 +23,7 @@ SigningDesk::SigningDesk(const TokenControls &token) : m_token(token)
 SigningDesk::~SigningDesk()
 {
     std::unique_lock lock(m_mutex);
-    m_cancelled = true;
+    m_stop.request_stop();
     while (m_status.state == SigningStatus::State::Working) {
         m_token.cancelPending();
         m_finished.wait_for(lock, CancelInterval);
@@ -51,21 +51,21 @@ void SigningDesk::start(const SigningJob &job, const QString &resultName)
     if (m_status.state == SigningStatus::State::Working)
         throw errors::busy;
     m_status = {SigningStatus::State::Working, {}, {}};
-    m_cancelled = false;
-    m_worker.post([this, job, resultName] { sign(job, resultName); });
+    m_stop = std::stop_source();
+    m_worker.post([this, job, resultName, stop = m_stop.get_token()] { sign(job, resultName, stop); });
 }
 
-void SigningDesk::sign(const SigningJob &job, const QString &resultName)
+void SigningDesk::sign(const SigningJob &job, const QString &resultName, const std::stop_token &stop)
 {
     SigningStatus status{SigningStatus::State::Failed, SigningProblem::Internal, {}};
     m_token.setDocument(job.document->name.toUtf8().constData());
     try {
-        const auto outcome = signPdf(job);
+        const auto outcome = signPdf(job, stop);
         if (const auto *copy = std::get_if<SignedPdf>(&outcome)) {
             const Result result{job.document, resultName, copy->pdf, copy->signature, {}};
             status = {SigningStatus::State::Done, {}, std::make_shared<Result>(result)};
         } else {
-            status.problem = std::get<SigningProblem>(outcome);
+            status.failure = std::get<SigningFailure>(outcome);
         }
     } catch (const std::exception &error) {
         // Such as a lack of memory. Without this the page would wait for ever.
@@ -90,7 +90,7 @@ void SigningDesk::cancel()
         const std::lock_guard lock(m_mutex);
         if (m_status.state != SigningStatus::State::Working)
             return;
-        m_cancelled = true;
+        m_stop.request_stop();
     }
     // The token may not have been asked yet, and then a single call would have
     // no effect.
@@ -103,7 +103,7 @@ void SigningDesk::cancel()
 void SigningDesk::repeatCancellation()
 {
     const std::lock_guard lock(m_mutex);
-    if (m_cancelled && m_status.state == SigningStatus::State::Working)
+    if (m_stop.stop_requested() && m_status.state == SigningStatus::State::Working)
         m_token.cancelPending();
     else
         m_cancelTimer.stop();

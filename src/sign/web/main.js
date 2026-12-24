@@ -410,6 +410,8 @@ const failures = {
   unreachable: 'interrupted',
   'not-running': 'appStopped',
   'unsupported-form': 'unsupportedForm',
+  incomplete: 'incomplete',
+  altered: 'altered',
   'write-failed': 'writeFailed',
 };
 
@@ -473,7 +475,7 @@ async function finishSigning() {
     showCopy(signing.result, 'downloadStarted');
     await download();
   } else if (signing?.state === 'failed') {
-    await signingFailed(signing.error);
+    await signingFailed(signing.error, signing.page);
   } else if (signing) {
     await copyIsGone();
   }
@@ -510,18 +512,19 @@ $('cancel').addEventListener('click', async () => {
   }
 });
 
-async function signingFailed(code) {
+/** `page` is the one that could not be drawn reliably, counted from 0. */
+async function signingFailed(code, page) {
   document.title = t('tabSign', { name: pdf.name });
   setStep('review');
   await refresh(); // The app may have fewer certificates now, or be gone.
   signInLapsed = code === 'sign-in-required';
   signAfterwards = code === 'sign-in-required' || code === 'not-running';
-  news = signingNews(code);
+  news = signingNews(code, page);
   renderNextStep();
   $('next-step').focus();
 }
 
-function signingNews(code) {
+function signingNews(code, page) {
   if (code === 'cancelled')
     return { text: t('cancelled'), failed: false };
   if (code === 'sign-in-required')
@@ -531,7 +534,7 @@ function signingNews(code) {
       return NO_NEWS;
     return { text: t(panel.certificates.length > 1 ? 'chooseCertificate' : 'certificateChanged'), failed: true };
   }
-  return { text: t(failures[code] ?? 'internal'), failed: true };
+  return { text: t(failures[code] ?? 'internal', { page: page + 1 }), failed: true };
 }
 
 // --------------------------------------------------------------- The result

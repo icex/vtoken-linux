@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "signer.h"
 
+#include "ambiguity.h"
 #include "app.h"
 #include "logging.h"
+#include "looks.h"
 #include "pdfform.h"
 
 #include <QColor>
@@ -27,6 +29,12 @@ namespace {
 
 using Poppler::FormFieldSignature;
 using Poppler::PDFConverter;
+
+/// To draw all pages. Real documents with hundreds of them take a few seconds.
+constexpr auto LongestLook = std::chrono::minutes(1);
+/// The same after signing. The computer may be busier by then, and the
+/// signature would be lost.
+constexpr auto LongestSecondLook = std::chrono::minutes(5);
 
 /// A file in memory. The signed document never touches a disk before the user
 /// saves it, and nothing is left behind however this process ends.
@@ -252,9 +260,52 @@ bool isListedInForm(const QByteArray &pdf, const SigningJob &job)
     return job.field || listsNewField(pdf);
 }
 
+/// Where the signature can be seen. Somebody may have prepared a field with a
+/// picture, which is gone afterwards even if the signature is invisible.
+std::optional<SignaturePlace> placeOfSignature(const SigningJob &job, const QString &field)
+{
+    if (job.field)
+        return SignaturePlace{job.field->page, job.field->rect, field};
+    if (job.appearance)
+        return SignaturePlace{job.appearance->page, job.appearance->rect, field};
+    return {};
+}
+
+/// Whether nothing has changed but the signature. `before` is how the original
+/// looked before signing.
+bool looksAsBefore(const QByteArray &pdf, const QByteArray &original, const QByteArray &password,
+                   const std::optional<SignaturePlace> &signature, const Looks &before, const std::stop_token &stop)
+{
+    if (const std::optional<std::string> reason = findAmbiguity(pdf)) {
+        qCWarning(signLog, "Other programs could read the signed document in another way: %s", reason->c_str());
+        return false;
+    }
+    const auto look = [&](const QByteArray &version) {
+        return drawPages(version, password, signature, LongestSecondLook, stop);
+    };
+    const std::optional<Looks> after = look(pdf);
+    if (after && after->pages == before.pages)
+        return true;
+    // Poppler remembers what it has chosen instead of missing fonts, and the
+    // text of the signature adds to that. So the document itself may look
+    // different from now on.
+    const std::optional<Looks> now = after ? look(original) : std::nullopt;
+    if (!now) {
+        qCWarning(signLog, "The pages of the signed document could not be drawn in time");
+        return false;
+    }
+    if (now->pages != after->pages) {
+        const auto difference = std::ranges::mismatch(now->pages, after->pages);
+        qCWarning(signLog, "Page %lld of the signed document looks different",
+                  difference.in1 - now->pages.begin() + 1);
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
-std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
+std::variant<SignedPdf, SigningFailure> signPdf(const SigningJob &job, const std::stop_token &stop)
 {
     qCInfo(signLog, "Signing document %d: %s, %s", job.document->id,
            job.field            ? "in an existing field"
@@ -268,12 +319,23 @@ std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
         qCWarning(signLog, "The document can no longer be opened");
         return SigningProblem::Internal;
     }
+    const QString fieldName = job.field ? job.field->name : newFieldName(*document);
+
+    const std::optional<SignaturePlace> place = placeOfSignature(job, fieldName);
+    const std::optional<Looks> before =
+        drawPages(job.document->pdf, job.document->password, place, LongestLook, stop);
+    if (stop.stop_requested())
+        return SigningProblem::Cancelled;
+    if (!before) {
+        qCWarning(signLog, "The pages of the document could not be drawn in time");
+        return SigningProblem::Altered;
+    }
+    if (before->incompletePage)
+        return SigningFailure{SigningProblem::Incomplete, before->incompletePage};
 
     const MemoryFile output;
     PDFConverter::NewSignatureData data;
     describe(job, data);
-
-    const QString fieldName = job.field ? job.field->name : newFieldName(*document);
     data.setFieldPartialName(fieldName);
 
     PORT_SetError(0);
@@ -303,6 +365,8 @@ std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
         qCWarning(signLog, "The document's form does not list the signature; the signed document is discarded");
         return SigningProblem::UnsupportedForm;
     }
+    if (!looksAsBefore(pdf, job.document->pdf, job.document->password, place, *before, stop))
+        return stop.stop_requested() ? SigningProblem::Cancelled : SigningProblem::Altered;
     qCInfo(signLog, "Signed: %lld bytes", qint64(pdf.size()));
     return SignedPdf{pdf, *signature};
 }

@@ -12,6 +12,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <memory>
 
 #include <poppler-qt6.h>
@@ -66,6 +67,21 @@ struct PdfContent {
 /// Prepares Poppler, and NSS for it. Call this first, before there are threads.
 /// Throws std::runtime_error.
 void initialisePoppler();
+
+/// Gets what Poppler complains about on this thread, as long as it exists.
+class PopplerListener
+{
+public:
+    using Function = std::function<void(const QString &complaint)>;
+
+    explicit PopplerListener(const Function &function);
+    ~PopplerListener();
+    PopplerListener(const PopplerListener &) = delete;
+    PopplerListener &operator=(const PopplerListener &) = delete;
+
+private:
+    const Function m_function;
+};
 
 /// Null if this is not a PDF, or so damaged that not a single page can be read.
 /// If the password is missing or wrong, the document is returned locked.

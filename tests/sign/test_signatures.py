@@ -211,6 +211,38 @@ class SignatureTest(SignTest):
                 self.assertEqual((signature["signer"], signature["status"], signature["coversWholeDocument"]),
                                  ("Ioana Popescu: Test", "valid", True))
 
+    def test_pages_on_which_something_is_missing(self):
+        """Nobody should sign what they cannot see, so the app is not even asked."""
+        server = self.open()
+        server.put_document(pdfs.document([Page(), Page(more="/Picture Do")]))
+        self.assertEqual(server.sign().status, 202)
+        self.assertEqual(server.outcome(), {"state": "failed", "error": "incomplete", "page": 1, "result": None})
+        self.assertEqual(self.app("count", "sign"), "0")
+
+    def test_copies_that_look_different(self):
+        """Poppler adds the signature to a list that belongs to both pages, so it would be on both."""
+        original = pdfs.document([Page(), Page()], shared_annotations=True)
+        server = self.open()
+        server.put_document(original)
+        self.assertEqual(server.sign(appearance=APPEARANCE).status, 202)
+        self.assertEqual(server.outcome(), {"state": "failed", "error": "altered", "page": None, "result": None})
+        self.assertEqual(server.request("GET", "/api/result").error, (404, "no-result"))
+        # As long as nobody can see it, it can be on as many pages as it wants.
+        self.assertTrue(self.sign(server).startswith(original))
+
+    def test_missing_fonts(self):
+        """Poppler remembers what it has chosen for them. That can change what
+        it chooses for others, so the document may look different the next time."""
+        def font(flags):
+            return ("<< /Type /Font /Subtype /TrueType /BaseFont /Missing /Encoding /WinAnsiEncoding /FontDescriptor "
+                    f"<< /Type /FontDescriptor /FontName /Missing /Flags {flags} >> >>")
+        ordinary, bold = 32, 32 | 1 << 18
+        page = Page(more="BT /A 30 Tf 50 300 Td (First) Tj /B 30 Tf 0 50 Td (Second) Tj ET",
+                    fonts=f"/A {font(bold)} /B {font(ordinary)}")
+        server = self.open()
+        server.put_document(pdfs.document([page]))
+        self.sign(server, appearance=APPEARANCE)
+
     def test_documents_that_need_care(self):
         for name, original, password in (
                 ("linearized", pdfs.linearized(pdfs.document()), None),
@@ -262,7 +294,7 @@ class SignatureTest(SignTest):
         for document in (0, server.state["document"]["id"] + 1):
             self.assertEqual(server.sign(document=document).error, (409, "other-document"))
         self.assertEqual(server.request("POST", "/api/sign", b"{").error, (400, "bad-request"))
-        self.assertEqual(server.get("/api/sign"), {"state": "idle", "error": None, "result": None})
+        self.assertEqual(server.get("/api/sign"), {"state": "idle", "error": None, "page": None, "result": None})
         self.assertEqual(self.app("count", "sign"), "0")
 
 

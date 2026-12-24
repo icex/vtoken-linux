@@ -1,16 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-add_executable(sign-parts test_parts.cpp)
-target_link_libraries(sign-parts PRIVATE vtoken-sign-parts Qt6::Test)
-add_test(NAME sign-parts COMMAND sign-parts)
-
-add_executable(sign-structure test_structure.cpp)
-target_link_libraries(sign-structure PRIVATE vtoken-sign-parts Qt6::Test)
-add_test(NAME sign-structure COMMAND sign-structure)
-
-add_executable(sign-ambiguity test_ambiguity.cpp)
-target_link_libraries(sign-ambiguity PRIVATE vtoken-sign-parts Qt6::Test)
-add_test(NAME sign-ambiguity COMMAND sign-ambiguity)
+foreach(part parts structure ambiguity looks)
+    add_executable(sign-${part} test_${part}.cpp)
+    target_link_libraries(sign-${part} PRIVATE vtoken-sign-parts Qt6::Test)
+    add_test(NAME sign-${part} COMMAND sign-${part})
+endforeach()
 
 # These run the program with the real module and a fake app.
 if(NOT TARGET vtoken-pkcs11)
