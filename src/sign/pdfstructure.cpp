@@ -607,6 +607,9 @@ QByteArray PdfStructure::readStream(const Object &object) const
         return resolved.items.empty() ? PdfValue() : resolve(resolved.items.front());
     };
 
+    // Some programs take the short names, too, or look for another file.
+    if (object.value.hasKey("F") || object.value.hasKey("DP") || onlyOne(object.value["DecodeParms"]).hasKey("BPC"))
+        throw UnreadablePdf("a stream with keys that programs understand in different ways");
     QByteArrayView data = streamData(object);
     QByteArray decrypted;
     if (m_cipher) {

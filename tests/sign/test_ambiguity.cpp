@@ -79,13 +79,13 @@ QByteArray withLayeredPage(const QByteArray &layer, const QByteArray &part = "/R
 /// with this list of objects and their positions. The index says at which
 /// places of the list they are.
 QByteArray packed(const QByteArray &list, const QByteArray &objects = Pages + ' ' + FirstPage, int placeOfPages = 0,
-                  int placeOfPage = 1)
+                  int placeOfPage = 1, const QByteArray &keys = {})
 {
     Builder builder;
     builder.add(1, Catalog);
     builder.add(4, streamOf("0 0 9 9 re f"));
     builder.add(7, streamOf(list + objects, "/Type /ObjStm /N " + number(list.trimmed().split(' ').size() / 2)
-                                                + " /First " + number(list.size())));
+                                                + " /First " + number(list.size()) + ' ' + keys));
     builder.addTableStream(1, {{1, builder.positions[1], 0}, {2, 7, placeOfPages}, {2, 7, placeOfPage},
                                {1, builder.positions[4], 0}, {0, 0, 0}, {0, 0, 0}, {1, builder.positions[7], 0}});
     return builder.pdf;
@@ -332,6 +332,11 @@ void TestAmbiguity::ambiguous_data()
     row("one in another") << packed("2 0 3 42 8 51 ");
     row("the wrong way round") << packed("3 42 2 0 ", Pages + ' ' + FirstPage, 1, 0);
     row("an object in the list") << changed("/First 14", "/First 0 ", packed("8 0 2 14 3 56 ", Pages + ' ' + FirstPage, 1, 2));
+    row("a packet with a short key")
+        << packed("2 0 3 42 ", Pages + ' ' + FirstPage, 0, 1, "/DP << /Predictor 12 /Columns 4 >>");
+    row("a packet in another file") << packed("2 0 3 42 ", Pages + ' ' + FirstPage, 0, 1, "/F (packet)");
+    row("an index with a short key")
+        << changed("/Index [1 7]", "/DP << /Predictor 12 /Columns 4 >> /Index [1 7]", stream);
     row("a damaged object in a stream") << packed("2 0 3 42 8 122 ", Pages + ' ' + FirstPage + " (");
 
     // Older objects that nobody finds as long as the newest index says that
