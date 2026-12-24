@@ -15,15 +15,16 @@ struct Target {
     QString id;   ///< for the command line
     QString name; ///< of the browser, or of all the browsers that share the databases
     QStringList paths; ///< of the NSS databases
+    QString module;    ///< the file that this browser gets
 };
 
 QList<Target> targets();
 
-/// A browser that has run here and cannot load our module, because it was
-/// installed with Flatpak or Snap.
+/// A browser that has run here and cannot reach the app, because Flatpak keeps it
+/// from doing so.
 struct SandboxedBrowser {
     QString name;
-    QString system; ///< "Flatpak" or "Snap"
+    QString system; ///< "Flatpak"
 };
 QList<SandboxedBrowser> sandboxedBrowsers();
 
@@ -39,5 +40,8 @@ enum class Change {
 /// Changes every path of the target and checks the result. Does as much as
 /// possible before it throws Failure. False if something was left alone.
 bool apply(Change change, const Target &target);
+
+/// Brings the copies of the module that browsers have to this version.
+void updateCopies();
 
 } // namespace vtoken::setup

@@ -33,7 +33,7 @@ QString quoted(QString path)
 QString execLine()
 {
     static const QRegularExpression unusual(QStringLiteral("[^\\w/.+-]"));
-    const QString program = paths::program(QStringLiteral("vtoken"));
+    const QString program = paths::launcher();
     return QStringLiteral("Exec=%1 --background").arg(program.contains(unusual) ? quoted(program) : program);
 }
 
@@ -66,7 +66,7 @@ bool isOn()
 
 void turnOn()
 {
-    const QString program = paths::program(QStringLiteral("vtoken"));
+    const QString program = paths::launcher();
     if (!QFile::exists(program))
         throw Failure(QStringLiteral("%1 is missing. Install vTOKEN again.").arg(program));
     makeDirectory(QFileInfo(desktopFile()).path());
@@ -85,7 +85,7 @@ bool turnOff()
     QFile file(desktopFile());
     if (!file.exists())
         return true;
-    if (compare(startedProgram(), paths::program(QStringLiteral("vtoken"))) == State::OtherInstallation)
+    if (compare(startedProgram(), paths::launcher()) == State::OtherInstallation)
         return false;
     if (!file.remove())
         throw Failure(QStringLiteral("Cannot remove %1: %2").arg(file.fileName(), file.errorString()));

@@ -168,6 +168,17 @@ private Q_SLOTS:
         QVERIFY(KeychainStore().isEmpty());
     }
 
+    /// Seen with KWallet 6.24: no error, but nothing else either.
+    void nothingFromIt()
+    {
+        KeychainStore store;
+        store.save(secret(""));
+        QTRY_COMPARE(content().error, QKeychain::NoError);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"it does not give it to us"_s));
+        QCOMPARE(load(store), "");
+        QVERIFY(!store.isEmpty()); // the next start may have more luck
+    }
+
     void nobodyWaitsAnyMore()
     {
         KeychainStore store;

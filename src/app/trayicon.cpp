@@ -7,6 +7,7 @@
 
 #include <KLocalizedString>
 #include <KStatusNotifierItem>
+#include <KWindowSystem>
 
 #include <QEvent>
 #include <QMenu>
@@ -36,7 +37,7 @@ TrayIcon::TrayIcon(const Agent &agent, const SetupTool &setup, QObject *parent)
     m_signOut = add("signOut", "system-log-out", &TrayIcon::signOutRequested);
     menu->addSeparator();
     m_signPdf = add("signPdf", "document-sign", &TrayIcon::signPdfRequested);
-    m_connectBrowsers = add("connectBrowsers", "network-connect", &TrayIcon::connectBrowsersRequested);
+    m_connectBrowsers = add("connectBrowsers", "applications-internet", &TrayIcon::connectBrowsersRequested);
     m_autostart = menu->addAction(QString());
     m_autostart->setObjectName(QStringLiteral("autostart"));
     m_autostart->setCheckable(true);
@@ -55,6 +56,14 @@ TrayIcon::TrayIcon(const Agent &agent, const SetupTool &setup, QObject *parent)
     m_item->setStandardActionsEnabled(false); // its "Quit" would not ask about signing out
     m_item->setContextMenu(menu);
     m_item->setIsMenu(true); // a left click opens the menu, too
+    // Plasma 5 does not know that and tells us about the click. We can only open the menu
+    // on X11, because Wayland does not let a program show one without a window.
+    connect(m_item, &KStatusNotifierItem::activateRequested, this, [this, menu](bool, const QPoint &position) {
+        if (KWindowSystem::isPlatformX11())
+            menu->popup(position);
+        else
+            Q_EMIT windowRequested();
+    });
 
     connect(&m_agent, &Agent::loginChanged, this, &TrayIcon::updateEverything);
     connect(&m_agent, &Agent::promptChanged, this, &TrayIcon::updateEverything);

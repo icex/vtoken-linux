@@ -15,7 +15,7 @@ namespace {
 enum Kind { Program, Browser, FirefoxFamily, FirefoxFamilyMail };
 
 struct KnownProgram {
-    const char *fileName;    // how it starts
+    const char *fileName;    // how it starts; for browsers from Snap also the name of the snap
     const char *name;
     const char *desktopFile; // tells which icon it has
     Kind kind;
@@ -39,7 +39,8 @@ constexpr KnownProgram knownPrograms[] = {
     {"vtoken-sign", "vTOKEN", "vtoken", Program},
 };
 
-QString fileName(pid_t pid)
+/// Its path, or only its name if the path is hidden.
+QString executableOf(pid_t pid)
 {
     const QString process = QStringLiteral("/proc/%1/").arg(pid);
     QString path = QFile::symLinkTarget(process + QStringLiteral("exe"));
@@ -53,33 +54,57 @@ QString fileName(pid_t pid)
     const QLatin1StringView deleted(" (deleted)");
     if (path.endsWith(deleted))
         path.chop(deleted.size());
-    return path.section(u'/', -1);
+    return path;
 }
 
-QString iconOf(const char *desktopFile)
+/// The file name or, for a program from Snap, the name of the snap: Chromium's file
+/// is called "chrome" there.
+QString identifyingName(const QString &executable)
 {
-    const QString path = QStandardPaths::locate(QStandardPaths::ApplicationsLocation,
-                                                QLatin1StringView(desktopFile) + QStringLiteral(".desktop"));
-    return path.isEmpty() ? QString() : KDesktopFile(path).readIcon();
+    for (const auto mountPoint : {QLatin1StringView("/snap/"), QLatin1StringView("/var/lib/snapd/snap/")}) {
+        if (executable.startsWith(mountPoint))
+            return executable.sliced(mountPoint.size()).section(u'/', 0, 0);
+    }
+    return executable.section(u'/', -1);
+}
+
+QString iconOf(const KnownProgram &program)
+{
+    // Snap has a naming scheme of its own.
+    const QString snap = QStringLiteral("%1_%1").arg(QLatin1StringView(program.fileName));
+    for (const QString &name : {QString(QLatin1StringView(program.desktopFile)), snap}) {
+        const QString path =
+            QStandardPaths::locate(QStandardPaths::ApplicationsLocation, name + QStringLiteral(".desktop"));
+        if (!path.isEmpty())
+            return KDesktopFile(path).readIcon();
+    }
+    return {};
 }
 
 } // namespace
 
 Requester identifyRequester(pid_t pid)
 {
-    const QString file = fileName(pid);
+    Requester requester = describeProgram(executableOf(pid));
+    if (requester.name.isEmpty())
+        requester.name = QStringLiteral("PID %1").arg(pid);
+    return requester;
+}
+
+Requester describeProgram(const QString &executable)
+{
+    const QString file = identifyingName(executable);
     for (const KnownProgram &program : knownPrograms) {
         if (!file.startsWith(QLatin1StringView(program.fileName)))
             continue;
         return {
             .name = QLatin1StringView(program.name),
-            .icon = iconOf(program.desktopFile),
+            .icon = iconOf(program),
             .isBrowser = program.kind == Browser || program.kind == FirefoxFamily,
             .isFirefoxFamily = program.kind == FirefoxFamily || program.kind == FirefoxFamilyMail,
         };
     }
-    const QString name = displayText(file);
-    return {.name = name.isEmpty() ? QStringLiteral("PID %1").arg(pid) : name};
+    return {.name = displayText(file)};
 }
 
 } // namespace vtoken

@@ -38,8 +38,8 @@ if(BUILD_TESTING)
 endif()
 foreach(module StatusNotifierItem Notifications I18n CoreAddons Config DBusAddons
                WidgetsAddons WindowSystem IconThemes ColorScheme GuiAddons)
-    # 6.14 has KStatusNotifierItem::setIsMenu(): a left click opens the menu.
-    find_package(KF6${module} 6.14 REQUIRED)
+    # 6.19 has KWaylandExtras::xdgActivationToken(): browsers may come to the front.
+    find_package(KF6${module} 6.19 REQUIRED)
 endforeach()
 find_package(Qt6Keychain REQUIRED)
 find_package(Gettext REQUIRED)

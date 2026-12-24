@@ -10,9 +10,18 @@
 
 #include <p11-kit/pkcs11.h>
 
+/* p11-kit 0.25.3, which is in Ubuntu 24.04, does not have these names yet. */
+#ifndef CK_CERTIFICATE_CATEGORY_TOKEN_USER
+#define CK_CERTIFICATE_CATEGORY_TOKEN_USER 1UL
+#define CK_CERTIFICATE_CATEGORY_AUTHORITY 2UL
+#endif
+#ifndef CKR_TOKEN_RESOURCE_EXCEEDED
+#define CKR_TOKEN_RESOURCE_EXCEEDED 0x201UL
+#endif
+
 struct certificate {
     struct blob id, label, value, issuer, serial, subject, start_date, end_date;
-    CK_CERTIFICATE_CATEGORY category;
+    CK_ULONG category; /* one of CK_CERTIFICATE_CATEGORY_… */
     /* Only with a private key. */
     struct blob modulus, exponent;
     CK_ULONG modulus_bits;

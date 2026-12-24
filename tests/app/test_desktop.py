@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Whether the windows really get in front of other programs, which only KWin
-can say. Runs itself in a desktop of its own.
+"""What it takes a desktop to see: whether the windows really get in front of other
+programs, and whether their colours follow a desktop that is not KDE's. Runs itself
+in a desktop of its own.
 
-    test_focus.py PATH/TO/private-session.sh PATH/TO/vtoken-fake PATH/TO/otherprogram
+    test_desktop.py PATH/TO/private-session.sh PATH/TO/vtoken-fake PATH/TO/otherprogram
 
 Exits with 77 if KWin is not installed.
 """
@@ -24,14 +25,14 @@ import dbus.service
 from runningprogram import RunningProgram, call, end, install_setup, wait_for
 
 OTHER = "Other program"
-POPUP = "Paperless vToken: authorization code"
+POPUP = "vTOKEN: code"
 SIGN_IN = "Paperless vToken"
 
 
 class KWin(dbus.service.Object):
     """Runs scripts in KWin. In them, report(value) sends something here."""
 
-    NAME = "local.vtoken.focustest"
+    NAME = "local.vtoken.desktoptest"
 
     def __init__(self, bus):
         super().__init__(bus, "/", dbus.service.BusName(self.NAME, bus))
@@ -87,17 +88,83 @@ class KWin(dbus.service.Object):
         return wait_for(lambda: (window := self.window(caption)) and window["active"] and window, f"{caption} to be active")
 
 
-class FocusTest(unittest.TestCase):
+class Portal(dbus.service.Object):
+    """Tells programs outside of Plasma whether the user wants light or dark windows."""
+
+    NAME = "org.freedesktop.portal.Desktop"
+    SETTINGS = "org.freedesktop.portal.Settings"
+    SETTING = ("org.freedesktop.appearance", "color-scheme")
+
+    def __init__(self, bus, colors):
+        self._colors = colors
+        super().__init__(bus, "/org/freedesktop/portal/desktop",
+                         dbus.service.BusName(self.NAME, bus, replace_existing=True, do_not_queue=True))
+
+    def _value(self):
+        return dbus.UInt32({"light": 0, "dark": 1}[self._colors], variant_level=1)
+
+    @dbus.service.method(SETTINGS, in_signature="as", out_signature="a{sa{sv}}")
+    def ReadAll(self, namespaces):
+        namespace, key = self.SETTING
+        return {namespace: {key: self._value()}}
+
+    @dbus.service.signal(SETTINGS, signature="ssv")
+    def SettingChanged(self, namespace, key, value):
+        pass
+
+    def change(self, colors):
+        self._colors = colors
+        self.SettingChanged(*self.SETTING, self._value())
+
+
+class DesktopTest(unittest.TestCase):
     def setUp(self):
+        self.bus = dbus.SessionBus()
+
+    def start(self, **extra_env):
         directory = tempfile.TemporaryDirectory(prefix="vtoken-")
         self.addCleanup(directory.cleanup)
         prefix = pathlib.Path(directory.name) / "prefix"
         install_setup(prefix)
         env = os.environ | {"VTOKEN_PREFIX": str(prefix), "LC_ALL": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
-        bus = dbus.SessionBus()
-        self.program = RunningProgram([PROGRAM, "--background"], env, bus)
+        self.program = RunningProgram([PROGRAM, "--background"], env | extra_env, self.bus)
         self.addCleanup(end, self.program.process)
-        self.kwin = KWin(bus)
+
+
+class ColorTest(DesktopTest):
+    def test_the_colors_follow_gnome(self):
+        portal = Portal(self.bus, "dark")
+        self.addCleanup(portal.remove_from_connection)
+        # Qt's own theme for GNOME, as in the packages, even if there is a plugin with GTK's.
+        self.start(XDG_CURRENT_DESKTOP="GNOME", QT_QPA_PLATFORMTHEME="gnome")
+        for colors in ("dark", "light", "dark"):
+            portal.change(colors)
+            wait_for(lambda: list(self.program.tell("colors")) == [colors, colors], f"{colors} windows")
+
+
+class BrowserTest(DesktopTest):
+    def test_the_browser_may_come_to_the_front(self):
+        """It takes a token for that, which only the window with the focus can get."""
+        with tempfile.TemporaryDirectory(prefix="vtoken-") as directory:
+            browser = pathlib.Path(directory) / "xdg-open"
+            browser.write_text('#!/bin/sh\necho "$1 $XDG_ACTIVATION_TOKEN" >"$0.new" && mv "$0.new" "$0.called"\n')
+            browser.chmod(0o755)
+            self.start(PATH=f"{directory}:{os.environ['PATH']}")
+            kwin = KWin(self.bus)
+            self.addCleanup(kwin.remove_from_connection)
+            self.program.tell("needSignIn", "Brave", False)
+            kwin.wait_until_active(SIGN_IN)
+            self.program.tell("openUrl", "https://example.invalid/approve?c=1&d=2")
+            called = browser.with_suffix(".called")
+            wait_for(called.exists, "the browser")
+            self.assertRegex(called.read_text(), r"^https://example\.invalid/approve\?c=1&d=2 \S+\n$")
+
+
+class FocusTest(DesktopTest):
+    def setUp(self):
+        super().setUp()
+        self.start()
+        self.kwin = KWin(self.bus)
         self.addCleanup(self.kwin.remove_from_connection)
         other = subprocess.Popen([OTHER_PROGRAM])
         self.addCleanup(end, other)
@@ -140,6 +207,11 @@ class FocusTest(unittest.TestCase):
         self.kwin.unload(older)
         self.program.tell("askForCode", dbus.UInt64(1))
         self.assertEqual(self.kwin.next_report(), POPUP)
+
+    def test_the_tray_icon_brings_the_window(self):
+        """Where a click does not open the menu, as in Plasma 5."""
+        self.program.click_tray_icon()
+        self.kwin.wait_until_active(SIGN_IN)
 
     def test_the_sign_in_window_comes_to_the_front(self):
         for _ in range(2):  # when it appears, and when it is already there, but behind the other window

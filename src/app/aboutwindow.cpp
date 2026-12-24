@@ -2,8 +2,8 @@
 #include "aboutwindow.h"
 
 #include "contentsize.h"
-#include "dialogs.h"
 #include "links.h"
+#include "openpage.h"
 #include "vtoken_config.h"
 #include "widgets.h"
 

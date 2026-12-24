@@ -51,6 +51,10 @@ class SetupTest(unittest.TestCase):
     def setup(self, *arguments):
         return self.home.run(self.prefix / "bin/vtoken-setup", *arguments)
 
+    def make_new_version(self):
+        """Another file that can be loaded as well: what follows the last section is ignored."""
+        self.module.write_bytes(self.module.read_bytes() + b"new")
+
     def succeed(self, *arguments):
         result = self.setup(*arguments)
         self.assertEqual((result.returncode, result.stderr), (0, ""), result.stdout)
@@ -109,6 +113,14 @@ class SetupTest(unittest.TestCase):
             self.make_database(root / path)
         for path in unused:
             self.home.write(root / path / "times.json", "{}")
+
+    def run_chromium(self, folder):
+        """Leaves behind what a browser based on Chromium does when it runs for the first time."""
+        self.home.write(self.home.config / folder / "Local State", "{}")
+
+    def run_flatpak(self, name):
+        """The same for a browser from Flatpak."""
+        (self.home.path / ".var/app" / name / "cache").mkdir(parents=True)
 
     # Where the Chromium family keeps its certificates
 
@@ -373,14 +385,221 @@ class SetupTest(unittest.TestCase):
         (self.home.path / ".mozilla").symlink_to(new.parent)
         self.assertEqual(self.targets()["firefox"]["paths"], [str(new / "a1.default-release")])
 
-    # Browsers from Flatpak and Snap
+    # Browsers from Snap, which get a copy of the module
+
+    def make_firefox_snap(self, *used):
+        """Returns its folder that stays the same after an update."""
+        common = self.home.path / "snap/firefox/common"
+        self.make_firefox(common / ".mozilla/firefox", *used)
+        return common
+
+    def test_firefox_from_snap(self):
+        common = self.make_firefox_snap("a1.default", "b2.work")
+        copy = common / "vtoken/libvtoken-pkcs11.so"
+        target = self.targets()["firefox-snap"]
+        profiles = [common / ".mozilla/firefox/a1.default", common / ".mozilla/firefox/b2.work"]
+        self.assertEqual((target["name"], target["paths"]), ("Firefox (Snap)", [str(path) for path in profiles]))
+        self.assertNotIn("firefox", self.targets())
+        self.assertFalse(copy.exists(), "asking for the status must not create anything")
+
+        for _ in range(2):
+            self.succeed("connect", "firefox-snap")
+            self.assertState("firefox-snap", connected=True)
+            self.assertEqual(copy.read_bytes(), self.module.read_bytes())
+            for profile in profiles:
+                self.assertEqual(self.loaded_modules(profile)[MODULE_NAME], str(copy))
+        for _ in range(2):
+            self.succeed("disconnect", "firefox-snap")
+            self.assertState("firefox-snap")
+            self.assertFalse(copy.parent.exists())
+            self.assertNotIn(MODULE_NAME, self.loaded_modules(profiles[0]))
+        self.assertTrue(common.exists())
+
+    def test_firefox_from_snap_that_has_not_run(self):
+        (self.home.path / "snap/firefox/common").mkdir(parents=True)
+        self.assertEqual(self.targets().keys(), {"chromium"})
+
+    def test_chromium_from_snap(self):
+        """Its home is in the folder of one version; an update makes a new one from it."""
+        snap = self.home.path / "snap/chromium"
+        (snap / "3390").mkdir(parents=True)
+        self.assertEqual(self.targets(), {}, "without the link there would be a directory in its place")
+        (snap / "current").symlink_to("3390")
+        self.assertEqual(self.targets().keys(), {"chromium-snap"})
+        self.succeed("connect", "--all")
+        database = snap / "3390/.local/share/pki/nssdb"
+        copy = snap / "common/vtoken/libvtoken-pkcs11.so"
+        self.assertEqual(self.loaded_modules(database)[MODULE_NAME], str(copy))
+        self.assertFalse(self.current.exists())
+
+        shutil.copytree(snap / "3390", snap / "3391")
+        (snap / "current").unlink()
+        (snap / "current").symlink_to("3391")
+        self.assertState("chromium-snap", connected=True)
+
+        self.make_database(snap / "3391/.pki/nssdb")
+        self.assertState("chromium-snap")
+        self.succeed("connect", "chromium-snap")
+        self.assertEqual(self.loaded_modules(snap / "current/.pki/nssdb")[MODULE_NAME], str(copy))
+
+    def test_chromium_from_snap_besides_another(self):
+        (self.home.path / "snap/chromium/3390").mkdir(parents=True)
+        (self.home.path / "snap/chromium/current").symlink_to("3390")
+        self.run_chromium("BraveSoftware/Brave-Browser")
+        self.assertEqual({id: target["name"] for id, target in self.targets().items()},
+                         {"chromium": "Brave", "chromium-snap": "Chromium (Snap)"})
+        self.succeed("connect", "--all")
+        self.assertEqual(self.loaded_modules(self.current)[MODULE_NAME], str(self.module))
+
+    def test_copies_follow_the_installed_version(self):
+        common = self.make_firefox_snap("a1.default")
+        copy = common / "vtoken/libvtoken-pkcs11.so"
+        before = self.home.snapshot()
+        self.assertEqual(self.succeed("update"), "")
+        self.assertEqual(self.home.changes_since(before), set())
+
+        self.succeed("connect", "firefox-snap")
+        mapped = copy.stat().st_ino  # by a browser that is running
+        self.make_new_version()
+        before = self.home.snapshot()
+        self.assertEqual(self.succeed("update"), "")
+        self.assertEqual(self.home.changes_since(before), {copy})
+        self.assertEqual(copy.read_bytes(), self.module.read_bytes())
+        self.assertNotEqual(copy.stat().st_ino, mapped)
+        self.assertState("firefox-snap", connected=True)
+
+    def test_copy_that_is_gone(self):
+        common = self.make_firefox_snap("a1.default")
+        self.succeed("connect", "firefox-snap")
+        shutil.rmtree(common / "vtoken")
+        self.assertState("firefox-snap", outdated=True)
+        self.succeed("update")
+        self.assertState("firefox-snap", outdated=True)
+        self.succeed("connect", "firefox-snap")
+        self.assertState("firefox-snap", connected=True)
+
+    # What such a browser could do to us if somebody had taken it over
+
+    def test_modutil_does_not_load_the_copy(self):
+        """It is not confined, and the browser could have changed the copy."""
+        self.make_firefox_snap("a1.default")
+        fake, log = self.home.path / "fake/modutil", self.home.path / "modutil.log"
+        self.home.write(fake, f'#!/bin/sh\necho "$@" >> "{log}"\nexec "{shutil.which("modutil")}" "$@"\n', 0o755)
+        self.home.env["PATH"] = f"{fake.parent}:{self.home.env['PATH']}"
+        self.succeed("connect", "firefox-snap")
+        self.assertIn(str(self.module), log.read_text())
+        self.assertNotIn("/snap/", log.read_text())
+
+    def test_links_in_the_folder_of_a_snap(self):
+        """We neither read nor change what they lead to."""
+        profile, copy = ".mozilla/firefox/a1.default", "vtoken/libvtoken-pkcs11.so"
+        outside = self.home.path / "outside"
+        for number, (link, target) in enumerate({
+            f"{profile}/pkcs11.txt": "secret",
+            f"{profile}/pkcs11.txt.before-vtoken": "new",
+            profile: "profile",
+            ".mozilla": "mozilla",
+            "vtoken": "directory",
+            copy: "directory/libvtoken-pkcs11.so",
+        }.items()):
+            with self.subTest(link=link):
+                shutil.rmtree(self.home.path / "snap", ignore_errors=True)
+                shutil.rmtree(outside, ignore_errors=True)
+                common = self.make_firefox_snap("a1.default")
+                self.make_database(outside / "profile", extra="# the secret\n")
+                self.make_firefox(outside / "mozilla/firefox", "a1.default")
+                for name in ("secret", "directory/libvtoken-pkcs11.so"):
+                    self.home.write(outside / name, "library=\nname=the secret\n\n")
+                before = self.home.snapshot()
+                if (common / link).is_dir():
+                    shutil.rmtree(common / link)
+                (common / link).unlink(missing_ok=True)
+                (common / link).parent.mkdir(exist_ok=True)
+                (common / link).symlink_to(outside / target)
+
+                for command in ("connect", "update", "disconnect"):
+                    self.setup(command, *([] if command == "update" else ["--all"]))
+                    changes = {path for path in self.home.changes_since(before) if outside in [path, *path.parents]}
+                    self.assertEqual(changes, set(), command)
+                    for path in (path for path in common.rglob("*") if path.is_file() and not path.is_symlink()):
+                        self.assertNotIn(b"the secret", path.read_bytes(), f"{command}: {path}")
+
+    def test_profiles_outside_of_the_folder_of_a_snap(self):
+        """The browser can name any directory in its profiles.ini."""
+        outside = self.home.path / "outside"
+        self.make_firefox_snap("a1.default", str(outside), "../../../../../elsewhere")
+        self.assertTrue((self.home.path / "elsewhere/cert9.db").exists())
+        self.assertEqual(self.targets()["firefox-snap"]["paths"],
+                         [str(self.home.path / "snap/firefox/common/.mozilla/firefox/a1.default")])
+
+    def test_pipe_in_the_folder_of_a_snap(self):
+        modules = self.make_firefox_snap("a1.default") / ".mozilla/firefox/a1.default/pkcs11.txt"
+        modules.unlink()
+        os.mkfifo(modules)
+        self.assertState("firefox-snap")
+
+    # An AppImage, which is mounted somewhere else each time
+
+    def mount_app_image(self):
+        """Returns the file that would be mounted. From now on vtoken-setup runs from inside."""
+        image = self.home.write(self.home.path / "Aplicații/vTOKEN.AppImage", "", 0o755)
+        mount_point = self.home.path / "mounted"
+        self.prefix = mount_point / "usr"
+        self.module = self.install(self.prefix)
+        self.home.env |= {"APPDIR": str(mount_point), "APPIMAGE": str(image)}
+        return image
+
+    def test_app_image_leaves_a_copy_of_the_module(self):
+        self.mount_app_image()
+        firefox = self.home.path / ".mozilla/firefox"
+        self.make_firefox(firefox, "a1.default")
+        copy = self.home.data / "vtoken/libvtoken-pkcs11.so"
+        self.succeed("connect", "--all")
+        for database in (self.current, firefox / "a1.default"):
+            self.assertEqual(self.loaded_modules(database)[MODULE_NAME], str(copy))
+
+        self.succeed("disconnect", "firefox")
+        self.assertState("chromium", connected=True)
+        self.assertTrue(copy.exists(), "the other browser still uses it")
+        self.home.write(copy.with_name("certificates.json"), "{}")
+        self.succeed("disconnect", "chromium")
+        self.assertEqual([path.name for path in copy.parent.iterdir()], ["certificates.json"])
+
+    def test_app_image_starts_at_login(self):
+        image = self.mount_app_image()
+        entry = self.home.config / "autostart/vtoken.desktop"
+        self.succeed("autostart", "on")
+        self.assertTrue(self.status()["autostart"])
+        file = GLib.KeyFile()
+        file.load_from_file(str(entry), GLib.KeyFileFlags.NONE)
+        command = GLib.shell_parse_argv(file.get_string("Desktop Entry", "Exec"))[1]
+        self.assertEqual(command, [str(image), "--background"])
+        self.succeed("autostart", "off")
+        self.assertFalse(entry.exists())
+
+    def test_started_from_another_app_image(self):
+        """A terminal, for example. Its variables are not about us."""
+        other = self.home.path / "mounted"
+        other.mkdir()
+        for mount_point in (other, self.home.path / "gone", ""):
+            self.home.env |= {"APPDIR": str(mount_point), "APPIMAGE": "/opt/Terminal.AppImage"}
+            with self.subTest(mount_point=mount_point):
+                self.succeed("connect", "chromium")
+                self.assertEqual(self.loaded_modules(self.current)[MODULE_NAME], str(self.module))
+                self.succeed("autostart", "on")
+                self.assertIn(str(self.prefix), (self.home.config / "autostart/vtoken.desktop").read_text())
+
+    # Browsers from Flatpak
 
     def test_only_a_sandboxed_browser(self):
+        # Plasma puts its browser integration there for each browser that it knows
+        (self.home.path / ".var/app/com.brave.Browser/config").mkdir(parents=True)
+        (self.home.path / ".var/app/org.mozilla.firefox/.mozilla").mkdir(parents=True)
         self.assertEqual(self.status()["sandboxed"], [])
-        (self.home.path / ".var/app/com.brave.Browser").mkdir(parents=True)
-        (self.home.path / "snap/firefox").mkdir(parents=True)
+        self.run_flatpak("com.brave.Browser")
+        self.run_flatpak("org.mozilla.firefox")
         self.assertEqual(self.status()["sandboxed"],
-                         [{"name": "Brave", "system": "Flatpak"}, {"name": "Firefox", "system": "Snap"}])
+                         [{"name": "Brave", "system": "Flatpak"}, {"name": "Firefox", "system": "Flatpak"}])
         self.assertIn("Brave from Flatpak cannot be connected.", self.succeed("status"))
         self.assertEqual(self.targets(), {})
         self.succeed("connect", "--all")
@@ -389,11 +608,13 @@ class SetupTest(unittest.TestCase):
 
     def test_sandboxed_browser_besides_another(self):
         self.succeed("connect", "chromium")
-        (self.home.path / ".var/app/com.brave.Browser").mkdir(parents=True)
+        self.run_flatpak("com.brave.Browser")
         self.assertState("chromium", connected=True)  # or nobody could disconnect it any more
         self.succeed("disconnect", "chromium")
         self.assertEqual(self.targets(), {})
-        (self.home.config / "chromium").mkdir()
+        (self.home.config / "google-chrome/NativeMessagingHosts").mkdir(parents=True)  # from another program
+        self.assertEqual(self.targets(), {})
+        self.run_chromium("chromium")
         self.assertEqual(self.targets()["chromium"]["name"], "Chromium")
 
     # Start at login
@@ -439,7 +660,7 @@ class SetupTest(unittest.TestCase):
 
     def test_disconnecting_all_leaves_another_installation_alone(self):
         """uninstall.sh does it, and the user may have moved on to the package."""
-        (self.home.config / "chromium").mkdir()
+        self.run_chromium("chromium")
         firefox = self.home.path / ".mozilla/firefox"
         self.make_firefox(firefox, "a1.one", "b2.two")
         self.succeed("connect", "firefox")
@@ -460,7 +681,7 @@ class SetupTest(unittest.TestCase):
         self.assertNothingIsConnected()
 
     def test_disconnecting_all_removes_what_an_installation_that_is_gone_has_left(self):
-        (self.home.config / "chromium").mkdir()
+        self.run_chromium("chromium")
         shutil.rmtree(self.install_another())
         self.assertState("chromium", outdated=True)
         self.succeed("disconnect", "--all")
@@ -476,10 +697,10 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((status["module"], status["moduleExists"], status["autostart"]),
                          (str(self.module), True, False))
         self.assertEqual(status["targets"], [{
-            "id": "chromium", "name": "Brave, Chromium", "paths": [str(self.current)],
+            "id": "chromium", "name": "Brave, Chrome, Chromium", "paths": [str(self.current)],
             "connected": False, "outdated": False,
         }])
-        self.assertIn("Brave, Chromium: not connected", self.succeed("status"))
+        self.assertIn("Brave, Chrome, Chromium: not connected", self.succeed("status"))
 
     def test_wrong_usage(self):
         before = self.home.snapshot()

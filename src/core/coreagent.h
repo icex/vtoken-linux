@@ -12,6 +12,9 @@
 #include "wallet.h"
 #include "websign.h"
 
+#include <memory>
+#include <vector>
+
 namespace vtoken {
 
 /// Puts the parts of the core together. Only here does one part learn what
@@ -44,9 +47,12 @@ public:
 
 private:
     void handle(Caller *caller, quint16 type, const QByteArray &payload);
+    void serve(SocketServer &socket);
+    void listenForSnaps();
     void keepSession();
     void endSession();
 
+    const CoreOptions m_options;
     // Destroyed from the last to the first, so each may use those before it.
     Settings m_settings;
     const std::unique_ptr<SessionStore> m_store;
@@ -54,6 +60,7 @@ private:
     Wallet m_wallet;
     SignIn m_signIn;
     SocketServer m_socket;
+    std::vector<std::unique_ptr<SocketServer>> m_snapSockets;
     SigningQueue m_queue;
     Visitors m_visitors;
     std::unique_ptr<QObject> m_logout; ///< while we look up where the logout page is

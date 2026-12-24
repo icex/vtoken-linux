@@ -21,4 +21,7 @@ struct Requester {
 /// file name, so this is information for the user and no protection.
 Requester identifyRequester(pid_t pid);
 
+/// The same for a program that is not running, such as /usr/lib/firefox/firefox.
+Requester describeProgram(const QString &executable);
+
 } // namespace vtoken

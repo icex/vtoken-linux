@@ -9,6 +9,7 @@
 #include "dialogs.h"
 #include "links.h"
 #include "loginwindow.h"
+#include "openpage.h"
 #include "paths.h"
 #include "straykeyguard.h"
 #include "tofront.h"
@@ -44,6 +45,7 @@ UserInterface::UserInterface(Agent &agent, const QString &logFile, QObject *pare
 
     connect(m_loginWindow.get(), &LoginWindow::connectBrowsersRequested, this, &UserInterface::showBrowsers);
 
+    connect(m_tray.get(), &TrayIcon::windowRequested, this, &UserInterface::showLoginWindow);
     connect(m_tray.get(), &TrayIcon::signInRequested, this, &UserInterface::showLoginWindow);
     connect(m_tray.get(), &TrayIcon::signOutRequested, &m_agent, &Agent::signOut);
     connect(m_tray.get(), &TrayIcon::signPdfRequested, this, [this] { signPdf({}); });
@@ -57,6 +59,7 @@ UserInterface::UserInterface(Agent &agent, const QString &logFile, QObject *pare
         if (command == SetupTool::Command::Autostart) // the others are shown where the browsers are
             showError(message);
     });
+    m_setup.updateCopies();
     m_setup.refresh();
 }
 
@@ -142,14 +145,14 @@ void UserInterface::askToExit()
         m_exitQuestion->setCaption(i18nc("@title:window", "Exit vTOKEN"));
         m_exitQuestion->setIcon({}); // the usual one for questions; without this there is none
         m_exitQuestion->setButtons(
-            KGuiItem(i18nc("@action:button", "Sign out and exit"), QStringLiteral("system-log-out")),
             KGuiItem(i18nc("@action:button without signing out", "Just exit"), QStringLiteral("application-exit")),
+            KGuiItem(i18nc("@action:button", "Sign out and exit"), QStringLiteral("system-log-out")),
             KGuiItem(i18nc("@action:button", "Cancel"), QStringLiteral("dialog-cancel")));
         connect(m_exitQuestion, &QDialog::finished, this, [this](int button) {
             if (button == KMessageDialog::PrimaryAction)
-                exitAfterSignOut();
-            else if (button == KMessageDialog::SecondaryAction)
                 QCoreApplication::exit();
+            else if (button == KMessageDialog::SecondaryAction)
+                exitAfterSignOut();
         });
     }
     bringToFront(m_exitQuestion, Stay::OnTop); // or it would be hidden behind the popup, but get the keys

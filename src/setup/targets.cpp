@@ -2,7 +2,10 @@
 #include "targets.h"
 
 #include "files.h"
+#include "modulecopy.h"
 #include "nssdatabase.h"
+#include "snapfolder.h"
+#include "snaps.h"
 
 #include <QDir>
 #include <QFile>
@@ -25,7 +28,13 @@ struct Browser {
     QString directory;
 };
 
-/// The Chromium-based browsers that have run at least once.
+bool isDirectory(const QString &path)
+{
+    return QFileInfo(path).isDir();
+}
+
+/// The Chromium-based browsers that have run at least once. Other programs may put
+/// something into the folder of a browser that is not even installed.
 QList<Browser> chromiumBrowsers()
 {
     QList<Browser> browsers{
@@ -38,45 +47,44 @@ QList<Browser> chromiumBrowsers()
     };
     for (Browser &browser : browsers)
         browser.directory = configHome() + QLatin1Char('/') + browser.directory;
-    browsers.removeIf([](const Browser &browser) { return !QFileInfo(browser.directory).isDir(); });
+    browsers.removeIf([](const Browser &browser) {
+        return !exists(browser.directory + QStringLiteral("/Local State"));
+    });
     return browsers;
 }
 
-struct KnownSandbox {
-    const char *name;
-    const char *system;
-    const char *folder; ///< in the home directory
+struct Flatpak {
+    const char *browser;
+    const char *id;
     bool isChromium;
 };
 
-constexpr KnownSandbox knownSandboxes[] = {
-    {"Brave", "Flatpak", ".var/app/com.brave.Browser", true},
-    {"Chromium", "Flatpak", ".var/app/org.chromium.Chromium", true},
-    {"Google Chrome", "Flatpak", ".var/app/com.google.Chrome", true},
-    {"Vivaldi", "Flatpak", ".var/app/com.vivaldi.Vivaldi", true},
-    {"Microsoft Edge", "Flatpak", ".var/app/com.microsoft.Edge", true},
-    {"Opera", "Flatpak", ".var/app/com.opera.Opera", true},
-    {"Firefox", "Flatpak", ".var/app/org.mozilla.firefox", false},
-    {"Brave", "Snap", "snap/brave", true},
-    {"Chromium", "Snap", "snap/chromium", true},
-    {"Opera", "Snap", "snap/opera", true},
-    {"Firefox", "Snap", "snap/firefox", false},
+constexpr Flatpak flatpaks[] = {
+    {"Brave", "com.brave.Browser", true},
+    {"Chromium", "org.chromium.Chromium", true},
+    {"Google Chrome", "com.google.Chrome", true},
+    {"Vivaldi", "com.vivaldi.Vivaldi", true},
+    {"Microsoft Edge", "com.microsoft.Edge", true},
+    {"Opera", "com.opera.Opera", true},
+    {"Firefox", "org.mozilla.firefox", false},
 };
 
-bool hasRun(const KnownSandbox &sandbox)
+/// Flatpak makes the folder for the cache when it starts the browser. The one
+/// around it proves nothing: Plasma makes one for each browser that it knows.
+bool hasRun(const Flatpak &flatpak)
 {
-    return QFileInfo(QDir::home(), QLatin1StringView(sandbox.folder)).isDir();
+    return isDirectory(QDir::homePath() + QStringLiteral("/.var/app/%1/cache").arg(QLatin1StringView(flatpak.id)));
 }
 
-/// The databases all Chromium-based browsers share. They use the first one if
-/// it exists, else the second, and create the second if there is none.
-QStringList sharedDatabases()
+/// The databases all Chromium-based browsers with the same home directory share.
+/// They use the first one if it exists, else the second, and create the second if
+/// there is none.
+QStringList sharedDatabases(const QString &home, const QString &dataHome)
 {
-    const QString legacy = QDir::homePath() + QStringLiteral("/.pki/nssdb");
-    const QString current =
-        QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/pki/nssdb");
+    const QString legacy = home + QStringLiteral("/.pki/nssdb");
+    const QString current = dataHome + QStringLiteral("/pki/nssdb");
     QStringList databases{legacy, current};
-    databases.removeIf([](const QString &directory) { return !QFileInfo(directory).isDir(); });
+    databases.removeIf([](const QString &directory) { return !isDirectory(directory); });
     return databases.isEmpty() ? QStringList{current} : databases;
 }
 
@@ -85,7 +93,7 @@ QStringList sharedDatabases()
 QStringList namedProfiles(const QString &firefoxHome)
 {
     const QString ini = firefoxHome + QStringLiteral("/profiles.ini");
-    if (!QFile::exists(ini))
+    if (!exists(ini))
         return {};
     const QString pathKey = QStringLiteral("Path=");
     QStringList paths;
@@ -100,61 +108,103 @@ QStringList namedProfiles(const QString &firefoxHome)
 /// The folders of all profiles that Firefox has used. It makes a certificate
 /// database when it opens a profile for the first time, and every new Firefox
 /// comes with one profile that it never opens.
-QStringList usedProfiles()
+QStringList usedProfiles(const QString &home, const QString &configHome)
 {
     QStringList used;
-    for (const QString &firefoxHome : {QDir::homePath() + QStringLiteral("/.mozilla/firefox"),
-                                       configHome() + QStringLiteral("/mozilla/firefox")}) {
-        const QDir home(firefoxHome);
+    for (const QString &firefoxHome : {home + QStringLiteral("/.mozilla/firefox"),
+                                       configHome + QStringLiteral("/mozilla/firefox")}) {
+        const QDir folder(firefoxHome);
         // Of the profiles from Firefox's own profile menu, profiles.ini names
         // only the one used last. The others are next to it.
-        for (const QString &path : namedProfiles(firefoxHome) + home.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            const QString directory = home.absoluteFilePath(path);
-            if (QFile::exists(directory + QStringLiteral("/cert9.db")))
-                used.append(QFileInfo(directory).canonicalFilePath());
+        for (const QString &path : namedProfiles(firefoxHome) + folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const QString directory = QDir::cleanPath(folder.absoluteFilePath(path));
+            if (exists(directory + QStringLiteral("/cert9.db")))
+                used.append(snapfolder::contains(directory) ? directory : QFileInfo(directory).canonicalFilePath());
         }
     }
     used.removeDuplicates();
     return used;
 }
 
-void setPathConnected(const QString &path, bool connected)
+/// The browsers from Snap that have run at least once.
+QList<Target> snapTargets()
 {
-    connected ? nssdatabase::connect(path) : nssdatabase::disconnect(path);
-    if (nssdatabase::state(path) != (connected ? State::Connected : State::NotConnected))
+    QList<Target> targets;
+    for (const snaps::Snap &snap : snaps::browsers) {
+        // The browser's home directory. Chromium's is another one after each update,
+        // with a copy of everything in the last one, and snapd's "current" links to it.
+        const QString folder = snaps::folder(snap) + QLatin1Char('/');
+        const QString version = QFileInfo(QFile::symLinkTarget(folder + QStringLiteral("current"))).fileName();
+        const QString home = folder + (snap.isChromium ? version : QStringLiteral("common"));
+        if ((snap.isChromium && version.isEmpty()) || !isDirectory(home))
+            continue;
+        QStringList paths = snap.isChromium ? sharedDatabases(home, home + QStringLiteral("/.local/share"))
+                                            : usedProfiles(home, home + QStringLiteral("/.config"));
+        // The browser may name any directory as a profile.
+        paths.removeIf([&](const QString &path) { return !path.startsWith(folder); });
+        if (paths.isEmpty())
+            continue;
+        targets.append({QLatin1StringView(snap.package) + QStringLiteral("-snap"),
+                        QLatin1StringView(snap.browser) + QStringLiteral(" (Snap)"), paths, snaps::module(snap)});
+    }
+    return targets;
+}
+
+void setPathConnected(const QString &path, const QString &module, bool connected)
+{
+    connected ? nssdatabase::connect(path, module) : nssdatabase::disconnect(path);
+    if (nssdatabase::state(path, module) != (connected ? State::Connected : State::NotConnected))
         throw Failure(QStringLiteral("Another program changed %1 at the same time. Try again.").arg(path));
+}
+
+/// Another target may have the same one.
+bool isInUse(const QString &module)
+{
+    return std::ranges::any_of(targets(), [&](const Target &target) {
+        return target.module == module && std::ranges::any_of(target.paths, [&](const QString &path) {
+            return nssdatabase::state(path, module) == State::Connected;
+        });
+    });
 }
 
 } // namespace
 
 QList<Target> targets()
 {
+    const QString module = modulecopy::forEverybody();
     const QList<Browser> browsers = chromiumBrowsers();
     QStringList names;
     for (const Browser &browser : browsers)
         names.append(browser.name);
-    const QString allNames = names.isEmpty() ? QStringLiteral("Brave, Chromium") : names.join(QStringLiteral(", "));
+    const QString allNames = names.isEmpty() ? QStringLiteral("Brave, Chrome, Chromium")
+                                             : names.join(QStringLiteral(", "));
 
     QList<Target> targets;
-    const Target chromium{QStringLiteral("chromium"), allNames, sharedDatabases()};
+    const Target chromium{QStringLiteral("chromium"), allNames,
+                          sharedDatabases(QDir::homePath(),
+                                          QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)),
+                          module};
+    const QList<Target> snaps = snapTargets();
     // The user may connect first and start the browser later. But if all that has
-    // run is a browser that cannot be connected, this would look as if it could.
-    const bool isMisleading = browsers.isEmpty() && std::ranges::any_of(knownSandboxes, [](const auto &sandbox) {
-        return sandbox.isChromium && hasRun(sandbox);
-    });
+    // run is a browser from Flatpak or Snap, this would look as if it was meant.
+    const bool isMisleading = browsers.isEmpty()
+        && (std::ranges::any_of(flatpaks, [](const auto &flatpak) { return flatpak.isChromium && hasRun(flatpak); })
+            || std::ranges::any_of(snaps::browsers, [](const auto &snap) {
+                   return snap.isChromium && isDirectory(snaps::folder(snap));
+               }));
     if (!isMisleading || state(chromium) != State::NotConnected)
         targets.append(chromium);
-    if (const QStringList profiles = usedProfiles(); !profiles.isEmpty())
-        targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), profiles});
-    return targets;
+    if (const QStringList profiles = usedProfiles(QDir::homePath(), configHome()); !profiles.isEmpty())
+        targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), profiles, module});
+    return targets + snaps;
 }
 
 QList<SandboxedBrowser> sandboxedBrowsers()
 {
     QList<SandboxedBrowser> browsers;
-    for (const KnownSandbox &sandbox : knownSandboxes) {
-        if (hasRun(sandbox))
-            browsers.append({QLatin1StringView(sandbox.name), QLatin1StringView(sandbox.system)});
+    for (const Flatpak &flatpak : flatpaks) {
+        if (hasRun(flatpak))
+            browsers.append({QLatin1StringView(flatpak.browser), QStringLiteral("Flatpak")});
     }
     return browsers;
 }
@@ -163,20 +213,25 @@ State state(const Target &target)
 {
     QSet<State> states;
     for (const QString &path : target.paths)
-        states.insert(nssdatabase::state(path));
-    return states.size() == 1 ? *states.cbegin() : State::NotConnected;
+        states.insert(nssdatabase::state(path, target.module));
+    const State common = states.size() == 1 ? *states.cbegin() : State::NotConnected;
+    const bool isGone = modulecopy::isCopy(target.module) && !exists(target.module);
+    return common == State::Connected && isGone ? State::Outdated : common;
 }
 
 bool apply(Change change, const Target &target)
 {
+    if (change == Change::Connect && modulecopy::isCopy(target.module))
+        modulecopy::provide(target.module);
+
     QStringList failures;
     bool complete = true;
     for (const QString &path : target.paths) {
         try {
-            if (change == Change::DisconnectOurs && nssdatabase::state(path) == State::OtherInstallation)
+            if (change == Change::DisconnectOurs && nssdatabase::state(path, target.module) == State::OtherInstallation)
                 complete = false;
             else
-                setPathConnected(path, change == Change::Connect);
+                setPathConnected(path, target.module, change == Change::Connect);
         } catch (const Failure &failure) {
             failures.append(QString::fromUtf8(failure.what()));
         }
@@ -184,7 +239,17 @@ bool apply(Change change, const Target &target)
     failures.removeDuplicates();
     if (!failures.isEmpty())
         throw Failure(failures.join(QLatin1Char('\n')));
+    if (change != Change::Connect && modulecopy::isCopy(target.module) && !isInUse(target.module))
+        modulecopy::remove(target.module);
     return complete;
+}
+
+void updateCopies()
+{
+    for (const Target &target : targets()) {
+        if (modulecopy::isCopy(target.module) && exists(target.module))
+            modulecopy::provide(target.module);
+    }
 }
 
 } // namespace vtoken::setup

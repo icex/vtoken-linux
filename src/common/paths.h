@@ -13,6 +13,7 @@
 #include <QString>
 
 #include <cerrno>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -44,23 +45,52 @@ inline QString module()
     return prefix() + QStringLiteral("/" VTOKEN_REL_LIBDIR "/" VTOKEN_MODULE_FILE);
 }
 
-/// $XDG_RUNTIME_DIR/vtoken, created if needed. Empty if it cannot be had as a
-/// private directory of this user.
-inline QString runtimeDir()
+/// The file of the AppImage that this program is in, or empty. The variables alone
+/// do not say so: whatever is started from another AppImage, such as a terminal,
+/// has them as well.
+inline QString appImage()
 {
-    QString base = qEnvironmentVariable("XDG_RUNTIME_DIR");
-    if (base.isEmpty())
-        base = QStringLiteral("/run/user/%1").arg(getuid());
-    const QString dir = base + QStringLiteral("/" VTK_SOCKET_DIR);
+    const QString mountPoint = QFileInfo(qEnvironmentVariable("APPDIR")).canonicalFilePath();
+    const bool isInside = !mountPoint.isEmpty() && prefix().startsWith(mountPoint + QLatin1Char('/'));
+    return isInside ? qEnvironmentVariable("APPIMAGE") : QString();
+}
+
+/// What starts the app, also after the next login. An AppImage is mounted in
+/// another place then.
+inline QString launcher()
+{
+    const QString image = appImage();
+    return image.isEmpty() ? program(QStringLiteral("vtoken")) : image;
+}
+
+inline QString runtimeBase()
+{
+    const QString base = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    return base.isEmpty() ? QStringLiteral("/run/user/%1").arg(getuid()) : base;
+}
+
+/// Returns `dir`, which is created if needed. Empty if it cannot be had as a
+/// private directory of this user.
+inline QString privateDir(const QString &dir)
+{
     const QByteArray native = QFile::encodeName(dir);
     if (mkdir(native.constData(), 0700) != 0 && errno != EEXIST)
         return {};
+    // By descriptor, so that nobody can put a link in its place in between.
+    const int directory = open(native.constData(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (directory < 0)
+        return {};
     struct stat info;
-    if (lstat(native.constData(), &info) != 0 || !S_ISDIR(info.st_mode) || info.st_uid != getuid())
-        return {};
-    if ((info.st_mode & 077) != 0 && chmod(native.constData(), 0700) != 0)
-        return {};
-    return dir;
+    const bool isPrivate = fstat(directory, &info) == 0 && info.st_uid == getuid()
+        && ((info.st_mode & 077) == 0 || fchmod(directory, 0700) == 0);
+    close(directory);
+    return isPrivate ? dir : QString();
+}
+
+/// $XDG_RUNTIME_DIR/vtoken, or empty like privateDir().
+inline QString runtimeDir()
+{
+    return privateDir(runtimeBase() + QStringLiteral("/" VTK_SOCKET_DIR));
 }
 
 /// Empty if there is no usable runtime directory.

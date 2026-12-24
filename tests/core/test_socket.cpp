@@ -9,6 +9,7 @@
 
 #include <QCryptographicHash>
 #include <QDataStream>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -18,6 +19,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QScopeGuard>
 
 #include <openssl/x509.h>
 
@@ -73,6 +75,14 @@ private:
                        QJsonDocument(QJsonObject{{u"certificates"_s, certificates}}).toJson());
         Sandbox::write(Sandbox::cache() + u"/vtoken/issuers/ca.der"_s, der("ca"));
         Sandbox::write(Sandbox::cache() + u"/vtoken/issuers/root.der"_s, der("root"));
+    }
+
+    /// Makes a socket that nobody listens to any more, like that of a crashed program.
+    static void leaveSocket(const QString &path)
+    {
+        const QString script = u"import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])"_s;
+        QCOMPARE(QProcess::execute(QStringLiteral(TEST_PYTHON), {u"-c"_s, script, path}), 0);
+        QVERIFY(QFileInfo::exists(path));
     }
 
 private Q_SLOTS:
@@ -417,17 +427,84 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo::exists(socket.filePath()));
     }
 
+    /// As the module in there does it: it goes by XDG_RUNTIME_DIR, which is another
+    /// one for each snap.
+    void browserFromSnap()
+    {
+        const QByteArray runtime = qgetenv("XDG_RUNTIME_DIR");
+        const QString snaps = QDir::homePath() + u"/snap"_s;
+        const auto tidyUp = qScopeGuard([&] {
+            qputenv("XDG_RUNTIME_DIR", runtime);
+            QDir().rmdir(snaps);
+        });
+        QVERIFY(QDir().mkdir(snaps));
+        const QString broken = QFile::decodeName(runtime) + u"/snap.brave"_s;
+        Sandbox::write(broken, "not a directory");
+        startApp();
+
+        qputenv("XDG_RUNTIME_DIR", runtime + "/snap.firefox");
+        const QFileInfo socket(paths::socketPath());
+        ModuleClient inside(ModuleClient::frame(VTK_STATUS));
+        QTRY_COMPARE(inside.status(), int(VTK_OK));
+        for (const QString &directory : {socket.path(), QFileInfo(socket.path()).path()})
+            QCOMPARE(QFileInfo(directory).permissions() & QFileDevice::Permissions(0x0077), QFileDevice::Permissions());
+
+        qputenv("XDG_RUNTIME_DIR", runtime);
+        ModuleClient outside(ModuleClient::frame(VTK_STATUS));
+        QTRY_COMPARE(outside.status(), int(VTK_OK));
+
+        m_app.reset();
+        QVERIFY(!QFileInfo::exists(socket.filePath()));
+        QCOMPARE(Sandbox::read(broken), QByteArray("not a directory"));
+    }
+
+    void withoutSnaps()
+    {
+        if (QFileInfo::exists(u"/var/lib/snapd"_s))
+            QSKIP("This computer has snaps");
+        startApp();
+        QCOMPARE(QDir(Sandbox::runtime()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), {u"vtoken"_s});
+    }
+
     void leftoverOfACrash()
     {
-        const QString path = paths::socketPath();
-        QProcess crashing;
-        crashing.start(QStringLiteral(TEST_PYTHON),
-                       {u"-c"_s, u"import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])"_s, path});
-        QVERIFY(crashing.waitForFinished());
-        QVERIFY(QFileInfo::exists(path));
+        leaveSocket(paths::socketPath());
         startApp();
         ModuleClient client(ModuleClient::frame(VTK_STATUS));
         QTRY_COMPARE(client.status(), int(VTK_OK));
+    }
+
+    /// A browser from Snap may do that with the directory that it shares with the app, and
+    /// the app may change what that browser may not.
+    void directoryBecomesALink_data()
+    {
+        QTest::addColumn<bool>("isListening");
+        QTest::newRow("before the app listens") << false;
+        QTest::newRow("while the app runs") << true;
+    }
+    void directoryBecomesALink()
+    {
+        QFETCH(const bool, isListening);
+        QDir runtime(Sandbox::runtime());
+        const QString path = paths::socketPath();
+        const QString ofAnotherProgram = runtime.filePath(u"another/agent.sock"_s);
+        QVERIFY(runtime.mkdir(u"another"_s));
+        leaveSocket(ofAnotherProgram);
+
+        auto server = std::make_unique<SocketServer>(CoreOptions());
+        QString error;
+        if (isListening)
+            QVERIFY2(server->listen(path, &error), qPrintable(error));
+        QVERIFY(runtime.rename(u"vtoken"_s, u"moved"_s));
+        QVERIFY(QFile::link(u"another"_s, runtime.filePath(u"vtoken"_s)));
+        if (!isListening) {
+            QVERIFY(!server->listen(path, &error));
+            QVERIFY(!error.isEmpty());
+        }
+
+        server.reset();
+        QVERIFY(QFileInfo::exists(ofAnotherProgram));
+        QVERIFY(!QFileInfo::exists(runtime.filePath(u"moved/agent.sock"_s)));
     }
 
     void anotherInstance()

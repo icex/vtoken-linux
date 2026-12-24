@@ -26,11 +26,11 @@ bool isInUse(const SetupTool::Target &target)
 QIcon targetIcon(const SetupTool::Target &target)
 {
     QStringList names;
-    if (target.id == QLatin1StringView("firefox"))
-        names = {QStringLiteral("firefox"), QStringLiteral("firefox-esr")};
-    else
+    if (target.id == QLatin1StringView("chromium"))
         names = {QStringLiteral("brave-desktop"), QStringLiteral("brave-browser"), QStringLiteral("chromium"),
                  QStringLiteral("google-chrome")};
+    else
+        names = {target.id.section(u'-', 0, 0)}; // "firefox" or "firefox-snap"
     for (const QString &name : std::as_const(names)) {
         if (QIcon::hasThemeIcon(name))
             return QIcon::fromTheme(name);
@@ -160,8 +160,9 @@ BrowsersDialog::BrowsersDialog(SetupTool &setup, QWidget *parent)
 
     connect(&m_setup, &SetupTool::changed, this, &BrowsersDialog::updateEverything);
     connect(&m_setup, &SetupTool::failed, this, [this](SetupTool::Command command, const QString &message) {
-        if (command != SetupTool::Command::Autostart) // that belongs to the tray menu
-            showProblem(message);
+        if (command == SetupTool::Command::Autostart || command == SetupTool::Command::Update)
+            return; // the first belongs to the tray menu, and the second was not asked for by the user
+        showProblem(message);
     });
     updateEverything();
     m_setup.refresh();
@@ -195,7 +196,7 @@ void BrowsersDialog::updateRows()
 
     QStringList sandboxed;
     for (const SetupTool::SandboxedBrowser &browser : status.sandboxed) {
-        sandboxed.append(i18nc("@info %1 is a browser, %2 is Flatpak or Snap",
+        sandboxed.append(i18nc("@info %1 is a browser, %2 is Flatpak",
                                "%1 from %2 cannot be connected. Please install it from your distribution's packages "
                                "instead.", browser.name, browser.system));
     }

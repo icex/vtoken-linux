@@ -21,9 +21,9 @@ depends=(
     ki18n
     kiconthemes
     knotifications
-    'kstatusnotifieritem>=6.14'
+    kstatusnotifieritem
     kwidgetsaddons
-    kwindowsystem
+    'kwindowsystem>=6.19'
     libmicrohttpd
     nspr
     nss

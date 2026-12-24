@@ -15,6 +15,11 @@ public:
     explicit Failure(const QString &reason) : std::runtime_error(reason.toStdString()) {}
 };
 
+// In the folder of a browser from Snap, these take the care that snapfolder.h asks for.
+
+/// Whether there is a file with this name.
+bool exists(const QString &path);
+
 QByteArray readFile(const QString &path);
 
 /// Replaces the content in one step, so that a browser starting right now sees
@@ -22,5 +27,8 @@ QByteArray readFile(const QString &path);
 void writeFile(const QString &path, const QByteArray &content);
 
 void makeDirectory(const QString &path);
+
+/// Removes a file if there is one, and then its directory if that is empty.
+void removeFile(const QString &path);
 
 } // namespace vtoken::setup

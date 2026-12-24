@@ -35,6 +35,9 @@ void KeychainStore::load(QObject *context, const std::function<void(const Secret
         } else if (job->error() != QKeychain::NoError) {
             qCWarning(lcCore, "The password store does not give us the session: %s", qUtf8Printable(job->errorString()));
             m_isUnreadable = true;
+        } else if (job->binaryData().isEmpty()) {
+            // KWallet does that if it cannot talk to its own wallet.
+            qCWarning(lcCore, "The password store says that it has the session, but it does not give it to us");
         }
         done(Secret(job->binaryData()));
     });

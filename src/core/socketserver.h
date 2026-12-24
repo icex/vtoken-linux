@@ -36,7 +36,8 @@ private:
     void take(int connection);
 
     const CoreOptions::Duration m_patience;
-    QByteArray m_path;
+    int m_directory = -1; ///< where the socket is
+    QByteArray m_name;
     int m_socket = -1;
     std::unique_ptr<QSocketNotifier> m_arrivals;
     int m_callers = 0;

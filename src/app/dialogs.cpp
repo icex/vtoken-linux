@@ -6,8 +6,6 @@
 #include <KLocalizedString>
 #include <KMessageDialog>
 
-#include <QDesktopServices>
-
 namespace vtoken {
 
 void showError(const QString &message)
@@ -20,12 +18,6 @@ void showError(const QString &message)
     dialog->setIcon({});
     dialog->setButtons();
     bringToFront(dialog, Stay::Ordinary);
-}
-
-void openPage(const QUrl &url)
-{
-    if (!QDesktopServices::openUrl(url))
-        showError(i18nc("@info", "This page could not be opened. Please open it yourself: %1", url.toDisplayString()));
 }
 
 } // namespace vtoken

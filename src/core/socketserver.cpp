@@ -4,9 +4,11 @@
 #include "log.h"
 
 #include <QFile>
+#include <QFileInfo>
 
 #include <cerrno>
 #include <cstring>
+#include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -30,10 +32,11 @@ const sockaddr *generic(const sockaddr_un *address)
     return reinterpret_cast<const sockaddr *>(address);
 }
 
-bool isOwnSocket(const char *path)
+bool isOwnSocket(int directory, const char *name)
 {
     struct stat info = {};
-    return lstat(path, &info) == 0 && S_ISSOCK(info.st_mode) && info.st_uid == getuid();
+    return fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 && S_ISSOCK(info.st_mode)
+        && info.st_uid == getuid();
 }
 
 /// Tries to reach an app at this address and returns the error, or 0. The file
@@ -60,11 +63,13 @@ SocketServer::SocketServer(const CoreOptions &options)
 
 SocketServer::~SocketServer()
 {
-    if (m_socket < 0)
-        return;
-    unlink(m_path.constData());
-    m_arrivals.reset();
-    close(m_socket);
+    if (m_socket >= 0) {
+        unlinkat(m_directory, m_name.constData(), 0);
+        m_arrivals.reset();
+        close(m_socket);
+    }
+    if (m_directory >= 0)
+        close(m_directory);
 }
 
 bool SocketServer::listen(const QString &path, QString *error)
@@ -73,10 +78,20 @@ bool SocketServer::listen(const QString &path, QString *error)
         *error = QStringLiteral("there is no private runtime directory for the socket");
         return false;
     }
-    const QByteArray name = QFile::encodeName(path);
+    // A browser from Snap can put a link in the place of the directory that it shares with
+    // us. So we hold on to the directory instead of looking for it again.
+    const QFileInfo file(path);
+    m_directory = open(QFile::encodeName(file.path()).constData(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (m_directory < 0) {
+        *error = systemError("the directory of the socket cannot be opened");
+        return false;
+    }
+    m_name = QFile::encodeName(file.fileName());
+    const QByteArray name = "/proc/self/fd/" + QByteArray::number(m_directory) + '/' + m_name;
     sockaddr_un address = {};
     address.sun_family = AF_UNIX;
-    if (name.size() >= qsizetype(sizeof address.sun_path)) {
+    // The others go by its path, which has to fit as well.
+    if (qMax(name.size(), QFile::encodeName(path).size()) >= qsizetype(sizeof address.sun_path)) {
         *error = QStringLiteral("the path of the socket is too long: ") + path;
         return false;
     }
@@ -87,9 +102,9 @@ bool SocketServer::listen(const QString &path, QString *error)
         *error = QStringLiteral("another vTOKEN is running and uses the socket ") + path;
         return false;
     }
-    if (outcome == ECONNREFUSED && isOwnSocket(name.constData())) {
+    if (outcome == ECONNREFUSED && isOwnSocket(m_directory, m_name.constData())) {
         qCInfo(lcCore, "Removing the socket of a vTOKEN that did not exit properly");
-        unlink(name.constData());
+        unlinkat(m_directory, m_name.constData(), 0);
     }
 
     const int listener = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
@@ -101,7 +116,6 @@ bool SocketServer::listen(const QString &path, QString *error)
         return false;
     }
     m_socket = listener;
-    m_path = name;
     if (::listen(m_socket, SOMAXCONN) != 0) {
         *error = systemError("the socket does not accept connections");
         return false;

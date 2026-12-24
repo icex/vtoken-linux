@@ -25,7 +25,7 @@ public:
         bool connected = false;
         bool outdated = false; ///< connected, but to another copy of vTOKEN
     };
-    /// From Flatpak or Snap, so it cannot be connected.
+    /// From Flatpak, so it cannot be connected.
     struct SandboxedBrowser {
         QString name;
         QString system;
@@ -36,7 +36,7 @@ public:
         QList<Target> targets;
         QList<SandboxedBrowser> sandboxed;
     };
-    enum class Command { Status, Connect, Disconnect, Autostart };
+    enum class Command { Status, Connect, Disconnect, Autostart, Update };
 
     explicit SetupTool(QObject *parent = nullptr);
     /// Waits for a command that is running, but does not start those after it.
@@ -52,6 +52,9 @@ public:
     void connectTarget(const QString &id);
     void disconnectTarget(const QString &id);
     void setAutostart(bool on);
+    /// Some browsers have a copy of the module. It should be of the same version as
+    /// the app.
+    void updateCopies();
 
 Q_SIGNALS:
     /// status() or isBusy() may be different now.

@@ -82,6 +82,11 @@ void SetupTool::setAutostart(bool on)
     refresh();
 }
 
+void SetupTool::updateCopies()
+{
+    enqueue({Command::Update, {QStringLiteral("update")}});
+}
+
 void SetupTool::enqueue(const Job &job)
 {
     m_waiting.append(job);

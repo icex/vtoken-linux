@@ -22,6 +22,7 @@ public:
     TrayIcon(const Agent &agent, const SetupTool &setup, QObject *parent = nullptr);
 
 Q_SIGNALS:
+    void windowRequested();
     void signInRequested();
     void signOutRequested();
     void signPdfRequested();

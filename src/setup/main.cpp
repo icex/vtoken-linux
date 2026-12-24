@@ -142,11 +142,15 @@ constexpr char usage[] =
     "  vtoken-setup connect --all | ID...      let browsers use the certificate\n"
     "  vtoken-setup disconnect --all | ID...   undo that\n"
     "  vtoken-setup autostart on | off         start vTOKEN at login, or not\n"
+    "  vtoken-setup update                     what vTOKEN does when it starts: gives browsers\n"
+    "                                          that have a copy of the module this version of it\n"
     "\"disconnect --all\" and \"autostart off\" leave another installation of vTOKEN alone.\n"
     "\n"
     "IDs:\n"
-    "  chromium    Brave, Chromium and other browsers based on it\n"
-    "  firefox     Firefox, in all profiles that it has used\n";
+    "  chromium    Brave, Chrome, Chromium and other browsers based on it\n"
+    "  firefox     Firefox, in all profiles that it has used\n"
+    "  brave-snap, chromium-snap, firefox-snap, opera-snap\n"
+    "              the ones from the Snap store\n";
 
 ExitStatus wrongUsage()
 {
@@ -191,6 +195,10 @@ ExitStatus run(QStringList arguments)
         } else {
             return wrongUsage();
         }
+        return Success;
+    }
+    if (command == QLatin1StringView("update") && arguments.isEmpty()) {
+        updateCopies();
         return Success;
     }
     return wrongUsage();

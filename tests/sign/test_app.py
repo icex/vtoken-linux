@@ -170,7 +170,7 @@ class SigningTest(SignTest):
         self.assertEqual(self.app("count", "sign"), "1")
 
     def test_two_tabs_cannot_sign_at_the_same_time(self):
-        self.app("on", "sign", "after", "0.5")
+        self.app("on", "sign", "when-released")
         answers = []
         tabs = [threading.Thread(target=lambda: answers.append(self.server.sign().status)) for _ in range(8)]
         for tab in tabs:
@@ -178,6 +178,8 @@ class SigningTest(SignTest):
         for tab in tabs:
             tab.join()
         self.assertEqual(sorted(answers), [202] + [409] * 7)
+        wait_for(lambda: self.app("waiting") == "1", "the request for a signature")
+        self.app("release")
         self.assertEqual(self.server.outcome()["state"], "done")
         self.assertEqual(self.app("count", "sign"), "1")
 

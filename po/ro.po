@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vtoken\n"
 "Report-Msgid-Bugs-To: https://github.com/icex/certsign-linux/issues\n"
-"POT-Creation-Date: 2026-12-23 21:41+0200\n"
+"POT-Creation-Date: 2026-12-23 22:15+0200\n"
 "PO-Revision-Date: 2026-12-23 18:00+0200\n"
 "Last-Translator: The vtoken-linux authors\n"
 "Language-Team: Romanian\n"
@@ -50,76 +50,76 @@ msgctxt "@action:button opens a file"
 msgid "Log file"
 msgstr "Fișierul jurnal"
 
-#: src/app/aboutwindow.cpp:75 src/app/browsersdialog.cpp:186
+#: src/app/aboutwindow.cpp:75 src/app/browsersdialog.cpp:185
 #: src/app/codewindow.cpp:455
 #, kde-format
 msgctxt "@action:button"
 msgid "Close"
 msgstr "Închide"
 
-#: src/app/browsersdialog.cpp:101
+#: src/app/browsersdialog.cpp:99
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Connected"
 msgstr "Conectat"
 
-#: src/app/browsersdialog.cpp:102
+#: src/app/browsersdialog.cpp:100
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Connected to another copy of vTOKEN"
 msgstr "Conectat la altă instalare vTOKEN"
 
-#: src/app/browsersdialog.cpp:103
+#: src/app/browsersdialog.cpp:101
 #, kde-format
 msgctxt "@info:status of a browser"
 msgid "Not connected"
 msgstr "Neconectat"
 
-#: src/app/browsersdialog.cpp:106
+#: src/app/browsersdialog.cpp:104
 #, kde-format
 msgctxt "@action:button"
 msgid "Disconnect"
 msgstr "Deconectează"
 
-#: src/app/browsersdialog.cpp:106
+#: src/app/browsersdialog.cpp:104
 #, kde-format
 msgctxt "@action:button"
 msgid "Connect"
 msgstr "Conectează"
 
-#: src/app/browsersdialog.cpp:180
+#: src/app/browsersdialog.cpp:179
 #, kde-format
 msgctxt "@title:window"
 msgid "Connect browsers"
 msgstr "Conectarea browserelor"
 
-#: src/app/browsersdialog.cpp:181
+#: src/app/browsersdialog.cpp:180
 #, kde-format
 msgctxt "@info"
 msgid "A connected browser can use your certificate, for example to log in to ANAF. You confirm each use with a code."
 msgstr "Un browser conectat vă poate folosi certificatul, de exemplu pentru autentificarea la ANAF. Confirmați fiecare utilizare cu un cod."
 
-#: src/app/browsersdialog.cpp:183
+#: src/app/browsersdialog.cpp:182
 #, kde-format
 msgctxt "@info:status"
 msgid "Looking for browsers…"
 msgstr "Se caută browsere…"
 
-#: src/app/browsersdialog.cpp:185
+#: src/app/browsersdialog.cpp:184
 #, kde-format
 msgctxt "@info"
 msgid "Restart a browser after you have connected or disconnected it."
 msgstr "Reporniți browserul după ce l-ați conectat sau deconectat."
 
-#: src/app/browsersdialog.cpp:196
+#: src/app/browsersdialog.cpp:195
 #, kde-format
 msgctxt "@info"
 msgid "A part of vTOKEN that browsers need is missing. Please install vTOKEN again."
 msgstr "Lipsește o parte din vTOKEN de care browserele au nevoie. Instalați din nou vTOKEN."
 
-#: src/app/browsersdialog.cpp:201
+#: src/app/browsersdialog.cpp:200
 #, kde-format
-msgctxt "@info %1 is a browser, %2 is Flatpak or Snap"
+msgctxt "@info %1 is a browser, %2 is Flatpak"
 msgid "%1 from %2 cannot be connected. Please install it from your distribution's packages instead."
 msgstr "%1 din %2 nu poate fi conectat. Instalați-l din pachetele distribuției."
 
@@ -141,7 +141,7 @@ msgctxt "@action:button"
 msgid "Open the page again"
 msgstr "Deschide din nou pagina"
 
-#: src/app/busyoverlay.cpp:144 src/app/userinterface.cpp:147
+#: src/app/busyoverlay.cpp:144 src/app/userinterface.cpp:148
 #, kde-format
 msgctxt "@action:button"
 msgid "Cancel"
@@ -345,8 +345,8 @@ msgstr "Pentru a încerca din nou, repetați ultimul pas în programul care a f�
 #: src/app/codewindow.cpp:412
 #, kde-format
 msgctxt "@title:window"
-msgid "Paperless vToken: authorization code"
-msgstr "Paperless vToken: cod de autorizare"
+msgid "vTOKEN: code"
+msgstr "vTOKEN: cod"
 
 #: src/app/codewindow.cpp:419
 #, kde-format
@@ -513,7 +513,7 @@ msgctxt "@action:button opens a PDF"
 msgid "User manual"
 msgstr "Manual de utilizare"
 
-#: src/app/loginwindow.cpp:253 src/app/userinterface.cpp:209
+#: src/app/loginwindow.cpp:253 src/app/userinterface.cpp:210
 #, kde-format
 msgctxt "@action:button"
 msgid "Sign in"
@@ -621,7 +621,7 @@ msgctxt "@info"
 msgid "The program vtoken-setup failed and gave no reason (exit status %1)."
 msgstr "Programul vtoken-setup a eșuat fără să spună motivul (cod de ieșire %1)."
 
-#: src/app/setuptool.cpp:116
+#: src/app/setuptool.cpp:121
 #, kde-format
 msgctxt "@info"
 msgid "The program vtoken-setup gave an answer that vTOKEN does not understand. Please install vTOKEN again."
@@ -693,67 +693,67 @@ msgctxt "@action:inmenu"
 msgid "Exit"
 msgstr "Ieșire"
 
-#: src/app/userinterface.cpp:124
+#: src/app/userinterface.cpp:125
 #, kde-format
 msgctxt "@info %1 is the path of a program"
 msgid "The program for signing PDFs cannot be started. Please install vTOKEN again. (%1)"
 msgstr "Programul pentru semnarea fișierelor PDF nu poate fi pornit. Instalați din nou vTOKEN. (%1)"
 
-#: src/app/userinterface.cpp:138
+#: src/app/userinterface.cpp:139
 #, kde-format
 msgctxt "@info"
 msgid "Do you want to sign out of webSIGN before vTOKEN exits? If you do not, vTOKEN remembers your sign-in for the next time."
 msgstr "Doriți să vă deconectați de la webSIGN înainte ca vTOKEN să se închidă? Dacă nu, vTOKEN reține autentificarea dvs. pentru data viitoare."
 
-#: src/app/userinterface.cpp:142
+#: src/app/userinterface.cpp:143
 #, kde-format
 msgctxt "@title:window"
 msgid "Exit vTOKEN"
 msgstr "Închidere vTOKEN"
 
-#: src/app/userinterface.cpp:145
+#: src/app/userinterface.cpp:146
 #, kde-format
 msgctxt "@action:button"
 msgid "Sign out and exit"
 msgstr "Deconectează-mă și închide"
 
-#: src/app/userinterface.cpp:146
+#: src/app/userinterface.cpp:147
 #, kde-format
 msgctxt "@action:button without signing out"
 msgid "Just exit"
 msgstr "Doar închide"
 
-#: src/app/userinterface.cpp:180
+#: src/app/userinterface.cpp:181
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Token connected"
 msgstr "Token conectat"
 
-#: src/app/userinterface.cpp:181
+#: src/app/userinterface.cpp:182
 #, kde-format
 msgctxt "@info notification"
 msgid "The virtual token was connected automatically."
 msgstr "Tokenul virtual a fost conectat automat."
 
-#: src/app/userinterface.cpp:183
+#: src/app/userinterface.cpp:184
 #, kde-format
 msgctxt "@info notification, %1 is a browser"
 msgid "The virtual token is connected. Now go back to %1 and reload the page."
 msgstr "Tokenul virtual este conectat. Reveniți acum în %1 și reîncărcați pagina."
 
-#: src/app/userinterface.cpp:186
+#: src/app/userinterface.cpp:187
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Problem with the sign-in"
 msgstr "Problemă la autentificare"
 
-#: src/app/userinterface.cpp:206
+#: src/app/userinterface.cpp:207
 #, kde-format
 msgctxt "@title of a notification"
 msgid "Sign-in needed"
 msgstr "Este necesară autentificarea"
 
-#: src/app/userinterface.cpp:208
+#: src/app/userinterface.cpp:209
 #, kde-format
 msgctxt "@info notification, %1 is a program"
 msgid "%1 needs your certificate. Please sign in to webSIGN."

@@ -409,7 +409,7 @@ void CodeWindow::updateTexts()
     const bool isChecking = m_prompt.phase == CodePrompt::Phase::Checking;
     const bool isFailed = m_prompt.phase == CodePrompt::Phase::Failed;
 
-    setWindowTitle(i18nc("@title:window", "Paperless vToken: authorization code"));
+    setWindowTitle(i18nc("@title:window", "vTOKEN: code"));
 
     m_requesterIcon->setIcon(QIcon::fromTheme(m_prompt.requesterIcon,
                                               QIcon::fromTheme(QStringLiteral("application-x-executable"))));

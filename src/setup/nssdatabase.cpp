@@ -3,6 +3,7 @@
 
 #include "files.h"
 #include "paths.h"
+#include "snapfolder.h"
 
 #include <QByteArrayList>
 #include <QByteArrayView>
@@ -101,58 +102,85 @@ void runModutil(const QString &directory, const QStringList &arguments)
         throw Failure(QString::fromLocal8Bit(process.readAll()).trimmed());
 }
 
+class ScratchDir : public QTemporaryDir
+{
+public:
+    ScratchDir()
+    {
+        if (!isValid())
+            throw Failure(QStringLiteral("Cannot create a temporary directory: %1").arg(errorString()));
+    }
+};
+
 /// Lets modutil write our block, which also proves that NSS can load the
-/// module.
+/// module: the installed one. A copy may be where a browser can change it, and
+/// modutil is not confined like that browser.
 ///
 /// modutil gets an empty database for that, never the browser's. Its "-add"
 /// deletes blocks of other modules: those whose library or name begins like
 /// ours, and a last one that somebody wrote by hand without a blank line after
 /// it. In between, the file is missing. And it can report success although
 /// nothing was written. All seen with NSS 3.135.
-QByteArray makeBlock()
+QByteArray makeBlock(const QString &module)
 {
-    const QTemporaryDir scratch;
-    if (!scratch.isValid())
-        throw Failure(QStringLiteral("Cannot create a temporary directory: %1").arg(scratch.errorString()));
+    const ScratchDir scratch;
     runModutil(scratch.path(), {QStringLiteral("-nocertdb"), QStringLiteral("-add"), QString::fromLatin1(moduleName),
                                 QStringLiteral("-libfile"), paths::module()});
     const QByteArray block = split(readFile(moduleListFile(scratch.path()))).ours;
     if (block.isEmpty())
         throw Failure(QStringLiteral("modutil could not write to %1. Is the disk full?").arg(scratch.path()));
-    return block;
+    QByteArrayList lines = block.split('\n');
+    for (QByteArray &line : lines) {
+        if (line.startsWith(libraryKey))
+            line = libraryKey + QFile::encodeName(module);
+    }
+    return lines.join('\n');
+}
+
+/// Makes the files that a database without them lacks.
+void create(const QString &directory)
+{
+    makeDirectory(directory);
+    if (!snapfolder::contains(directory))
+        return runModutil(directory, {QStringLiteral("-create")});
+    // There, modutil would follow links.
+    const ScratchDir scratch;
+    runModutil(scratch.path(), {QStringLiteral("-create")});
+    for (const QString &file : {QStringLiteral("/cert9.db"), QStringLiteral("/key4.db"), QStringLiteral("/pkcs11.txt")}) {
+        if (!exists(directory + file))
+            writeFile(directory + file, readFile(scratch.path() + file));
+    }
 }
 
 } // namespace
 
-State state(const QString &directory)
+State state(const QString &directory, const QString &module)
 {
     const QString file = moduleListFile(directory);
-    if (!QFile::exists(file))
+    if (!exists(file))
         return State::NotConnected;
     const QByteArray ours = split(readFile(file)).ours;
     if (ours.isEmpty())
         return State::NotConnected;
-    return compare(libraryOf(ours), paths::module());
+    return compare(libraryOf(ours), module);
 }
 
-void connect(const QString &directory)
+void connect(const QString &directory, const QString &module)
 {
     // First of all, and even if we are registered already: when NSS cannot load
     // the module, the user should hear about it and keep the database as it is.
-    const QByteArray block = makeBlock();
-    if (state(directory) == State::Connected)
+    const QByteArray block = makeBlock(module);
+    if (state(directory, module) == State::Connected)
         return;
 
     const QString file = moduleListFile(directory);
-    if (!QFile::exists(file)) {
-        makeDirectory(directory);
-        runModutil(directory, {QStringLiteral("-create")});
-    }
+    if (!exists(file))
+        create(directory);
     if (!QFileInfo(file).isWritable()) // found out now, it does not leave a backup behind
         throw Failure(QStringLiteral("%1 is write-protected.").arg(file));
     const QByteArray before = readFile(file);
     const QString backup = file + QStringLiteral(".before-vtoken");
-    if (!QFile::exists(backup))
+    if (!exists(backup))
         writeFile(backup, before);
 
     ModuleList list = split(before);
@@ -165,7 +193,7 @@ void connect(const QString &directory)
 void disconnect(const QString &directory)
 {
     const QString file = moduleListFile(directory);
-    if (!QFile::exists(file))
+    if (!exists(file))
         return;
     const QByteArray before = readFile(file);
     const ModuleList list = split(before);

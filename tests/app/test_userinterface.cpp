@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QTest>
 #include <QTimer>
 
@@ -32,6 +33,7 @@ private Q_SLOTS:
     void init();
     void cleanup();
 
+    void updatesTheCopiesOfTheModule();
     void showsTheSignInWindow();
     void staysInTheBackground();
     void signsInWhenAsked_data();
@@ -49,6 +51,7 @@ private Q_SLOTS:
 
     void describesTheStateInTheTray();
     void opensPagesAndWindowsFromTheTray();
+    void saysThatAPageDoesNotOpen();
     void startsAtLoginIfWanted();
     void saysThatStartingAtLoginFailed();
 
@@ -88,6 +91,23 @@ void TestUserInterface::cleanup()
     const QWidgetList windows = QApplication::topLevelWidgets();
     for (QWidget *window : windows)
         delete qobject_cast<KMessageDialog *>(window); // error messages stand on their own
+}
+
+/// Nobody has asked for it, so a failure is only for the log.
+void TestUserInterface::updatesTheCopiesOfTheModule()
+{
+    const QStringList expected{QStringLiteral("update"), QStringLiteral("status --json")};
+    QStringList calls;
+    QTRY_COMPARE(calls += m_installation->takeCalls(), expected);
+
+    m_interface.reset();
+    m_installation->setComplaint("the disk is full");
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("update failed .*the disk is full")));
+    m_interface = std::make_unique<UserInterface>(*m_agent, QString());
+    calls.clear();
+    QTRY_COMPARE(calls += m_installation->takeCalls(), expected);
+    QTest::qWait(100);
+    QCOMPARE(error(), QString());
 }
 
 QWidget *TestUserInterface::window(const char *name)
@@ -319,10 +339,9 @@ void TestUserInterface::describesTheStateInTheTray()
 void TestUserInterface::opensPagesAndWindowsFromTheTray()
 {
     menuItem("manual")->trigger();
-    QCOMPARE(m_pages->take(),
-             QStringList{QStringLiteral("https://www.certsign.ro/vToken/Paperless_vToken_User_Manual_W.pdf")});
+    QCOMPARE(m_pages->next(), QStringLiteral("https://www.certsign.ro/vToken/Paperless_vToken_User_Manual_W.pdf"));
     Q_EMIT m_agent->openUrlRequested(QUrl(QStringLiteral("https://example.invalid/logout")));
-    QCOMPARE(m_pages->take(), QStringList{QStringLiteral("https://example.invalid/logout")});
+    QCOMPARE(m_pages->next(), QStringLiteral("https://example.invalid/logout"));
 
     menuItem("signIn")->trigger();
     QVERIFY(isShown("loginWindow"));
@@ -333,7 +352,15 @@ void TestUserInterface::opensPagesAndWindowsFromTheTray()
     QVERIFY(window("aboutWindow")->findChild<QLabel *>(QStringLiteral("unofficialText"))
                 ->text().contains(QStringLiteral("not made or endorsed by certSIGN")));
     window("aboutWindow")->findChild<QPushButton *>(QStringLiteral("logLink"))->click();
-    QCOMPARE(m_pages->take(), QStringList{QStringLiteral("file:///var/log/vtoken.log")});
+    QCOMPARE(m_pages->next(), QStringLiteral("file:///var/log/vtoken.log"));
+}
+
+void TestUserInterface::saysThatAPageDoesNotOpen()
+{
+    qputenv("PATH", "/nonexistent"); // ~OpenedPages restores it
+    menuItem("manual")->trigger();
+    QVERIFY(error().contains(QStringLiteral("could not be opened")));
+    QVERIFY(error().contains(QStringLiteral("Paperless_vToken_User_Manual_W.pdf")));
 }
 
 void TestUserInterface::startsAtLoginIfWanted()
@@ -386,6 +413,9 @@ void TestUserInterface::asksBeforeItExits()
     QVERIFY(isShown("exitQuestion"));
 
     const QList<QPushButton *> buttons = window("exitQuestion")->findChildren<QPushButton *>();
+    const auto usual = std::ranges::find_if(buttons, &QPushButton::isDefault);
+    QVERIFY(usual != buttons.end());
+    QCOMPARE((*usual)->text(), QStringLiteral("Just exit")); // Enter does not cost the user their session
     const auto button = std::ranges::find(buttons, answer, &QPushButton::text);
     QVERIFY(button != buttons.end());
     QTimer::singleShot(0, *button, &QPushButton::click);

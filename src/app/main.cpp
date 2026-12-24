@@ -11,10 +11,12 @@
 #include "userinterface.h"
 
 #include <KDBusService>
+#include <KIconTheme>
 #include <KLocalizedString>
 #include <KMessageBox>
 
 #include <QApplication>
+#include <QStyleHints>
 
 #include <memory>
 
@@ -22,7 +24,17 @@ int main(int argc, char *argv[])
 {
     vtoken::prepareProcess();
 
+    // Outside of Plasma this brings the icons, and the colours for a dark desktop. It
+    // has to be called before there is an application.
+    KIconTheme::initTheme();
     QApplication app(argc, argv);
+    // KColorSchemeManager, which gets started there, notes in this property which colours
+    // it has chosen. When the desktop then changes between light and dark, it would take
+    // its own note for a choice of the platform theme and leave everything as it is (KDE
+    // Frameworks 6.33). It hears of the change after us.
+    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &app,
+                     [&app] { app.setProperty("KDE_COLOR_SCHEME_PATH", {}); });
+
     QCoreApplication::setApplicationName(QStringLiteral("vtoken"));
     QCoreApplication::setApplicationVersion(QStringLiteral(VTOKEN_VERSION));
     QCoreApplication::setOrganizationDomain(QStringLiteral("vtoken.local")); // gives the D-Bus name local.vtoken.vtoken

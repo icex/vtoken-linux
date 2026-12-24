@@ -20,7 +20,7 @@ QByteArray status(const char *chromium, const char *firefox)
 {
     return QByteArray(R"json({"module": "/usr/lib/vtoken/libvtoken-pkcs11.so", "moduleExists": true, "autostart": false,
         "targets": [
-          {"id": "chromium", "name": "Brave, Chromium", "paths": [], %1},
+          {"id": "chromium", "name": "Brave, Chrome, Chromium", "paths": [], %1},
           {"id": "firefox", "name": "Firefox", "paths": [], %2}]})json")
         .replace("%1", chromium)
         .replace("%2", firefox);

@@ -112,17 +112,24 @@ QString presentWindow(const QString &title, Stay stay)
 {
     const QString placement = stay == Stay::OnTop
         ? QStringLiteral("window.keepAbove = true; window.onAllDesktops = true;")
-        : QStringLiteral("if (!window.onAllDesktops) window.desktops = [workspace.currentDesktop];");
+        : QStringLiteral("if (!window.onAllDesktops) moveToCurrentDesktop(window);");
     return QStringLiteral(R"(
 const pid = %1, caption = %2;
+const plasma5 = workspace.windowList === undefined;
+function moveToCurrentDesktop(window) {
+    if (plasma5)
+        window.desktop = workspace.currentDesktop;
+    else
+        window.desktops = [workspace.currentDesktop];
+}
 function present(window) {
     if (window.pid !== pid || window.caption !== caption)
         return;
     %3
-    workspace.activeWindow = window;
+    workspace[plasma5 ? "activeClient" : "activeWindow"] = window;
 }
-workspace.windowList().forEach(present);
-workspace.windowAdded.connect(present);
+workspace[plasma5 ? "clientList" : "windowList"]().forEach(present);
+workspace[plasma5 ? "clientAdded" : "windowAdded"].connect(present);
 )").arg(QString::number(getpid()), literal(title), placement);
 }
 

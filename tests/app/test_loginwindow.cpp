@@ -145,7 +145,7 @@ void TestLoginWindow::leadsThroughTheApproval()
     QTRY_VERIFY(shows(QStringLiteral("09:53")));
 
     click("openPageAgainButton");
-    QCOMPARE(m_pages->take(), QStringList{state.approvalUrl.toString()});
+    QCOMPARE(m_pages->next(), state.approvalUrl.toString());
     click("cancelSignInButton");
     QCOMPARE(m_agent->takeCalls(), QStringList{QStringLiteral("cancelSignIn")});
 
@@ -327,8 +327,7 @@ void TestLoginWindow::showsTheMostImportantMessage()
 void TestLoginWindow::opensTheManual()
 {
     click("manualLink");
-    QCOMPARE(m_pages->take(),
-             QStringList{QStringLiteral("https://www.certsign.ro/vToken/Paperless_vToken_User_Manual_W.pdf")});
+    QCOMPARE(m_pages->next(), QStringLiteral("https://www.certsign.ro/vToken/Paperless_vToken_User_Manual_W.pdf"));
 }
 
 SANDBOXED_TEST_MAIN(TestLoginWindow)

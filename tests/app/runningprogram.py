@@ -72,6 +72,19 @@ class RunningProgram:
         """Calls a slot of RemoteControl in fakecore.cpp."""
         return call(self._bus, "local.vtoken.vtoken", "/test", "local.vtoken.test", method, *arguments)
 
+    def click_tray_icon(self):
+        """Tells the program about a click, as Plasma 5 does, instead of opening the menu."""
+        daemon = ("org.freedesktop.DBus", "/", "org.freedesktop.DBus")
+        clicks = 0
+        for name in self._bus.list_names():
+            if name.startswith(":") and call(self._bus, *daemon, "GetConnectionUnixProcessID", name) == self.process.pid:
+                try:
+                    call(self._bus, name, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", 100, 100)
+                    clicks += 1
+                except dbus.DBusException:
+                    pass  # The icon has a connection of its own, and this is another one.
+        assert clicks == 1, clicks
+
     def windows(self):
         """The objectNames of the windows on the screen."""
         return [str(name) for name in self.tell("windows")]

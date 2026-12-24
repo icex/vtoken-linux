@@ -255,12 +255,12 @@ void TestBrowsers::mentionsBrowsersThatCannotBeConnected()
     const auto *text = m_dialog->findChild<QLabel *>(QStringLiteral("sandboxedText"));
     QVERIFY(!text->isVisible());
     m_installation->setStatus(R"({"moduleExists": true, "targets": [], "sandboxed": [
-        {"name": "Brave", "system": "Flatpak"}, {"name": "Firefox", "system": "Snap"}]})");
+        {"name": "Brave", "system": "Flatpak"}, {"name": "Firefox", "system": "Flatpak"}]})");
     m_setup->refresh();
     QTRY_VERIFY(!m_setup->isBusy());
     QVERIFY(text->isVisible());
     QVERIFY(text->text().startsWith(QStringLiteral("Brave from Flatpak cannot be connected.")));
-    QVERIFY(text->text().contains(QStringLiteral("\nFirefox from Snap cannot be connected.")));
+    QVERIFY(text->text().contains(QStringLiteral("\nFirefox from Flatpak cannot be connected.")));
 }
 
 /// On Wayland the desktop can answer with a size that is out of date.

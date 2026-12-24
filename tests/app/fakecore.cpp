@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Takes the place of src/core in vtoken-fake, which is otherwise the real
-// program. test_program.py and test_focus.py say over D-Bus what the agent
+// program. test_program.py and test_desktop.py say over D-Bus what the agent
 // does, and ask what has become of it.
 //
 // With FAKE_START_ERROR in the environment the agent does not start.
 #include "fakeagent.h"
 #include "startup.h"
+
+#include <KColorScheme>
 
 #include <QApplication>
 #include <QDBusConnection>
@@ -55,6 +57,8 @@ public Q_SLOTS:
 
     void withdrawPrompt() { m_agent->setPrompt({}); }
 
+    void openUrl(const QString &url) { Q_EMIT m_agent->openUrlRequested(QUrl(url)); }
+
     /// The objectNames of the windows on the screen.
     QStringList windows() const
     {
@@ -74,6 +78,16 @@ public Q_SLOTS:
             if (window->objectName() == name)
                 window->close();
         }
+    }
+
+    /// Whether windows, and what KColorScheme paints in them, are "light" or "dark".
+    QStringList colors() const
+    {
+        const auto describe = [](const QColor &background) {
+            return background.lightness() < 128 ? QStringLiteral("dark") : QStringLiteral("light");
+        };
+        return {describe(QApplication::palette().color(QPalette::Window)),
+                describe(KColorScheme(QPalette::Active, KColorScheme::Window).background().color())};
     }
 
     /// The objectName of the widget that gets the keys, if a window of this

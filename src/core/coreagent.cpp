@@ -4,11 +4,13 @@
 #include "keychainstore.h"
 #include "log.h"
 #include "paths.h"
+#include "snaps.h"
 
 namespace vtoken {
 
 CoreAgent::CoreAgent(std::unique_ptr<SessionStore> store, const CoreOptions &options, QObject *parent)
     : Agent(parent)
+    , m_options(options)
     , m_store(std::move(store))
     , m_webSign(m_settings, options)
     , m_wallet(options)
@@ -16,7 +18,7 @@ CoreAgent::CoreAgent(std::unique_ptr<SessionStore> store, const CoreOptions &opt
     , m_socket(options)
     , m_queue(m_webSign, m_wallet, options)
 {
-    connect(&m_socket, &SocketServer::requested, this, &CoreAgent::handle);
+    serve(m_socket);
     connect(&m_webSign, &WebSign::sessionChanged, this, &CoreAgent::keepSession);
     connect(&m_signIn, &SignIn::resuming, &m_queue, &SigningQueue::awaitSession);
     connect(&m_signIn, &SignIn::notResumed, &m_queue, &SigningQueue::endSession);
@@ -38,9 +40,31 @@ bool CoreAgent::start(QString *error)
 {
     if (!m_socket.listen(paths::socketPath(), error))
         return false;
+    if (snaps::areInUse())
+        listenForSnaps();
     m_wallet.load();
     m_signIn.resume();
     return true;
+}
+
+void CoreAgent::serve(SocketServer &socket)
+{
+    connect(&socket, &SocketServer::requested, this, &CoreAgent::handle);
+}
+
+/// Before anybody has connected them, or the app would have to be told of it.
+void CoreAgent::listenForSnaps()
+{
+    for (const snaps::Snap &snap : snaps::browsers) {
+        auto socket = std::make_unique<SocketServer>(m_options);
+        QString error;
+        if (socket->listen(snaps::socketPath(snap), &error)) {
+            serve(*socket);
+            m_snapSockets.push_back(std::move(socket));
+        } else {
+            qCWarning(lcCore, "%s from Snap cannot use the certificates: %s", snap.browser, qUtf8Printable(error));
+        }
+    }
 }
 
 LoginState CoreAgent::login() const

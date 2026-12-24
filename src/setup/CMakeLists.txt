@@ -3,7 +3,9 @@ add_executable(vtoken-setup
     autostart.cpp
     files.cpp
     main.cpp
+    modulecopy.cpp
     nssdatabase.cpp
+    snapfolder.cpp
     state.cpp
     targets.cpp
 )

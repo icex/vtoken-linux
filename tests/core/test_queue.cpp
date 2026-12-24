@@ -431,10 +431,18 @@ private Q_SLOTS:
         QTRY_COMPARE(m_app->signInCalls, expected);
     }
 
+    void icon_data()
+    {
+        QTest::addColumn<QString>("desktopFile");
+        QTest::newRow("from the distribution") << u"brave-browser"_s;
+        QTest::newRow("from Snap") << u"brave_brave"_s;
+    }
+
     void icon()
     {
         // Distributions name them differently.
-        Sandbox::write(Sandbox::data() + u"/applications/brave-browser.desktop"_s,
+        QFETCH(const QString, desktopFile);
+        Sandbox::write(Sandbox::data() + u"/applications/"_s + desktopFile + u".desktop"_s,
                        "[Desktop Entry]\nType=Application\nName=Brave\nIcon=brave-desktop\n");
         startAndSignIn();
         Program brave(u"brave"_s, ModuleClient::frame(request()));

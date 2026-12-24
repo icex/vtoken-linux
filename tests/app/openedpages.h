@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <QDesktopServices>
-#include <QObject>
-#include <QStringList>
-#include <QUrl>
+#include <QByteArray>
+#include <QString>
+#include <QTemporaryDir>
 
-#include <utility>
-
-/// Writes down the pages that would be opened, so that no test starts a browser.
-class OpenedPages : public QObject
+/// Takes the place of xdg-open and writes down the page that it should open, so that
+/// no test starts a browser.
+class OpenedPages
 {
-    Q_OBJECT
-
 public:
-    OpenedPages()
-    {
-        for (const QString &scheme : {QStringLiteral("https"), QStringLiteral("http"), QStringLiteral("file")})
-            QDesktopServices::setUrlHandler(scheme, this, "open");
-    }
+    OpenedPages();
+    ~OpenedPages();
 
-    QStringList take() { return std::exchange(m_pages, {}); }
-
-public Q_SLOTS:
-    void open(const QUrl &url) { m_pages << url.toString(); }
+    /// Waits for the next page.
+    QString next();
 
 private:
-    QStringList m_pages;
+    QTemporaryDir m_directory;
+    QByteArray m_path = qgetenv("PATH");
 };

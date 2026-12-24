@@ -3,19 +3,19 @@ add_library(vtokenui_testing OBJECT
     "${CMAKE_SOURCE_DIR}/src/core/agent.h"
     fakeagent.cpp
     fakeinstallation.cpp
-    openedpages.h
+    openedpages.cpp
     states.cpp
 )
 target_compile_definitions(vtokenui_testing PRIVATE FAKE_SETUP="${CMAKE_CURRENT_SOURCE_DIR}/fake-setup.py")
 target_include_directories(vtokenui_testing PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(vtokenui_testing PUBLIC vtokenui)
+target_link_libraries(vtokenui_testing PUBLIC vtokenui Qt6::Test)
 
 add_executable(uidemo uidemo.cpp)
 target_link_libraries(uidemo PRIVATE vtokenui_testing KF6::CoreAddons)
 
 foreach(topic browsers codewindow commandline language layout loginwindow userinterface)
     add_executable(app-${topic} test_${topic}.cpp)
-    target_link_libraries(app-${topic} PRIVATE vtokenui_testing KF6::WidgetsAddons Qt6::Test)
+    target_link_libraries(app-${topic} PRIVATE vtokenui_testing KF6::WidgetsAddons)
     add_test(NAME app-${topic} COMMAND app-${topic})
     set_tests_properties(app-${topic} PROPERTIES TIMEOUT 120)
 endforeach()
@@ -33,14 +33,15 @@ target_compile_definitions(app-layout PRIVATE TRANSLATIONS_DIR="${CMAKE_BINARY_D
 
 # The real main(), without the real core.
 add_executable(vtoken-fake "${CMAKE_SOURCE_DIR}/src/app/main.cpp" fakecore.cpp)
-target_link_libraries(vtoken-fake PRIVATE vtokenui_testing Qt6::DBus KF6::DBusAddons KF6::WidgetsAddons)
+target_link_libraries(vtoken-fake PRIVATE vtokenui_testing Qt6::DBus KF6::DBusAddons KF6::IconThemes
+    KF6::WidgetsAddons)
 add_test(NAME app-program
     COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_program.py" $<TARGET_FILE:vtoken-fake>)
 set_tests_properties(app-program PROPERTIES TIMEOUT 180 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 
 add_executable(otherprogram otherprogram.cpp)
 target_link_libraries(otherprogram PRIVATE Qt6::Widgets)
-add_test(NAME app-focus
-    COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_focus.py"
+add_test(NAME app-desktop
+    COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_desktop.py"
         "${CMAKE_SOURCE_DIR}/tests/tools/private-session.sh" $<TARGET_FILE:vtoken-fake> $<TARGET_FILE:otherprogram>)
-set_tests_properties(app-focus PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+set_tests_properties(app-desktop PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)

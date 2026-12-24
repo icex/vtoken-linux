@@ -8,7 +8,9 @@
  *   (/run/user/<uid>/vtoken/agent.sock when XDG_RUNTIME_DIR is unset). The
  *   environment variable VTOKEN_SOCKET overrides the path; it is ignored in
  *   set-uid programs. Both sides check with SO_PEERCRED that the other end
- *   runs as the same user.
+ *   runs as the same user. Browsers from Snap have a runtime directory of their
+ *   own, $XDG_RUNTIME_DIR/snap.<name>, so the app has a second socket for each of
+ *   them there; see src/common/snaps.h.
  *
  *   One request per connection: connect, send one request frame, read one
  *   response frame, close. A client that hangs up before the response has

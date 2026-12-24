@@ -18,3 +18,4 @@ Exec=@VTOKEN@
 Icon=vtoken
 Categories=Qt;KDE;Utility;
 SingleMainWindow=true
+StartupNotify=true

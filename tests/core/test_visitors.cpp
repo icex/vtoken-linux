@@ -2,6 +2,7 @@
 //
 // How well the app knows the programs that use the module. The lines in the log
 // are in test_headless.py, and those about real browsers in tests/e2e.
+#include "requester.h"
 #include "sandbox.h"
 #include "visitors.h"
 
@@ -37,6 +38,26 @@ private Q_SLOTS:
     }
 
     void init() { s_newcomers = 0; }
+
+    void name_data()
+    {
+        QTest::addColumn<QString>("executable");
+        QTest::addColumn<QString>("name");
+        QTest::newRow("from the distribution") << u"/usr/lib/firefox/firefox"_s << u"Firefox"_s;
+        QTest::newRow("from Snap") << u"/snap/firefox/7300/usr/lib/firefox/firefox"_s << u"Firefox"_s;
+        const QString chromium = u"/snap/chromium/3390/usr/lib/chromium-browser/chrome"_s;
+        QTest::newRow("Chromium from Snap") << chromium << u"Chromium"_s;
+        QTest::newRow("Snap on other distributions") << u"/var/lib/snapd"_s + chromium << u"Chromium"_s;
+        QTest::newRow("in the user's folder of a snap") << u"/home/test/snap/code/common/chrome"_s << u"Google Chrome"_s;
+        QTest::newRow("unknown") << u"/opt/signer/some-signer"_s << u"some-signer"_s;
+        QTest::newRow("path is hidden") << u"firefox"_s << u"Firefox"_s;
+    }
+
+    void name()
+    {
+        QFETCH(const QString, executable);
+        QTEST(describeProgram(executable).name, "name");
+    }
 
     void sameProcess()
     {

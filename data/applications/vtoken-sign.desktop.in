@@ -16,5 +16,7 @@ Keywords[sq]=nënshkrim;certifikatë;dokument;
 Exec=@VTOKEN_SIGN@ %f
 Icon=vtoken
 Categories=Qt;KDE;Office;
+# There is no window, but the browser gets the leave to come to the front.
+StartupNotify=true
 # No MimeType: where nobody has chosen a program for PDFs, some desktops would
 # open every PDF with this one. In Dolphin the service menu offers it.
