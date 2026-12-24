@@ -4,6 +4,8 @@
 import dataclasses
 import hashlib
 import os
+import re
+import subprocess
 import zlib
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -100,6 +102,43 @@ def signed_field(name, transform=None, permission=1, lock=None):
         f"/V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 1 2 3] /Contents <00> "
         f"/Reference [<< /Type /SigRef {parameters} >>] >>"
         + (f"/Lock << /Type /SigFieldLock /Action /All /P {lock} >>" if lock else "")))
+
+
+def linearized(pdf, at_start=None):
+    """The document with an index at the beginning, too, for browsers that want
+    to show a page before they have the rest. Programs go by it as long as the
+    file has the size that it says. It can lead to another document."""
+    at_start = at_start or pdf
+    head = pdf.index(b"1 0 obj")
+    bodies = [one[head:one.index(b"xref\n")] for one in dict.fromkeys((at_start, pdf))]
+
+    def index(document, shift, start):
+        rows = document[document.index(b"xref\n"):document.index(b"startxref")]
+        return (re.sub(rb"\d{10}(?= \d{5} n)", lambda row: b"%010d" % (int(row[0]) + shift), rows)
+                + b"startxref\n%d\n%%%%EOF\n" % start)
+
+    def about(size):
+        return b"999 0 obj\n<< /Linearized 1 /L %010d /H [0 0] /O 3 /E 0 /N 1 /T 0 >>\nendobj\n" % size
+
+    first = len(about(0)) + len(index(at_start, 0, 0))
+    last = first + sum(map(len, bodies[:-1]))
+    rest = b"".join([index(at_start, first, 0), *bodies, index(pdf, last, head + first + sum(map(len, bodies)))])
+    return pdf[:head] + about(head + len(about(0)) + len(rest)) + rest
+
+
+# In a field: room for the signature that signed() makes.
+UNSIGNED = ("/V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached "
+            f"/ByteRange [0 {0:010} {0:010} {0:010}] /Contents <{'0' * 8192}> >>")
+
+
+def signed(pdf, certificate, key):
+    """The document with a valid signature that covers all of it, made by another program."""
+    start = pdf.index(b"/Contents <00") + len(b"/Contents ")
+    end = pdf.index(b">", start) + 1
+    pdf = pdf.replace(b"[0 %010d %010d %010d]" % (0, 0, 0), b"[0 %010d %010d %010d]" % (start, end, len(pdf) - end))
+    cms = subprocess.run(["openssl", "cms", "-sign", "-binary", "-outform", "DER", "-signer", certificate, "-inkey", key],
+                         input=pdf[:start] + pdf[end:], capture_output=True, check=True).stdout
+    return pdf[:start + 1] + cms.hex().encode().ljust(end - start - 2, b"0") + pdf[end - 1:]
 
 
 def with_broken_index(pdf):

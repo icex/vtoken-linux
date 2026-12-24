@@ -201,17 +201,19 @@ class SignatureTest(SignTest):
         server.put_document(original)
         self.assertMadeBy(judge.signatures(self.sign(server))[0], "user")
 
-    def test_damaged_pages(self):
+    def test_signatures_of_other_programs(self):
         server = self.open()
-        server.put_document(pdfs.document([Page(), None]))
-        self.assertEqual(server.sign(appearance=APPEARANCE | {"page": 1}).error, (400, "damaged-page"))
-        for appearance in (None, APPEARANCE):
-            with self.subTest(appearance):
-                self.assertMadeBy(judge.signatures(self.sign(server, appearance=appearance))[0], "user")
+        pdf = pdfs.document(fields=[Field("Bank", extra=pdfs.UNSIGNED)])
+        for kind, original in (("ordinary", pdf), ("linearized", pdfs.linearized(pdf))):
+            with self.subTest(kind):
+                signed = pdfs.signed(original, pki() / "other.pem", pki() / "other.key")
+                signature, = server.put_document(signed).json["signatures"]
+                self.assertEqual((signature["signer"], signature["status"], signature["coversWholeDocument"]),
+                                 ("Ioana Popescu: Test", "valid", True))
 
     def test_documents_that_need_care(self):
         for name, original, password in (
-                ("damaged", pdfs.with_broken_index(pdfs.document()), None),
+                ("linearized", pdfs.linearized(pdfs.document()), None),
                 ("RC4", pdfs.document(password="façade", owner="clé", cipher="rc4"), "façade"),
                 ("AES", pdfs.document(password="parolă", owner="șef"), "parolă"),
                 ("AES, opened by its owner", pdfs.document(password="parolă", owner="șef"), "șef"),

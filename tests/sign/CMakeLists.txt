@@ -8,6 +8,10 @@ add_executable(sign-structure test_structure.cpp)
 target_link_libraries(sign-structure PRIVATE vtoken-sign-parts Qt6::Test)
 add_test(NAME sign-structure COMMAND sign-structure)
 
+add_executable(sign-ambiguity test_ambiguity.cpp)
+target_link_libraries(sign-ambiguity PRIVATE vtoken-sign-parts Qt6::Test)
+add_test(NAME sign-ambiguity COMMAND sign-ambiguity)
+
 # These run the program with the real module and a fake app.
 if(NOT TARGET vtoken-pkcs11)
     message(STATUS "Most tests of vtoken-sign need src/module, which is not being built")

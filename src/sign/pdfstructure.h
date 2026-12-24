@@ -1,55 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Reads a PDF as its bytes are, for the few things that Poppler does not tell
-// or gets wrong. Nothing is repaired, guessed or decrypted. The documents come
-// from anywhere, so the time and memory that they can take are limited.
+// or gets wrong. Nothing is repaired, guessed or decrypted: what programs could
+// understand in different ways is not understood here. The documents come from
+// anywhere, so the time and memory that they can take are limited.
 #pragma once
 
-#include <QByteArray>
-#include <QByteArrayView>
-#include <QString>
+#include "pdfvalue.h"
 
 #include <map>
-#include <stdexcept>
-#include <vector>
+#include <optional>
 
 namespace vtoken::sign {
-
-/// Something in the document is damaged, encrypted, or of a kind that is not
-/// supported here.
-class UnreadablePdf : public std::runtime_error
-{
-    using std::runtime_error::runtime_error;
-};
-
-struct PdfReference {
-    int number = 0;
-    int generation = 0;
-    auto operator<=>(const PdfReference &) const = default;
-};
-
-/// A value, and its text in the document. The text belongs to the PdfStructure
-/// that the value comes from.
-struct PdfValue {
-    enum class Kind { Null, Boolean, Number, String, Name, Array, Dictionary, Reference };
-
-    Kind kind = Kind::Null;
-    QByteArrayView text;          ///< empty if the document has no such value at all
-    PdfReference reference;
-    std::vector<PdfValue> items;  ///< of an array or a dictionary
-    std::vector<QByteArray> keys; ///< of a dictionary, one for each item
-
-    bool isNull() const { return kind == Kind::Null; }
-    /// The value that a dictionary has for the key, or null. Throws
-    /// UnreadablePdf if it has several.
-    const PdfValue &operator[](QByteArrayView key) const;
-    bool isName(QByteArrayView name) const;
-    /// Throws UnreadablePdf if this is not a whole number.
-    qint64 toInteger() const;
-    /// The text that a string stands for. Of no use if the document is
-    /// encrypted.
-    QString toString() const;
-};
 
 /// The objects of a document. All functions may throw UnreadablePdf.
 class PdfStructure
@@ -63,7 +25,11 @@ public:
     explicit PdfStructure(const QByteArray &pdf, Extent extent = Extent::WholeDocument);
 
     const PdfValue &trailer() const { return m_trailer; }
+    /// Where the last cross-reference section begins.
+    qint64 lastSection() const { return m_lastSection; }
     bool isEncrypted() const { return !m_trailer["Encrypt"].isNull(); }
+    /// Whether there are objects in encrypted streams, which cannot be read here.
+    bool hasSealedObjects() const;
 
     /// The objects that are not packed into streams.
     std::vector<PdfReference> unpackedObjects() const;
@@ -73,14 +39,23 @@ public:
     /// The object that a reference refers to, or any other value as it is.
     PdfValue resolve(const PdfValue &value) const;
 
+    /// Throws unless every object is where the cross-reference says. Otherwise
+    /// some programs would look for the objects themselves, and find others.
+    void checkPlaces() const;
+    /// An object, or the dictionary of a stream. Throws unless all programs find
+    /// it, and find the same data in the stream. Null if the object is sealed.
+    PdfValue checkedObject(PdfReference wanted) const;
+
     /// The document with one more revision, in which the object is this value.
     QByteArray withObject(PdfReference object, const QByteArray &value) const;
 
 private:
     struct Entry {
         enum Kind : quint8 { Unknown, Free, InFile, InStream } kind = Unknown;
-        int detail = 0;      ///< the generation, or the index in the stream
-        qint64 position = 0; ///< in the file, or the number of the stream
+        bool isHidden = false; ///< programs that do not know cross-reference streams take it for deleted
+        int section = 0;       ///< the last one that mentions the object
+        int detail = 0;        ///< the generation, or the index in the stream
+        qint64 position = 0;   ///< in the file, or the number of the stream
     };
     struct Object {
         PdfReference id;
@@ -93,25 +68,30 @@ private:
     };
 
     PdfValue readSection(qint64 position);
-    PdfValue readTable(qsizetype position);
+    PdfValue readTable(PdfScanner &scanner);
     PdfValue readTableStream(qint64 position);
+    void mention(int number);
     void add(int number, const Entry &entry);
+    bool isUsed(int number) const;
 
+    PdfScanner scannerAt(qint64 position) const;
     Object readObject(qint64 position) const;
+    std::optional<Object> find(int number) const;
+    QByteArrayView streamData(const Object &object) const;
     QByteArray readStream(const Object &object) const;
     const ObjectStream &objectStream(int number) const;
-    void checkPosition(qint64 position) const;
-    void countValue() const;
+    ObjectStream readObjectStream(int number) const;
+    PdfScanner packedObject(int number, const Entry &entry) const;
 
     const QByteArray m_pdf;
     qint64 m_lastSection = 0;
+    int m_sections = 0; ///< how many have been read
     bool m_usesTableStreams = false;
     PdfValue m_trailer;
     std::vector<Entry> m_entries; ///< the index is the object's number
 
     mutable std::map<int, ObjectStream> m_objectStreams;
-    mutable int m_valuesLeft;
-    mutable qsizetype m_unpackedLeft;
+    mutable PdfLimits m_limits;
     mutable int m_openStreams = 0; ///< that are being read right now
 };
 

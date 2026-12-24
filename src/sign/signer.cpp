@@ -78,7 +78,7 @@ QString newFieldName(const Poppler::Document &document)
     }
 }
 
-void describe(const SigningJob &job, const Poppler::Document &document, PDFConverter::NewSignatureData &data)
+void describe(const SigningJob &job, PDFConverter::NewSignatureData &data)
 {
     data.setCertNickname(job.certificate.nickname);
     data.setRequestedSignatureType(job.format == SignatureFormat::Pades
@@ -102,7 +102,7 @@ void describe(const SigningJob &job, const Poppler::Document &document, PDFConve
         data.setBorderWidth(0);
         data.setBorderColor(QColor());
         // Even a signature that cannot be seen belongs to a page.
-        data.setPage(firstReadablePage(document));
+        data.setPage(0);
         data.setBoundingRectangle(QRectF());
         // Poppler insists on a text, even if there is no room for it.
         data.setSignatureText(QStringLiteral(" "));
@@ -271,7 +271,7 @@ std::variant<SignedPdf, SigningProblem> signPdf(const SigningJob &job)
 
     const MemoryFile output;
     PDFConverter::NewSignatureData data;
-    describe(job, *document, data);
+    describe(job, data);
 
     const QString fieldName = job.field ? job.field->name : newFieldName(*document);
     data.setFieldPartialName(fieldName);

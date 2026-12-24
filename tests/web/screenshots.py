@@ -179,14 +179,14 @@ async def remarks(stage):
 
 @state
 async def changes_forbidden(stage):
-    stage.fake.about[CONTRACT] = {"changesForbidden": True, "signatures": SIGNATURES[:1]}
+    stage.fake.about[CONTRACT] = {"obstacle": "changes-forbidden", "signatures": SIGNATURES[:1]}
     await stage.contract()
     await stage.details()
 
 
 @state
-async def damaged_page(stage):
-    stage.fake.about[CONTRACT] = {"damagedPages": [0]}
+async def ambiguous(stage):
+    stage.fake.about[CONTRACT] = {"obstacle": "ambiguous", "damagedPages": [0]}
     await stage.contract()
 
 

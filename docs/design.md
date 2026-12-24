@@ -568,7 +568,7 @@ Errors are `{"error":"<code>"}` with a 4xx or 5xx status.
 | `POST /api/document/password` `{"password":"…"}` | → Document; 403 `wrong-password`, 409 `busy` |
 | `DELETE /api/document` | → 204; 409 `busy` |
 | `GET /api/pages/<index>?document=<id>&width=<50…3000>` | → PNG of the page, index from 0; 400 `damaged-page`, 409 `other-document` |
-| `POST /api/sign` | body: SignRequest → 202; 409 `busy`, `other-document`, `changes-forbidden`; 400 `bad-request`, `damaged-page`; 404 `unknown-certificate` |
+| `POST /api/sign` | body: SignRequest → 202; 409 `busy`, `other-document`, `changes-forbidden`, `ambiguous`; 400 `bad-request`; 404 `unknown-certificate` |
 | `GET /api/sign` | → SignStatus |
 | `DELETE /api/sign` | cancel → 204 |
 | `GET /api/result` | the signed PDF as an attachment; 404 `no-result` |
@@ -598,7 +598,7 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
 { "id": 1,                                // another one for every document that is opened
   "name": "contract.pdf", "size": 48213, "canSaveNextToOriginal": true,
   "needsPassword": false,                 // true: nothing below is present
-  "changesForbidden": false,              // by an earlier signature
+  "obstacle": null,                       // or why it cannot be signed: "changes-forbidden", "ambiguous"
   "xfa": false,                           // a form whose real content may not be on the pages
   "attachments": ["…"],                   // names of files in the document
   "pages": [{ "width": 595.3, "height": 841.9,             // points, as displayed

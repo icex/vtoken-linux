@@ -42,7 +42,7 @@ HEADERS = {
 }
 LARGEST = 200 * 1024 * 1024
 NOTHING = {"state": "idle", "error": None, "result": None}
-ORDINARY = {"changesForbidden": False, "xfa": False, "attachments": [], "signatures": []}
+ORDINARY = {"obstacle": None, "xfa": False, "attachments": [], "signatures": []}
 
 STEFAN = {"id": "a1" * 32, "label": "Ștefan Țăranu-Test", "name": "Ștefan Țăranu-Test",
           "issuer": "vTOKEN Test Qualified CA", "notAfter": "2027-12-20T10:00:00Z", "expired": False}
@@ -253,7 +253,7 @@ class FakeSign:
                   "canSaveNextToOriginal": document["onDisk"], "needsPassword": bool(document["password"])}
         if not document["password"]:
             answer |= {part: document[part] for part in (
-                "changesForbidden", "xfa", "attachments", "pages", "signatures", "fields")}
+                "obstacle", "xfa", "attachments", "pages", "signatures", "fields")}
         return answer
 
     async def _put_document(self, request):
@@ -316,7 +316,7 @@ class FakeSign:
 
     def _check(self, body):
         """The SignRequest has to be exactly what docs/design.md describes."""
-        if self._current(body.get("document"))["changesForbidden"]:
+        if self._current(body.get("document"))["obstacle"]:
             self._wrong("a signature that is not allowed")
         if set(body) != {"document", "certificate", "format", "reason", "location", "field", "appearance"}:
             self._wrong(f"SignRequest with {sorted(body)}")
@@ -338,8 +338,6 @@ class FakeSign:
         if appearance["page"] not in range(len(self.document["pages"])) or not appearance["text"].strip() \
                 or not 1 <= appearance["fontSize"] <= 72:
             self._wrong(f"appearance {appearance}")
-        if self.document["pages"][appearance["page"]]["damaged"]:
-            raise Refusal(400, "damaged-page")
 
     async def _sign_status(self, request):
         return web.json_response(self.signing)

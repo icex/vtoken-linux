@@ -14,10 +14,16 @@ const typed = id => $(id).value.trim();
 /** Of the files inside of the document. The rest becomes "…". */
 const NAMES_SHOWN = 5;
 
+/** Why a document cannot be signed. */
+const obstacles = {
+  'changes-forbidden': 'changesForbidden',
+  ambiguous: 'ambiguous',
+};
+
 /** What to know about a Document of the API before signing it. */
-function remarks({ changesForbidden, xfa, attachments }) {
-  if (changesForbidden)
-    return [t('changesForbidden')];
+function remarks({ obstacle, xfa, attachments }) {
+  if (obstacle)
+    return [t(obstacles[obstacle])];
   const names = attachments.slice(0, NAMES_SHOWN).map(name => name || '…');
   if (attachments.length > NAMES_SHOWN)
     names.push('…');
@@ -84,11 +90,11 @@ export class Panel extends EventTarget {
     }));
     $('signatures').hidden = !pdf.signatures.length;
     $('signature-list').replaceChildren(...pdf.signatures.map(signatureItem));
-    $('choices').hidden = $('copy-note').hidden = pdf.changesForbidden;
+    $('choices').hidden = $('copy-note').hidden = Boolean(pdf.obstacle);
     $('field-option').hidden = !pdf.fields.length;
     $('field').replaceChildren(...pdf.fields.map(({ name, page }, index) =>
       new Option(t('fieldChoice', { name, page: page + 1 }), index)));
-    if (!pdf.changesForbidden)
+    if (!pdf.obstacle)
       this.#placement.open(pdf.fields, saved);
     this.#showCertificates();
   }

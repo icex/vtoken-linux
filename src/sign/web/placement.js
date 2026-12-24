@@ -79,8 +79,7 @@ export class Placement extends EventTarget {
     this.#field = Math.max(0, fields.findIndex(({ name }) => name === saved.field));
     this.#kind = ['none', ...(fields.length ? ['field'] : [])].includes(saved.kind) ? saved.kind : 'box';
     const { pages } = this.#viewer;
-    const isUsable = index => Number.isInteger(index) && pages[index]?.damaged === false;
-    this.#page = isUsable(saved.page) ? saved.page : pages.findLastIndex((_, index) => isUsable(index));
+    this.#page = Number.isInteger(saved.page) && pages[saved.page] ? saved.page : pages.length - 1;
     this.#rect = resolve(isBox(saved.box) ? saved.box : PRESET, pages[this.#page]);
     this.#place(this.#page, this.#rect);
   }

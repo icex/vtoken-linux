@@ -39,6 +39,21 @@ QJsonObject toJson(const Signature &signature)
             {u"coversWholeDocument"_s, signature.coversWholeDocument}};
 }
 
+/// What a request to sign the document is answered with. Null if there is no
+/// obstacle.
+const HttpError *errorFor(Obstacle obstacle)
+{
+    switch (obstacle) {
+    case Obstacle::None:
+        break;
+    case Obstacle::ChangesForbidden:
+        return &errors::changesForbidden;
+    case Obstacle::Ambiguous:
+        return &errors::ambiguous;
+    }
+    return nullptr;
+}
+
 QString toCode(SigningProblem problem)
 {
     switch (problem) {
@@ -111,8 +126,6 @@ Appearance readAppearance(const QJsonValue &value, const Document &document, boo
         appearance.page = int(page);
         if (appearance.page != page)
             throw errors::badRequest;
-        if (document.content->pages[appearance.page].isDamaged)
-            throw errors::damagedPage;
         appearance.rect = readRect(value[u"rect"]);
     }
     return appearance;
@@ -139,7 +152,8 @@ QJsonObject toJson(const Document &document)
                        {u"needsPassword"_s, !document.content}};
     if (!document.content)
         return object;
-    object[u"changesForbidden"_s] = document.content->forbidsChanges;
+    const HttpError *obstacle = errorFor(document.content->obstacle);
+    object[u"obstacle"_s] = obstacle ? QJsonValue(QLatin1StringView(obstacle->code)) : QJsonValue();
     object[u"xfa"_s] = document.content->isXfaForm;
     object[u"attachments"_s] = QJsonArray::fromStringList(document.content->attachments);
     object[u"pages"_s] = toArray<PageLayout>(document.content->pages, [](const PageLayout &page) {
@@ -197,8 +211,8 @@ SigningJob readSignRequest(const QJsonObject &request, const DocumentPtr &docume
         throw errors::badRequest;
     if (request[u"document"] != document->id)
         throw errors::otherDocument;
-    if (document->content->forbidsChanges)
-        throw errors::changesForbidden;
+    if (const HttpError *obstacle = errorFor(document->content->obstacle))
+        throw *obstacle;
 
     SigningJob job;
     job.document = document;

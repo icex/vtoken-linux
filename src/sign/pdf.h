@@ -47,13 +47,20 @@ struct PageLayout {
     bool isDamaged = false; ///< it cannot be read, and its size is a guess
 };
 
+/// Why a document that can be shown cannot be signed.
+enum class Obstacle {
+    None,
+    ChangesForbidden, ///< the signature would invalidate an earlier one
+    Ambiguous,        ///< other programs could show something else, because it is damaged or oddly built
+};
+
 struct PdfContent {
     QList<PageLayout> pages;
     QList<Signature> signatures;
     QList<EmptyField> emptyFields;
-    QStringList attachments;     ///< the names of files inside of the document
-    bool isXfaForm = false;      ///< the pages may be only a substitute for its real content
-    bool forbidsChanges = false; ///< another signature would invalidate an earlier one
+    QStringList attachments; ///< the names of files inside of the document
+    bool isXfaForm = false;  ///< the pages may be only a substitute for its real content
+    Obstacle obstacle = Obstacle::None;
 };
 
 /// Prepares Poppler, and NSS for it. Call this first, before there are threads.
@@ -62,10 +69,13 @@ void initialisePoppler();
 
 /// Null if this is not a PDF, or so damaged that not a single page can be read.
 /// If the password is missing or wrong, the document is returned locked.
+///
+/// Some documents have an index of their objects at the beginning, for browsers
+/// that want to show a page before they have the rest, and another one at the
+/// end. The two can lead to different pages. Poppler goes by the first only as
+/// long as nothing is added to the file, so it would show one thing and sign
+/// another. Here such a document gets one more byte, an empty line at the end.
 std::unique_ptr<Poppler::Document> openPdf(const QByteArray &pdf, const QByteArray &password);
-
-/// Of a document that is not locked. Negative if there is none.
-int firstReadablePage(const Poppler::Document &document);
 
 /// All signatures, checked. Empty if the document cannot be opened.
 QList<Signature> readSignatures(const QByteArray &pdf, const QByteArray &password);

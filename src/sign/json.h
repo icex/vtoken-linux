@@ -20,7 +20,7 @@ QJsonObject parseObject(const QByteArray &json);
 
 /// A SignRequest for this document. Throws errors::badRequest if it does not
 /// make sense, errors::otherDocument if it was made for another document,
-/// errors::changesForbidden, errors::damagedPage, and
+/// errors::changesForbidden or errors::ambiguous if it cannot be signed, and
 /// errors::unknownCertificate if the certificate is not there.
 SigningJob readSignRequest(const QJsonObject &request, const DocumentPtr &document,
                            const QList<Certificate> &certificates);

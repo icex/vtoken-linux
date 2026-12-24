@@ -354,7 +354,7 @@ async function refresh() {
 
 /** The button below the details: what it does, and what to say above it. */
 function nextStep() {
-  if (pdf?.changesForbidden)
+  if (pdf?.obstacle)
     return { button: 'sign' };
   const signIn = { button: 'signInButton', action: openSignInWindow };
   if (state.certificates.length && !panel.certificate) {
@@ -531,8 +531,6 @@ function signingNews(code) {
       return NO_NEWS;
     return { text: t(panel.certificates.length > 1 ? 'chooseCertificate' : 'certificateChanged'), failed: true };
   }
-  if (code === 'damaged-page')
-    return { text: t('damagedPage', { page: placement.page + 1 }), failed: true };
   return { text: t(failures[code] ?? 'internal'), failed: true };
 }
 

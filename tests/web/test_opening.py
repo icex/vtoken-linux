@@ -115,7 +115,7 @@ class Opening(PageTest):
     async def test_changes_are_forbidden(self):
         signature = {"field": "Signature1", "signer": "Ioana Popescu", "time": None, "reason": "", "location": "",
                      "status": "valid", "coversWholeDocument": True}
-        self.fake.about["final.pdf"] = {"changesForbidden": True, "xfa": True, "attachments": ["a.xml"],
+        self.fake.about["final.pdf"] = {"obstacle": "changes-forbidden", "xfa": True, "attachments": ["a.xml"],
                                         "signatures": [signature]}
         await self.open("final.pdf")
         self.assertEqual(await self.page.text("#remarks"),
@@ -133,6 +133,20 @@ class Opening(PageTest):
         await self.page.until_text("#name", "contract.pdf")
         self.assertEqual(await self.page.text("#remarks"), "")
         await self.sign()
+
+    async def test_ambiguous_documents(self):
+        """They can be looked at, as far as possible, but not signed."""
+        self.fake.about["old.pdf"] = {"obstacle": "ambiguous", "damagedPages": [0]}
+        await self.open("old.pdf")
+        self.assertEqual(await self.page.text("#remarks"),
+                         "This document is damaged or unusually built: other programs may show something else than "
+                         "what you see here. That is why it cannot be signed. Print it to a new PDF, then sign that "
+                         "one.")
+        self.assertTrue(await self.page.run("document.querySelector('#next-step').disabled"))
+        self.assertEqual(await self.page.text("#place"), "")
+        # Nothing to click there: asking again would not help.
+        self.assertEqual(await self.page.text(".page:nth-child(1)"), "This page could not be displayed.")
+        await self.page.appears(".page:nth-child(2) img")
 
     async def test_not_a_pdf_at_the_start(self):
         self.requests_may_fail = True

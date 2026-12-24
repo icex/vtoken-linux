@@ -143,6 +143,12 @@ export const texts = {
     fr: 'Une signature antérieure interdit toute modification de ce document : une nouvelle signature la rendrait non valide. Demandez au signataire une version qui peut encore être signée.',
     sq: 'Një nënshkrim i mëparshëm ndalon çdo ndryshim të dokumentit, prandaj një nënshkrim i ri do ta bënte të pavlefshëm. Kërkojini nënshkruesit një version që mund të nënshkruhet ende.',
   },
+  ambiguous: {
+    en: 'This document is damaged or unusually built: other programs may show something else than what you see here. That is why it cannot be signed. Print it to a new PDF, then sign that one.',
+    ro: 'Documentul este deteriorat sau construit neobișnuit: alte programe pot arăta altceva decât vedeți aici. De aceea nu poate fi semnat. Tipăriți-l într-un PDF nou, apoi semnați-l pe acela.',
+    fr: 'Ce document est endommagé ou construit d’une manière inhabituelle : d’autres programmes peuvent afficher autre chose que ce que vous voyez ici. C’est pourquoi il ne peut pas être signé. Imprimez-le dans un nouveau PDF, puis signez celui-ci.',
+    sq: 'Ky dokument është i dëmtuar ose i ndërtuar në mënyrë të pazakontë: programe të tjera mund të shfaqin diçka tjetër nga ajo që shihni këtu. Prandaj nuk mund të nënshkruhet. Printojeni në një PDF të ri, pastaj nënshkruani atë.',
+  },
   xfa: {
     en: 'This is an interactive form (XFA). You may be signing more than what is shown here, so check the form first in the program in which it was filled in.',
     ro: 'Acesta este un formular interactiv (XFA). Este posibil să semnați mai mult decât se vede aici, așa că verificați-l întâi în programul în care a fost completat.',
@@ -402,12 +408,6 @@ export const texts = {
     ro: 'Semnătura nu a putut fi creată; motivul apare în fereastra vTOKEN. Poate codul a fost greșit sau webSIGN nu a putut fi accesat. Apăsați Semnează pentru a încerca din nou.',
     fr: 'La signature n’a pas pu être créée ; la fenêtre vTOKEN dit pourquoi. Le code était peut-être faux, ou webSIGN injoignable. Appuyez sur Signer pour réessayer.',
     sq: 'Nënshkrimi nuk mund të krijohej; dritarja e vTOKEN tregon arsyen. Ndoshta kodi ishte i gabuar ose webSIGN nuk mund të arrihej. Shtypni Nënshkruaj për të provuar përsëri.',
-  },
-  damagedPage: {
-    en: 'Page {page} is damaged, so the signature cannot be placed there. Move it to another page.',
-    ro: 'Pagina {page} este deteriorată, așa că semnătura nu poate fi pusă acolo. Mutați-o pe altă pagină.',
-    fr: 'La page {page} est endommagée : la signature ne peut pas y être placée. Déplacez-la sur une autre page.',
-    sq: 'Faqja {page} është e dëmtuar, prandaj nënshkrimi nuk mund të vendoset aty. Zhvendoseni në një faqe tjetër.',
   },
   unsupportedForm: {
     en: 'The form in this document is built in a way that vTOKEN cannot sign. Print the document to a new PDF, then sign that one.',

@@ -246,7 +246,7 @@ QByteArray withPackedObjects(int count, const std::function<QByteArray(int)> &st
     for (int index = 0; index < count; ++index)
         add(2, 1 + index);
     const QByteArray position = QByteArray::number(pdf.size());
-    return pdf + "\n1000000 0 obj\n<< /Type /XRef /W [1 4 1] /Index [1 " + QByteArray::number(2 * count) + "] /Length "
+    return pdf + "\n1000000 0 obj\n<< /Type /XRef /Size 1000001 /W [1 4 1] /Index [1 " + QByteArray::number(2 * count) + "] /Length "
         + QByteArray::number(entries.size()) + " >>\nstream\n" + entries + "\nendstream\nendobj\nstartxref\n" + position
         + "\n%%EOF\n";
 }

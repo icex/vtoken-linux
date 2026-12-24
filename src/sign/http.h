@@ -43,6 +43,7 @@ inline constexpr HttpError unknownCertificate{404, "unknown-certificate"};
 inline constexpr HttpError wrongMethod{405, "wrong-method"};
 inline constexpr HttpError busy{409, "busy"};
 inline constexpr HttpError changesForbidden{409, "changes-forbidden"};
+inline constexpr HttpError ambiguous{409, "ambiguous"};
 inline constexpr HttpError otherDocument{409, "other-document"};
 inline constexpr HttpError noPath{409, "no-path"};
 inline constexpr HttpError tooLarge{413, "too-large"};

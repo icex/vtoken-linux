@@ -3,6 +3,7 @@
 # In a library, so that the tests can get at the parts.
 add_library(vtoken-sign-parts STATIC
     accessguard.cpp
+    ambiguity.cpp
     api.cpp
     app.cpp
     background.cpp
@@ -18,6 +19,7 @@ add_library(vtoken-sign-parts STATIC
     pdf.cpp
     pdfform.cpp
     pdfstructure.cpp
+    pdfvalue.cpp
     peer.cpp
     settings.cpp
     signer.cpp

@@ -33,7 +33,9 @@ void log(const Document &document)
            document.id, qint64(document.pdf.size()), qint64(content.pages.size()), qint64(damagedPages),
            qint64(content.signatures.size()), qint64(content.emptyFields.size()), qint64(content.attachments.size()),
            document.password.isEmpty() ? "" : ", opened with a password", content.isXfaForm ? ", XFA form" : "",
-           content.forbidsChanges ? ", no changes allowed" : "");
+           content.obstacle == Obstacle::ChangesForbidden ? ", no changes allowed"
+               : content.obstacle == Obstacle::Ambiguous  ? ", ambiguous"
+                                                          : "");
 }
 
 } // namespace

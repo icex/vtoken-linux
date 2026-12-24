@@ -93,9 +93,13 @@ class DocumentTest(SignTest):
         document = self.open().put_document(pdfs.document(password="", owner="secret")).json
         self.assertFalse(document["needsPassword"])
 
-    def test_a_damaged_document_is_repaired(self):
-        document = self.open().put_document(pdfs.with_broken_index(pdfs.document())).json
+    def test_damaged_documents_are_only_shown(self):
+        """Poppler repairs them. Other programs could do it in another way, and show something else."""
+        server = self.open()
+        document = server.put_document(pdfs.with_broken_index(pdfs.document())).json
         self.assertPageSizes(document, [Page()])
+        self.assertEqual((server.page(0).status, document["obstacle"]), (200, "ambiguous"))
+        self.assertEqual(server.sign().error, (409, "ambiguous"))
 
     def test_pages_that_cannot_be_read(self):
         server = self.open()
@@ -103,19 +107,30 @@ class DocumentTest(SignTest):
         # Poppler moves them to the end.
         self.assertEqual([page["damaged"] for page in document["pages"]], [False, True, True])
         self.assertEqual((server.page(0).status, server.page(1).error), (200, (400, "damaged-page")))
+        self.assertEqual(document["obstacle"], "ambiguous")
+
+    def test_documents_with_two_indexes(self):
+        """Poppler would go by the first one until something is added to the file, such as a signature."""
+        ordinary, other = pdfs.document(), pdfs.document([Page(rotate=180)])
+        server = self.open()
+        looks = []
+        for pdf in (ordinary, pdfs.linearized(ordinary), pdfs.linearized(ordinary, other)):
+            self.assertIsNone(server.put_document(pdf).json["obstacle"])
+            looks.append(server.page(0).body)
+        self.assertEqual(looks, looks[:1] * 3)
 
     def test_what_to_know_before_signing(self):
         server = self.open()
 
         def about(pdf):
             document = server.put_document(pdf).json
-            return document["changesForbidden"], document["xfa"], document["attachments"]
+            return document["obstacle"], document["xfa"], document["attachments"]
 
-        self.assertEqual(about(pdfs.document()), (False, False, []))
+        self.assertEqual(about(pdfs.document()), (None, False, []))
         self.assertEqual(about(pdfs.document(attachments=["D112.xml", "a\\nb.txt"])),
-                         (False, False, ["D112.xml", "a b.txt"]))
+                         (None, False, ["D112.xml", "a b.txt"]))
         self.assertEqual(about(pdfs.document(fields=[Field("Name", kind="Tx")], form_extra="/XFA [(a) 3 0 R]")),
-                         (False, True, []))
+                         (None, True, []))
 
     def test_changes_that_are_forbidden(self):
         server = self.open()
@@ -126,7 +141,8 @@ class DocumentTest(SignTest):
                                      (pdfs.signed_field("A", lock=1), True), (pdfs.signed_field("A", lock=3), False)):
                 with self.subTest(index=index, field=field):
                     pdf = pdfs.document(fields=[Field("Client"), field], index=index)
-                    self.assertEqual(server.put_document(pdf).json["changesForbidden"], forbidden)
+                    self.assertEqual(server.put_document(pdf).json["obstacle"],
+                                     "changes-forbidden" if forbidden else None)
                     if forbidden:
                         self.assertEqual(server.sign().error, (409, "changes-forbidden"))
 

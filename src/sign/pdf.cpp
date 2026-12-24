@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pdf.h"
 
+#include "ambiguity.h"
 #include "certificatename.h"
 #include "displaytext.h"
 #include "logging.h"
@@ -48,7 +49,16 @@ Signature::Status toStatus(SignatureValidationInfo::SignatureStatus status)
     return Signature::Status::Unknown;
 }
 
-Signature readSignature(const FormFieldSignature &field)
+/// Like SignatureValidationInfo::signsTotalDocument(), for a document that had
+/// this size before openPdf() could add to it.
+bool coversAll(const SignatureValidationInfo &info, qsizetype size)
+{
+    const QList<qint64> range = info.signedRangeBounds();
+    return range.size() == 4 && range[0] == 0 && std::ranges::is_sorted(range) && range[3] == size
+        && !info.signature().isEmpty();
+}
+
+Signature readSignature(const FormFieldSignature &field, qsizetype size)
 {
     // Only the cryptography: checking the certificate would contact servers on
     // the Internet, and tell them what the user is reading.
@@ -61,7 +71,7 @@ Signature readSignature(const FormFieldSignature &field)
         .reason = info.reason(),
         .location = info.location(),
         .status = toStatus(info.signatureStatus()),
-        .coversWholeDocument = info.signsTotalDocument(),
+        .coversWholeDocument = coversAll(info, size),
     };
 }
 
@@ -93,6 +103,16 @@ QList<EmptyField> readEmptyFields(const Poppler::Page &page)
     return result;
 }
 
+/// Of a document that is not locked.
+bool hasReadablePage(const Poppler::Document &document)
+{
+    for (int index = 0; index < document.numPages(); ++index) {
+        if (document.page(index))
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 void initialisePoppler()
@@ -115,20 +135,13 @@ std::unique_ptr<Poppler::Document> openPdf(const QByteArray &pdf, const QByteArr
     // Either of the two passwords opens a document, and the user need not know
     // which one it is.
     auto document = Poppler::Document::loadFromData(pdf, password, password);
-    if (!document || (!document->isLocked() && firstReadablePage(*document) < 0))
+    if (document && document->isLinearized())
+        document = Poppler::Document::loadFromData(pdf + '\n', password, password);
+    if (!document || (!document->isLocked() && !hasReadablePage(*document)))
         return nullptr;
     document->setRenderHint(Poppler::Document::Antialiasing);
     document->setRenderHint(Poppler::Document::TextAntialiasing);
     return document;
-}
-
-int firstReadablePage(const Poppler::Document &document)
-{
-    for (int index = 0; index < document.numPages(); ++index) {
-        if (document.page(index))
-            return index;
-    }
-    return -1;
 }
 
 QList<Signature> readSignatures(const QByteArray &pdf, const QByteArray &password)
@@ -146,7 +159,7 @@ QList<Signature> readSignatures(const QByteArray &pdf, const QByteArray &passwor
         return signatures;
     for (const auto &field : document->signatures()) {
         if (!isEmpty(*field))
-            signatures.append(readSignature(*field));
+            signatures.append(readSignature(*field, pdf.size()));
     }
     return signatures;
 }
@@ -167,12 +180,20 @@ PdfContent readContent(const Poppler::Document &document, const QByteArray &pdf,
         if (page && hasForm)
             content.emptyFields.append(readEmptyFields(*page));
     }
+    if (const std::optional<std::string> reason = findAmbiguity(pdf)) {
+        qCInfo(signLog, "Other programs could read the document in another way: %s", reason->c_str());
+        content.obstacle = Obstacle::Ambiguous;
+    } else if (document.xrefWasReconstructed() || std::ranges::any_of(content.pages, &PageLayout::isDamaged)) {
+        qCInfo(signLog, "Poppler had to repair the document");
+        content.obstacle = Obstacle::Ambiguous;
+    }
     if (!hasForm)
         return content;
 
     content.signatures = readSignatures(pdf, password);
     const FormReport report = examineForm(pdf);
-    content.forbidsChanges = report.forbidsChanges;
+    if (report.forbidsChanges)
+        content.obstacle = Obstacle::ChangesForbidden;
     // Nobody would find a signature in a field that the form does not list.
     if (report.signatureFields)
         content.emptyFields.removeIf(
