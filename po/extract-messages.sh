@@ -14,7 +14,7 @@ extract() {
             -ci18n -ki18n:1 -ki18nc:1c,2 -ki18np:1,2 -ki18ncp:1c,2,3 \
             -kki18n:1 -kki18nc:1c,2 -kki18np:1,2 -kki18ncp:1c,2,3 \
             --package-name=vtoken --copyright-holder='The vtoken-linux authors' \
-            --msgid-bugs-address=https://github.com/icex/certsign-linux/issues -o "$1"
+            --msgid-bugs-address=https://github.com/icex/vtoken-linux/issues -o "$1"
 }
 
 if [[ ${1-} == --check ]]; then

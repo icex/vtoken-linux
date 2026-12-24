@@ -12,7 +12,7 @@ e-mail. To log in to ANAF, the certificate has to be registered there.
 ## 1. Install
 
 **Ubuntu 24.04 or 26.04**, with GNOME or KDE: download the `.deb` file from the
-[releases](https://github.com/icex/certsign-linux/releases). Then, in a terminal:
+[releases](https://github.com/icex/vtoken-linux/releases). Then, in a terminal:
 
 ```sh
 sudo apt install ~/Downloads/vtoken-linux_*_amd64.deb
@@ -21,13 +21,13 @@ sudo apt install ~/Downloads/vtoken-linux_*_amd64.deb
 **Arch Linux** and its relatives:
 
 ```sh
-git clone https://github.com/icex/certsign-linux.git
-cd certsign-linux/packaging/arch
+git clone https://github.com/icex/vtoken-linux.git
+cd vtoken-linux/packaging/arch
 makepkg -fsi
 ```
 
 **Other distributions**: download the `.AppImage` file from the
-[releases](https://github.com/icex/certsign-linux/releases) and put it where it can
+[releases](https://github.com/icex/vtoken-linux/releases) and put it where it can
 stay, for example in your home directory. In its **Properties**, allow it to be
 executed as a program. There is nothing to install: a double click starts it.
 

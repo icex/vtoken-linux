@@ -10,7 +10,7 @@ pkgver=0.1.0
 pkgrel=1
 pkgdesc='Use certSIGN Paperless vToken cloud certificates in browsers and to sign PDFs (unofficial port)'
 arch=(x86_64)
-url='https://github.com/icex/certsign-linux'
+url='https://github.com/icex/vtoken-linux'
 license=(GPL-3.0-or-later)
 depends=(
     hicolor-icon-theme

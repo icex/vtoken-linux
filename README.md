@@ -36,7 +36,7 @@ The person, the companies and the contract in these pictures are invented.
 ### Ubuntu 24.04 and 26.04
 
 Download `vtoken-linux_…_amd64.deb` from the
-[releases](https://github.com/icex/certsign-linux/releases) and install it:
+[releases](https://github.com/icex/vtoken-linux/releases) and install it:
 
 ```sh
 sudo apt install ./vtoken-linux_*_amd64.deb
@@ -48,8 +48,8 @@ way.
 ### Arch Linux and its relatives
 
 ```sh
-git clone https://github.com/icex/certsign-linux.git
-cd certsign-linux/packaging/arch
+git clone https://github.com/icex/vtoken-linux.git
+cd vtoken-linux/packaging/arch
 makepkg -fsi
 ```
 
@@ -59,7 +59,7 @@ makepkg installs the package of the last time once more.
 ### Other distributions
 
 Download the AppImage from the
-[releases](https://github.com/icex/certsign-linux/releases) and start it:
+[releases](https://github.com/icex/vtoken-linux/releases) and start it:
 
 ```sh
 chmod +x vTOKEN-*-x86_64.AppImage

@@ -122,7 +122,7 @@ Installed-Size: $(du -sk --apparent-size "$deb/usr" | cut -f1)
 Depends: $libraries_needed, ca-certificates, hicolor-icon-theme, libnss3-tools, libsecret-1-0, xdg-utils
 Section: utils
 Priority: optional
-Homepage: https://github.com/icex/certsign-linux
+Homepage: https://github.com/icex/vtoken-linux
 Description: certSIGN Paperless vToken cloud certificates on Linux (unofficial port)
  Lets browsers use a certificate whose private key stays on certSIGN's servers, for
  example to log in to ANAF, and signs PDFs. Each use takes a code from the phone.
