@@ -124,6 +124,12 @@ Cu AppImage-ul, scrieți calea lui și `setup` în loc de `vtoken-setup`, de exe
 
 ## Actualizarea și dezinstalarea
 
+vTOKEN nu caută singur versiuni noi. Ca să aflați de ele, apăsați **Watch** în partea de
+sus a [paginii lui de pe GitHub](https://github.com/icex/vtoken-linux), apoi alegeți
+**Custom** și **Releases**; aveți nevoie de un cont acolo. Instalați-le curând: fișierul
+`.deb` și AppImage-ul au propriile copii ale unor biblioteci, cum sunt Qt și Poppler, care
+primesc remedieri de securitate doar pe această cale.
+
 Pentru actualizare, instalați versiunea nouă la fel ca prima dată. Apoi alegeți
 **Ieșire** din meniul pictogramei și, dacă vreți să rămâneți autentificat, **Doar închide**.
 Porniți din nou vTOKEN și reporniți browserele. Un AppImage nou este alt fișier: bifați din

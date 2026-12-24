@@ -86,6 +86,13 @@ needs Qt 6, KDE Frameworks 6.19, Poppler 26.09 with its Qt 6 library, QtKeychain
 OpenSSL, libmicrohttpd and zlib, or later versions of them. On Arch Linux it says which
 packages are missing.
 
+### New versions
+
+vTOKEN does not look for new versions of itself. To hear of them, press **Watch** at the
+top of [its page on GitHub](https://github.com/icex/vtoken-linux), then choose **Custom**
+and **Releases**. Install them soon: the .deb has its own Qt and Poppler, the AppImage also
+NSS and OpenSSL, and those get security fixes only with a new version of vTOKEN.
+
 ## Using it
 
 ### Sign in and connect the browsers

@@ -116,6 +116,12 @@ With the AppImage, write its path and `setup` in place of `vtoken-setup`, such a
 
 ## Update and remove
 
+vTOKEN does not look for new versions of itself. To hear of them, press **Watch** at the
+top of [its page on GitHub](https://github.com/icex/vtoken-linux), then choose **Custom**
+and **Releases**; you need an account there. Install them soon: the `.deb` and the AppImage
+have their own copies of libraries such as Qt and Poppler, which get security fixes only in
+this way.
+
 To update, install the new version like the first one. Then choose **Exit** in the menu
 of the tray icon, and **Just exit** if you want to stay signed in. Start vTOKEN again, and
 restart the browsers. A new AppImage is another file: turn on **Start at login** again in

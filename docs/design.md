@@ -790,6 +790,9 @@ Ubuntu 24.04, for a .deb and an AppImage:
   may still run when it is no longer mounted, and then anybody on the computer can put
   something else in its place.
 
+What the packages bring along gets security fixes only with a new version of vTOKEN. So a
+hole in one of these libraries is reason enough for a release.
+
 The .deb's `vtoken-sign.desktop` has a `MimeType`, for "Open With" in GNOME's file
 manager. Ubuntu names a default program for PDFs, which stays the default.
 
