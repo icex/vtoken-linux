@@ -85,7 +85,8 @@ enum vtk_request {
      *             blob data          VTK_MECH_RSA_PKCS: DER DigestInfo
      *                                VTK_MECH_RSA_PSS: the bare hash
      *             blob document      what is being signed, to show to the
-     *                                user; may be empty
+     *                                user; may be empty, and is ignored
+     *                                unless vtoken-sign sends it
      *   response: blob signature     as long as the modulus */
     VTK_SIGN = 3
 };

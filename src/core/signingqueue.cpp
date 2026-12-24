@@ -148,7 +148,8 @@ void SigningQueue::startJob(const Request &request, const Token::Entry &key)
     prompt.requesterIcon = request.requester.icon;
     prompt.requesterIsBrowser = request.requester.isBrowser;
     prompt.requesterStandsStill = request.requester.isFirefoxFamily;
-    prompt.document = displayText(request.content.document);
+    if (request.requester.isSigningPage)
+        prompt.document = displayText(request.content.document);
     prompt.certificate = key.label;
     prompt.startedAt = request.arrivedAt;
 

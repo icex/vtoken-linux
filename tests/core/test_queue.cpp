@@ -69,17 +69,18 @@ private Q_SLOTS:
     void oneAfterTheOther()
     {
         startAndSignIn();
-        const char *documents[] = {"first", "second", "third"};
-        std::vector<std::unique_ptr<ModuleClient>> clients;
-        for (const char *document : documents)
-            clients.push_back(std::make_unique<ModuleClient>(request(document)));
-        QTRY_COMPARE(m_app->prompt().waiting, 2);
+        const QStringList names = {u"first"_s, u"second"_s, u"third"_s};
+        std::vector<std::unique_ptr<Program>> programs;
         for (int i = 0; i < 3; ++i) {
-            QTRY_VERIFY(m_app->asksForCode() && m_app->prompt().document == QLatin1StringView(documents[i]));
+            programs.push_back(std::make_unique<Program>(names.at(i), ModuleClient::frame(request())));
+            QTRY_VERIFY(m_app->agent().prompt() && m_app->prompt().waiting == i);
+        }
+        for (int i = 0; i < 3; ++i) {
+            QTRY_VERIFY(m_app->asksForCode() && m_app->prompt().requester == names.at(i));
             QCOMPARE(m_app->prompt().waiting, 2 - i);
-            QCOMPARE(clients.at(size_t(i))->status(), -1);
+            QCOMPARE(programs.at(size_t(i))->status(), -1);
             m_app->enter("123456");
-            QTRY_COMPARE(clients.at(size_t(i))->status(), int(VTK_OK));
+            QTRY_COMPARE(programs.at(size_t(i))->status(), int(VTK_OK));
         }
         QVERIFY(!m_app->agent().prompt());
         QCOMPARE(m_server.count("signatures"), 3);
@@ -108,25 +109,26 @@ private Q_SLOTS:
     {
         startAndSignIn();
         m_server.configure({{u"fail_once"_s, QJsonObject{{u"sign"_s, 500}}}});
-        ModuleClient first(request("first"));
+        Program first(u"first"_s, ModuleClient::frame(request()));
         QTRY_COMPARE(first.status(), int(VTK_ERR_FAILED));
         QCOMPARE(m_app->prompt().phase, Phase::Failed);
-        QCOMPARE(m_app->prompt().document, u"first"_s);
+        QCOMPARE(m_app->prompt().requester, u"first"_s);
 
-        ModuleClient second(request("second"));
+        Program second(u"second"_s, ModuleClient::frame(request()));
         QTRY_VERIFY(m_app->asksForCode());
-        QCOMPARE(m_app->prompt().document, u"second"_s);
+        QCOMPARE(m_app->prompt().requester, u"second"_s);
     }
 
     void failureDoesNotStopTheOthers()
     {
         startAndSignIn();
         m_server.configure({{u"fail_once"_s, QJsonObject{{u"CreateSession"_s, 500}}}});
-        ModuleClient first(request("first"));
-        ModuleClient second(request("second"));
+        ModuleClient first(request());
+        ModuleClient second(request());
         QTRY_COMPARE(first.status(), int(VTK_ERR_FAILED));
         QTRY_VERIFY(m_app->asksForCode());
-        QCOMPARE(m_app->prompt().document, u"second"_s);
+        m_app->enter("123456");
+        QTRY_COMPARE(second.status(), int(VTK_OK));
     }
 
     // --- hanging up ----------------------------------------------------------
@@ -148,8 +150,8 @@ private Q_SLOTS:
         QFETCH(const Phase, phase);
         startAndSignIn();
         m_server.configure({{u"delay_ms"_s, QJsonObject{{slowCall, 300}}}});
-        ModuleClient client(request("first"));
-        ModuleClient next(request("second"));
+        ModuleClient client(request());
+        ModuleClient next(request());
         if (phase == Phase::Checking) {
             QTRY_VERIFY(m_app->asksForCode());
             m_app->enter("123456");
@@ -157,8 +159,7 @@ private Q_SLOTS:
         QTRY_VERIFY(m_app->prompt().phase == phase && m_server.count(begun) > 0);
         const quint64 id = m_app->prompt().id;
         client.hangUp();
-        QTRY_VERIFY(m_app->prompt().id != id);
-        QCOMPARE(m_app->prompt().document, u"second"_s);
+        QTRY_COMPARE(m_app->prompt().id, id + 1);
         QVERIFY(m_app->deliveries.isEmpty());
         QTRY_VERIFY(m_app->asksForCode());
         m_app->enter("123456");
@@ -168,16 +169,18 @@ private Q_SLOTS:
     void hangingUpInTheQueue()
     {
         startAndSignIn();
-        ModuleClient first(request("first"));
-        ModuleClient second(request("second"));
-        ModuleClient third(request("third"));
+        ModuleClient first(request());
+        ModuleClient second(request());
+        ModuleClient third(request());
         QTRY_VERIFY(m_app->asksForCode() && m_app->prompt().waiting == 2);
         second.hangUp();
         QTRY_COMPARE(m_app->prompt().waiting, 1);
-        QCOMPARE(m_app->prompt().document, u"first"_s);
-        m_app->enter("123456");
-        QTRY_VERIFY(m_app->asksForCode());
-        QCOMPARE(m_app->prompt().document, u"third"_s);
+        for (ModuleClient *client : {&first, &third}) {
+            QTRY_VERIFY(m_app->asksForCode());
+            QCOMPARE(client->status(), -1);
+            m_app->enter("123456");
+            QTRY_COMPARE(client->status(), int(VTK_OK));
+        }
     }
 
     void hangingUpWhileWaitingForASignIn()
@@ -213,14 +216,14 @@ private Q_SLOTS:
         ModuleClient client(request());
         ModuleClient queued(request());
         QTRY_COMPARE(m_app->prompt().waiting, 1);
-        Program other(u"brave"_s, ModuleClient::frame(request("other")));
+        Program other(u"brave"_s, ModuleClient::frame(request()));
         QTRY_COMPARE(m_app->prompt().waiting, 2);
         m_app->agent().cancelPrompt(m_app->prompt().id);
         QTRY_COMPARE(client.status(), int(VTK_ERR_CANCELLED));
         QTRY_COMPARE(queued.status(), int(VTK_ERR_CANCELLED));
 
         // Another program is another matter.
-        QCOMPARE(m_app->prompt().document, u"other"_s);
+        QCOMPARE(m_app->prompt().requester, u"Brave"_s);
         QTRY_VERIFY(m_app->asksForCode());
         m_app->enter("123456");
         QTRY_COMPARE(other.status(), int(VTK_OK));
@@ -471,11 +474,12 @@ private Q_SLOTS:
         startAndSignIn();
 
         qputenv("XDG_RUNTIME_DIR", runtime + "/snap.firefox");
-        Program program(file, ModuleClient::frame(request()));
+        Program program(file, ModuleClient::frame(request("contract.pdf")));
         qputenv("XDG_RUNTIME_DIR", runtime);
         QTRY_VERIFY(m_app->agent().prompt());
         QCOMPARE(m_app->prompt().requester, u"Firefox"_s);
         QVERIFY(m_app->prompt().requesterIsBrowser);
+        QCOMPARE(m_app->prompt().document, QString());
     }
 
     void updatedProgram()

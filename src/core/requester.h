@@ -15,6 +15,9 @@ struct Requester {
     /// Signs on the thread that also does all its networking, so it cannot show
     /// the sign-in page meanwhile. See "Firefox" in docs/design.md.
     bool isFirefoxFamily = false;
+    /// vtoken-sign, the only one that has a document to show. What another program says
+    /// about a document could be anything.
+    bool isSigningPage = false;
 };
 
 /// Works out who that is from the program's file name. Anybody can choose a

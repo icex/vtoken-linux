@@ -12,7 +12,7 @@ namespace vtoken {
 
 namespace {
 
-enum Kind { Program, Browser, FirefoxFamily, FirefoxFamilyMail };
+enum Kind { Program, SigningPage, Browser, FirefoxFamily, FirefoxFamilyMail };
 
 struct KnownProgram {
     const char *fileName;    // how it starts; for browsers from Snap also the name of the snap
@@ -36,7 +36,7 @@ constexpr KnownProgram knownPrograms[] = {
     {"thunderbird", "Thunderbird", "thunderbird", FirefoxFamilyMail},
     {"soffice", "LibreOffice", "libreoffice-startcenter", Program},
     {"okular", "Okular", "org.kde.okular", Program},
-    {"vtoken-sign", "vTOKEN", "vtoken", Program},
+    {"vtoken-sign", "vTOKEN", "vtoken", SigningPage},
 };
 
 /// Its path, or only its name if the path is hidden.
@@ -102,6 +102,7 @@ Requester describeProgram(const QString &executable)
             .icon = iconOf(program),
             .isBrowser = program.kind == Browser || program.kind == FirefoxFamily,
             .isFirefoxFamily = program.kind == FirefoxFamily || program.kind == FirefoxFamilyMail,
+            .isSigningPage = program.kind == SigningPage,
         };
     }
     return {.name = displayText(file)};

@@ -263,9 +263,10 @@ What browsers do when there is no signature (measured with the simulator in
 
 From `SO_PEERCRED`: pid → `/proc/<pid>/exe` → a friendly name and icon (Brave,
 Chromium, Google Chrome, Firefox, Vivaldi, Microsoft Edge, Opera, Thunderbird,
-LibreOffice, Okular), else the file name. `vtoken-sign` sends the document's name. Names
-are for display: control and bidirectional characters are removed and long names
-shortened. This informs the user; it is not an access check.
+LibreOffice, Okular), else the file name. `vtoken-sign` sends the document's name; from
+any other program that is ignored, because it could say anything. Names are for display:
+control and bidirectional characters are removed and long names shortened. This informs
+the user; it is not an access check.
 
 Only for browsers from Snap it is certain. Each has a socket of its own, which nobody
 else in a snap can reach, so whatever comes through it is called by the browser's name.

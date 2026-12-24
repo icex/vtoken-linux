@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Runs the core as a process of its own, against the webSIGN mock.
 
-    test_headless.py PATH/TO/vtoken-headless
+    test_headless.py PATH/TO/vtoken-headless PATH/TO/core-fakeprogram
 
 Knows the protocol from src/common/vtoken_ipc.h and nothing of the C++ code, so
 it also notices what the other tests of the core would get wrong together with
@@ -15,6 +15,7 @@ import os
 import pathlib
 import queue
 import re
+import shutil
 import signal
 import socket
 import ssl
@@ -32,7 +33,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 
 MOCK = pathlib.Path(__file__).parent.parent / "mock" / "websign_mock.py"
-HEADLESS = None  # from the command line
+HEADLESS = PROGRAM = None  # from the command line
 
 MAGIC, VERSION, RESPONSE = 0x56544B31, 1, 0x8000
 STATUS, LIST, SIGN = 1, 2, 3
@@ -62,6 +63,10 @@ class Reader:
         return self.take(self.number())
 
 
+def frame(kind, payload):
+    return struct.pack(">IHHII", MAGIC, VERSION, kind, 0, len(payload)) + payload
+
+
 class Client:
     """One request to the app."""
 
@@ -70,14 +75,18 @@ class Client:
         self.socket = socket.socket(socket.AF_UNIX)
         self.socket.settimeout(PATIENCE)
         self.socket.connect(str(path))
-        self.socket.sendall(struct.pack(">IHHII", MAGIC, VERSION, kind, 0, len(payload)) + payload)
+        self.socket.sendall(frame(kind, payload))
 
-    def answer(self):
-        """Status and payload."""
+    def receive(self):
         received = b""
         while data := self.socket.recv(65536):
             received += data
         self.socket.close()
+        return received
+
+    def answer(self):
+        """Status and payload."""
+        received = self.receive()
         magic, version, kind, status, length = struct.unpack(">IHHII", received[:16])
         assert (magic, version, kind) == (MAGIC, VERSION, self.kind | RESPONSE)
         assert length == len(received) - 16
@@ -86,6 +95,21 @@ class Client:
 
     def hang_up(self):
         self.socket.close()
+
+
+class SigningPage(Client):
+    """The same from another process. The app takes it for vtoken-sign because of its name."""
+
+    def __init__(self, path, kind, payload):
+        self.kind = kind
+        with tempfile.TemporaryDirectory(prefix="vt-") as directory:
+            program = shutil.copy(PROGRAM, pathlib.Path(directory, "vtoken-sign"))
+            self.process = subprocess.Popen([program, path], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with self.process.stdin as requests:
+            requests.write(frame(kind, payload))
+
+    def receive(self):
+        return self.process.communicate(timeout=PATIENCE)[0]
 
 
 def blob(data):
@@ -168,10 +192,11 @@ class Headless:
         assert not reader.rest
         return found, generation
 
-    def sign(self, key_id, digest, *, pss=False, document=DOCUMENT):
+    def sign(self, key_id, digest, *, pss=False, client=Client):
         numbers = (RSA_PSS, SHA256, SHA256, 32) if pss else (RSA_PKCS, 0, 0, 0)
         data = digest if pss else SHA256_PREFIX + digest
-        return self.request(SIGN, blob(key_id) + struct.pack(">4I", *numbers) + blob(data) + blob(document.encode()))
+        payload = blob(key_id) + struct.pack(">4I", *numbers) + blob(data) + blob(DOCUMENT.encode())
+        return client(self.path, SIGN, payload)
 
     def stop(self, how=signal.SIGTERM):
         """Exit status."""
@@ -240,15 +265,15 @@ class HeadlessTest(unittest.TestCase):
 
         message = b"what a server or a document wants signed"
         digest = hashlib.sha256(message).digest()
-        client = app.sign(key_id, digest)
-        prompt = app.wait("prompt", phase="EnterCode")
+        client = app.sign(key_id, digest, client=SigningPage)
+        prompt = app.wait("prompt", phase="EnterCode", requester="vTOKEN")
         self.assertEqual((prompt["document"], prompt["certificate"], prompt["attemptsLeft"]), (DOCUMENT, label, 3))
         app.wait("prompt", phase="EnterCode", problem="WrongCode", attemptsLeft=2)
         self.assert_signed(client, certificate, message, padding.PKCS1v15())
         app.wait("delivered", document=DOCUMENT)
         pss = padding.PSS(padding.MGF1(hashes.SHA256()), 32)
         self.assert_signed(app.sign(key_id, digest, pss=True), certificate, message, pss)
-        app.wait("delivered", document=DOCUMENT)
+        app.wait("delivered", document="")  # what this program says does not count
 
         modes = {str(path.relative_to(self.home)): path.stat().st_mode & 0o777
                  for path in sorted(self.home.rglob("*")) if "vtoken" in str(path) and "issuers/" not in str(path)}
@@ -345,12 +370,12 @@ class HeadlessTest(unittest.TestCase):
     def test_exit_and_hanging_up(self):
         app = self.start_signed_in()
         key_id, _ = app.certificates()[0].popitem()[1]
-        impatient = app.sign(key_id, bytes(32), document="first")
-        app.wait("prompt", phase="EnterCode", document="first")
-        waiting = [app.sign(key_id, bytes(32), document="second") for _ in range(3)]
-        app.wait("prompt", waiting=3)
+        impatient = app.sign(key_id, bytes(32))
+        first = app.wait("prompt", phase="EnterCode")
+        waiting = [app.sign(key_id, bytes(32)) for _ in range(3)]
+        app.wait("prompt", id=first["id"], waiting=3)
         impatient.hang_up()
-        app.wait("prompt", phase="EnterCode", document="second", waiting=2)
+        app.wait("prompt", phase="EnterCode", id=first["id"] + 1, waiting=2)
         self.assertEqual(app.stop(), 0)
         for client in waiting:
             self.assertEqual(client.answer(), (CANCELLED, b""))
@@ -368,5 +393,5 @@ class HeadlessTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    HEADLESS = sys.argv.pop(1)
+    HEADLESS, PROGRAM = sys.argv.pop(1), sys.argv.pop(1)
     unittest.main()

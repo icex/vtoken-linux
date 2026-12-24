@@ -91,7 +91,7 @@ struct CodePrompt {
     QString requesterIcon;   ///< icon theme name, may be empty
     bool requesterIsBrowser = false;
     bool requesterStandsStill = false; ///< does nothing else until it is answered, see "Firefox" in docs/design.md
-    QString document;        ///< file being signed; empty for a website login
+    QString document;        ///< file being signed on our signing page; empty for all other programs
     QString certificate;     ///< label of the certificate in use
     QDateTime startedAt;     ///< when the program asked
     int waiting = 0;         ///< further requests behind this one

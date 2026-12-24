@@ -39,5 +39,6 @@ if(GNOME_KEYRING)
 endif()
 
 add_test(NAME core-headless
-    COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_headless.py" "$<TARGET_FILE:vtoken-headless>")
+    COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_headless.py" "$<TARGET_FILE:vtoken-headless>"
+        "$<TARGET_FILE:core-fakeprogram>")
 set_tests_properties(core-headless PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1" TIMEOUT 180)

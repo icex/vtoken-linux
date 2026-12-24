@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // One signature: the popup, the code, webSIGN's answers.
+#include "otherprogram.h"
 #include "sandbox.h"
 #include "testapp.h"
 
@@ -162,7 +163,7 @@ private Q_SLOTS:
         QCOMPARE(prompt.phase, Phase::Preparing);
         QCOMPARE(prompt.requester, QCoreApplication::applicationName());
         QCOMPARE(prompt.requesterIsBrowser, false);
-        QCOMPARE(prompt.document, u"contract.pdf"_s);
+        QCOMPARE(prompt.document, QString()); // only the signing page has the document
         QCOMPARE(prompt.certificate, u"Ștefan Țăranu-Test"_s);
         QCOMPARE(prompt.waiting, 0);
         QVERIFY(qAbs(prompt.startedAt.msecsTo(QDateTime::currentDateTimeUtc())) < 5000);
@@ -179,7 +180,7 @@ private Q_SLOTS:
         QCOMPARE(m_app->prompt().phase, Phase::Checking);
         QTRY_COMPARE(client.status(), int(VTK_OK));
         QVERIFY(!m_app->agent().prompt());
-        const QList<std::pair<QString, QString>> delivery = {{QCoreApplication::applicationName(), u"contract.pdf"_s}};
+        const QList<std::pair<QString, QString>> delivery = {{QCoreApplication::applicationName(), QString()}};
         QTRY_COMPARE(m_app->deliveries, delivery);
         for (const CodePrompt &shown : std::as_const(m_app->prompts))
             QCOMPARE(shown.id, prompt.id);
@@ -190,12 +191,33 @@ private Q_SLOTS:
         startApp();
         // It would read "invoice fdp.exe" and hide what comes before.
         const QString tricky = u"\n invoice \u202Efdp.exe\u0007 "_s + QString(500, u'x') + u".pdf"_s;
-        ModuleClient client(pkcs1Request(m_key, tricky.toUtf8()));
-        QTRY_VERIFY(m_app->agent().prompt());
+        Program signingPage(u"vtoken-sign"_s, ModuleClient::frame(pkcs1Request(m_key, tricky.toUtf8())));
+        QTRY_VERIFY(m_app->asksForCode());
         const QString shown = m_app->prompt().document;
         QVERIFY(shown.startsWith(u"invoice fdp.exe xxx"_s));
         QVERIFY(shown.endsWith(u"xxx.pdf"_s));
         QVERIFY(shown.size() <= 80);
+
+        m_app->enter("123456");
+        QTRY_COMPARE(signingPage.status(), int(VTK_OK));
+        const QList<std::pair<QString, QString>> delivery = {{u"vTOKEN"_s, shown}};
+        QTRY_COMPARE(m_app->deliveries, delivery);
+    }
+
+    /// Nobody else has a reason to send one, and it could say anything.
+    void documentNameFromAnotherProgram_data()
+    {
+        QTest::addColumn<QString>("file");
+        for (const char *file : {"okular", "soffice.bin", "brave", "firefox", "some-signer"})
+            QTest::newRow(file) << QString::fromLatin1(file);
+    }
+    void documentNameFromAnotherProgram()
+    {
+        QFETCH(const QString, file);
+        startApp();
+        Program program(file, ModuleClient::frame(pkcs1Request(m_key, "contract.pdf")));
+        QTRY_VERIFY(m_app->agent().prompt());
+        QCOMPARE(m_app->prompt().document, QString());
     }
 
     void methods_data()
@@ -572,7 +594,7 @@ private Q_SLOTS:
         QFETCH(const int, status);
         startApp();
         configure(u"fail_once"_s, QJsonObject{{step, status}});
-        ModuleClient client(pkcs1Request(m_key, "contract.pdf"));
+        Program client(u"vtoken-sign"_s, ModuleClient::frame(pkcs1Request(m_key, "contract.pdf")));
         QTRY_VERIFY(m_app->asksForCode() || m_app->loginPhase() == LoginState::Phase::Idle);
         const quint64 firstPrompt = m_app->prompts.last().id;
         m_app->enter("123456");
@@ -581,9 +603,8 @@ private Q_SLOTS:
         QTRY_COMPARE(m_app->loginPhase(), LoginState::Phase::Idle);
         QVERIFY(!m_app->agent().prompt());
         QCOMPARE(client.status(), -1);
-        const QString self = QCoreApplication::applicationName();
-        QCOMPARE(m_app->agent().login().requester, self);
-        const QList<std::pair<QString, bool>> expected = {{self, false}};
+        QCOMPARE(m_app->agent().login().requester, u"vTOKEN"_s);
+        const QList<std::pair<QString, bool>> expected = {{u"vTOKEN"_s, false}};
         QTRY_COMPARE(m_app->signInCalls, expected);
 
         configure(u"code"_s, u"222333"_s);
