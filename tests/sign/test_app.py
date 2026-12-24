@@ -85,7 +85,7 @@ class SigningTest(SignTest):
                 ("error 4", "internal"),          # we have asked for something impossible
                 ("error 5", "cancelled"),
                 ("error 6", "sign-in-required"),
-                ("error 7", "refused"),           # too many requests are waiting
+                ("error 7", "refused"),           # too many requests
                 ("error 8", "refused"),
                 ("broken signature-too-short", "internal")):
             with self.subTest(answer):
