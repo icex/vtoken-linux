@@ -128,6 +128,7 @@ site-urile sunt refuzate, iar adresa funcționează o singură dată. Documentul
 | Browserul nu întreabă ce certificat să folosească | Ca pe primul rând. O fereastră privată exclude cookie-urile vechi. |
 | Fereastra vTOKEN nu mai apare după mai multe încercări | Un program care a cerut de 12 ori într-un minut și nu a primit niciun cod este refuzat până trece minutul. Așteptați puțin, apoi reîncărcați pagina. |
 | Pagina spune că un PDF nu poate fi semnat | Arată diferit în programe diferite, conține ceva ce pagina nu poate afișa sau este deteriorat. Tipăriți-l într-un PDF nou, citiți-l și semnați-l pe acela. |
+| Pagina arată pătrate în loc de caractere chinezești, japoneze sau coreene | PDF-ul nu își conține fontul, iar calculatorul nu are unul pentru aceste caractere. Instalați unul, de exemplu `fonts-noto-cjk` pe Ubuntu, și deschideți din nou PDF-ul. |
 | Un browser din Flatpak | Nu poate folosi certificatul. Instalați browserul din pachetele distribuției sau din Snap. |
 | Pe Ubuntu 24.04 pare că nu se întâmplă nimic după **Deschide cu…** | Pagina este deschisă, dar în spatele managerului de fișiere. Faceți clic pe mesajul din partea de sus a ecranului sau pe browser. |
 | În GNOME nu apare nicio pictogramă | GNOME arată astfel de pictograme doar cu extensia [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Ubuntu o are deja; poate este dezactivată. |

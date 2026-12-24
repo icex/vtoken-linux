@@ -665,7 +665,7 @@ PdfStructure::ObjectStream PdfStructure::readObjectStream(int number) const
     if (size_t(number) >= m_entries.size() || m_entries[size_t(number)].kind != Entry::InFile)
         throw UnreadablePdf("an object stream that is not there");
     const std::optional<Object> object = find(number);
-    if (object->id.generation != 0 || !object->value["Type"].isName("ObjStm"))
+    if (!object || object->id.generation != 0 || !object->value["Type"].isName("ObjStm"))
         throw UnreadablePdf("no object stream where it should be");
 
     ObjectStream stream{readStream(*object), {}};
