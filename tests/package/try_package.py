@@ -116,12 +116,22 @@ class Computer:
     def screenshot(self, name):
         self.run("import", "-window", "root", self._out / f"{next(self._screenshots)}-{name}.png")
 
+    def find_window(self, option, value):
+        """Waits for a window with this --name or --class. xdotool asks all windows for theirs, and dies if one of
+        them closes meanwhile, whichever it is."""
+        def search():
+            found = subprocess.run(["xdotool", "search", "--onlyvisible", option, value], env=self.env, text=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            return found.returncode == 0 and found.stdout.split()
+        return wait_for(search, f"a window with {option} {value}")[0]
+
     def click_into(self, title):
         """What the user does before something asks for a code. KWin gives a new window the focus by itself only
         if nothing was clicked since its program last heard of a change, such as another active window."""
         if self.kwin:
-            self.run("xdotool", "search", "--sync", "--onlyvisible", "--name", title, "windowactivate", "--sync",
-                     "mousemove", "--window", "%1", 10, 10, "click", 1, "sleep", 0.5, "click", 1)
+            window = self.find_window("--name", title)
+            self.run("xdotool", "windowactivate", "--sync", window, "mousemove", "--window", window, 10, 10,
+                     "click", 1, "sleep", 0.5, "click", 1)
 
     def click_tray_icon(self, app):
         """Tells the program about a click, as Plasma 5 does, instead of opening the menu."""
@@ -212,7 +222,7 @@ def try_everything(computer, trust):
     if computer.kwin:
         computer.click_tray_icon(app)
         # A screen reader hears of menus in another way, so this is done with the keyboard.
-        computer.run("xdotool", "search", "--sync", "--onlyvisible", "--class", "vtoken")
+        computer.find_window("--class", "vtoken")
         computer.screenshot("menu")
         computer.run("xdotool", "key", "Down", "Down", "Down", "Return")  # Connect browsers…
         windows.wait_for("browsersDialog", "closeButton").press()
