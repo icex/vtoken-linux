@@ -77,6 +77,14 @@ private Q_SLOTS:
         QVERIFY2(format.match(lastLine()).hasMatch(), qPrintable(lastLine()));
     }
 
+    /// The name of the user is in it, and people send logs to others.
+    void homeDirectory()
+    {
+        const QString home = QDir::homePath();
+        qCInfo(lcWindows).noquote() << "Cannot read" << home + u"/a/file:"_s << home + u"2/b"_s << home;
+        QVERIFY2(lastLine().endsWith(u": Cannot read ~/a/file: "_s + home + u"2/b ~"_s), qPrintable(lastLine()));
+    }
+
     void otherCategories()
     {
         const QString before = lastLine();

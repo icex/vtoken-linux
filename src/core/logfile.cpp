@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QRegularExpression>
 
 #include <cerrno>
 #include <cstdio>
@@ -83,13 +84,21 @@ const char *levelName(QtMsgType type)
     Q_UNREACHABLE_RETURN("");
 }
 
+/// The name of the user is usually in it, and people send logs to others.
+QString withoutHome(QString text)
+{
+    static const QRegularExpression home(QRegularExpression::escape(QDir::homePath())
+                                         + QStringLiteral("(?![\\w.-])"));
+    return QDir::homePath() == QDir::rootPath() ? text : text.replace(home, QStringLiteral("~"));
+}
+
 void logMessage(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
     // The libraries do not know what must not be in a log. Qt, for one, puts
     // whole URLs into its warnings. This is true for stderr as well: what a
     // desktop app writes there ends up in the system's journal.
     const bool ours = context.category && strncmp(context.category, "vtoken", 6) == 0;
-    const QString text = ours ? message : masked(message);
+    const QString text = withoutHome(ours ? message : masked(message));
     if (ours || (type != QtDebugMsg && type != QtInfoMsg)) {
         logFile->append(QStringLiteral("%1 %2 %3: %4\n")
                             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz")),
