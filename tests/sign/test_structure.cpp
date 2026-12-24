@@ -74,6 +74,8 @@ private Q_SLOTS:
     void everyCutAndEveryFlippedByte();
     void updates();
     void formsInACircle();
+    void objectsBehindBlanks();
+    void impossibleSize();
     void streamsThatShareTheirData();
     void streamsThatNeedOneAnother();
 };
@@ -223,6 +225,39 @@ void TestStructure::formsInACircle()
         document({"<< /AcroForm << /Fields [2 0 R] >> >>", "<< /T (A) /Kids [3 0 R 2 0 R] >>",
                   "<< /T (B) /FT /Sig /Parent 2 0 R /Kids [2 0 R] >>"}));
     QCOMPARE(report.signatureFields, std::optional(QSet<QString>{u"A.B"_s}));
+}
+
+/// Each time that something refers to the object, the blanks are read again.
+/// Real documents do not have millions of either.
+void TestStructure::objectsBehindBlanks()
+{
+    constexpr int blanks = 20'000'000;
+    QByteArray pdf = document({"<< >>", QByteArray(blanks, ' ') + "7"});
+    const qsizetype start = pdf.indexOf("2 0 obj");
+    pdf.replace(start, 7 + 1 + blanks, QByteArray(blanks, ' ') + "2 0 obj\n");
+    const PdfStructure structure(pdf);
+    QCOMPARE(structure.object({2, 0}).toInteger(), 7);
+    const auto readOften = [&structure] {
+        for (int times = 0; times < 100; ++times)
+            structure.object({2, 0});
+    };
+    QVERIFY_THROWS_EXCEPTION(UnreadablePdf, readOften());
+}
+
+/// The new index would be the next object after the last one.
+void TestStructure::impossibleSize()
+{
+    const auto withSize = [](const QByteArray &size) {
+        const QByteArray pdf = document({"<< /AcroForm << /Fields 2 0 R >> >>", "[]"});
+        return withStream(pdf, "/Size " + size + " /W [1 1 1] /Index [0 1] /Root 1 0 R /Prev "
+                          + QByteArray::number(pdf.indexOf("xref\n0 3")), QByteArray(3, 0));
+    };
+    const QByteArray possible = withSize("10");
+    QVERIFY(withFormForSigning(possible, SignedField::New).size() > possible.size());
+    for (const char *size : {"9223372036854775807", "9223372036854775806", "2147483647", "4294967296"}) {
+        const QByteArray pdf = withSize(size);
+        QCOMPARE(withFormForSigning(pdf, SignedField::New), pdf);
+    }
 }
 
 namespace {

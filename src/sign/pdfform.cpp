@@ -89,6 +89,8 @@ void examineFields(const PdfStructure &pdf, const PdfValue &list, qsizetype size
     for (const PdfValue &field : pdf.resolve(list).items)
         open.push_back({field, {}});
     std::set<PdfReference> seen;
+    int unreadable = 0;
+    std::string reason;
     while (!open.empty()) {
         const Node node = open.back();
         open.pop_back();
@@ -98,9 +100,14 @@ void examineFields(const PdfStructure &pdf, const PdfValue &list, qsizetype size
             std::ranges::move(examineField(pdf, node, size, report), std::back_inserter(open));
         } catch (const UnreadablePdf &problem) {
             // The others still count.
-            qCInfo(signLog, "A field of the document cannot be examined: %s", problem.what());
-            report.signatureFields.reset();
+            ++unreadable;
+            reason = problem.what();
         }
+    }
+    if (unreadable > 0) {
+        qCInfo(signLog, "%d of the document's fields cannot be examined, the last one because of %s", unreadable,
+               reason.c_str());
+        report.signatureFields.reset();
     }
 }
 
