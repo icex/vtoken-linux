@@ -523,9 +523,10 @@ Three things need more than Poppler (checked with 26.12):
   1 in DocMDP, FieldMDP or the field's lock). `examineForm()` finds out. Not
   examined: other restrictions, such as locks of single fields, and usage rights
   (UR3).
-- NSS keeps one object per certificate, and Poppler lends it the memory of the
-  document. A second open document with the same certificate would be left with
-  a dangling pointer, so `readSignatures()` has a short-lived document of its own.
+- NSS keeps one object per certificate, and Poppler up to 26.12 lends it the memory
+  of the signature, which is freed while NSS may still have the object. So
+  `vtoken-sign` has a `CERT_NewTempCertificate()` of its own, which the libraries find
+  first, and which makes NSS keep a copy (`certificatecopies.cpp`).
 
 ### What is shown is what is signed
 

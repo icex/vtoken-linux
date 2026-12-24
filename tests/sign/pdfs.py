@@ -143,14 +143,43 @@ UNSIGNED = ("/V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.deta
             f"/ByteRange [0 {0:010} {0:010} {0:010}] /Contents <{'0' * 8192}> >>")
 
 
-def signed(pdf, certificate, key):
-    """The document with a valid signature that covers all of it, made by another program."""
+def signed(pdf, certificate, key, broken_certificate=False):
+    """The document with a valid signature that covers all of it, made by
+    another program. It can contain a certificate that is none, too."""
     start = pdf.index(b"/Contents <00") + len(b"/Contents ")
     end = pdf.index(b">", start) + 1
     pdf = pdf.replace(b"[0 %010d %010d %010d]" % (0, 0, 0), b"[0 %010d %010d %010d]" % (start, end, len(pdf) - end))
     cms = subprocess.run(["openssl", "cms", "-sign", "-binary", "-outform", "DER", "-signer", certificate, "-inkey", key],
                          input=pdf[:start] + pdf[end:], capture_output=True, check=True).stdout
+    if broken_certificate:
+        cms = _with_broken_certificate(cms)
     return pdf[:start + 1] + cms.hex().encode().ljust(end - start - 2, b"0") + pdf[end - 1:]
+
+
+def _with_broken_certificate(cms):
+    (_, whole), = _read_der(cms)
+    kind, (tag, wrapped) = _read_der(whole)
+    (_, content), = _read_der(wrapped)
+    parts = [(part, (_der(0x30, _der(2, b"\7")) if part == 0xA0 else b"") + value) for part, value in _read_der(content)]
+    return _der(0x30, _der(*kind) + _der(tag, _der(0x30, b"".join(_der(*part) for part in parts))))
+
+
+def _read_der(data):
+    """The values that follow each other: their tags and what they contain."""
+    values = []
+    while data:
+        tag, size, start = data[0], data[1], 2
+        if size & 0x80:
+            start += size & 0x7F
+            size = int.from_bytes(data[2:start])
+        values.append((tag, data[start:start + size]))
+        data = data[start + size:]
+    return values
+
+
+def _der(tag, content):
+    size = len(content).to_bytes((len(content).bit_length() + 7) // 8 or 1)
+    return bytes([tag]) + (size if len(content) < 0x80 else bytes([0x80 | len(size)]) + size) + content
 
 
 def with_broken_index(pdf):

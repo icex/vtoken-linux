@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <mutex>
 #include <stdexcept>
 
 #include <nss.h>
@@ -181,13 +180,6 @@ std::unique_ptr<Poppler::Document> openPdf(const QByteArray &pdf, const QByteArr
 
 QList<Signature> readSignatures(const QByteArray &pdf, const QByteArray &password)
 {
-    // NSS keeps only one object for a certificate, even if several documents
-    // contain it. With Poppler, a part of that object is the memory of the
-    // first of these documents. So that one must be closed, and the object with
-    // it, before the next one is read.
-    static std::mutex oneAtATime;
-    const std::lock_guard lock(oneAtATime);
-
     QList<Signature> signatures;
     const auto document = openPdf(pdf, password);
     if (!document || document->isLocked())

@@ -5,6 +5,7 @@ import contextlib
 import ctypes
 import os
 import pathlib
+import re
 import signal
 import subprocess
 import time
@@ -45,6 +46,15 @@ class StartTest(SignTest):
         self.assertEqual({os.readlink(f"/proc/{server}/fd/{number}") for number in range(3)}, {"/dev/null"})
         os.kill(server, signal.SIGTERM)
         self.assertEqual(os.waitpid(server, 0)[1], 0)
+
+    def test_nss_gets_copies_of_certificates(self):
+        """Poppler would lend it memory that is gone soon, so it has to use our function."""
+        report = subprocess.run([PROGRAM, "--version"], env=self.home.env | {"LD_DEBUG": "bindings", "LD_BIND_NOW": "1"},
+                                capture_output=True, text=True, timeout=60).stderr
+        users = {user: provider for user, provider in re.findall(
+            r"binding file (\S+) \[0\] to (\S+) \[0\]: normal symbol `CERT_NewTempCertificate'", report)}
+        poppler, = (user for user in users if "/libpoppler.so" in user)
+        self.assertEqual(pathlib.Path(users[poppler]).name, "vtoken-sign")
 
     def test_nobody_reads_the_address(self):
         reader, writer = os.pipe()

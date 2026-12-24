@@ -211,6 +211,15 @@ class SignatureTest(SignTest):
                 self.assertEqual((signature["signer"], signature["status"], signature["coversWholeDocument"]),
                                  ("Ioana Popescu: Test", "valid", True))
 
+    def test_broken_certificates(self):
+        """The one behind it stays in the memory of NSS, for the next document that contains it."""
+        original = pdfs.document(fields=[Field("Bank", extra=pdfs.UNSIGNED)])
+        server = self.open()
+        for broken in (True, False, True, False):
+            signed = pdfs.signed(original, pki() / "other.pem", pki() / "other.key", broken_certificate=broken)
+            signature, = server.put_document(signed).json["signatures"]
+            self.assertEqual((signature["signer"], signature["status"]), ("Ioana Popescu: Test", "valid"))
+
     def test_pages_on_which_something_is_missing(self):
         """Nobody should sign what they cannot see, so the app is not even asked."""
         server = self.open()

@@ -34,6 +34,8 @@ target_link_libraries(vtoken-sign-parts PUBLIC
     vtokenlog Qt6::Core Qt6::Gui PkgConfig::POPPLER_QT6 PkgConfig::NSS PkgConfig::MICROHTTPD Threads::Threads
     ZLIB::ZLIB)
 
-add_executable(vtoken-sign main.cpp web/web.qrc)
-target_link_libraries(vtoken-sign PRIVATE vtoken-sign-parts)
+# One function of NSS is replaced, and the libraries have to find ours first.
+add_executable(vtoken-sign main.cpp certificatecopies.cpp web/web.qrc)
+target_link_libraries(vtoken-sign PRIVATE vtoken-sign-parts ${CMAKE_DL_LIBS})
+target_link_options(vtoken-sign PRIVATE -Wl,--export-dynamic-symbol=CERT_NewTempCertificate)
 install(TARGETS vtoken-sign RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
