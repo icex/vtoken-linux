@@ -35,6 +35,7 @@ struct PdfValue {
     PdfReference reference;
     std::vector<PdfValue> items;  ///< of an array or a dictionary
     std::vector<QByteArray> keys; ///< of a dictionary, one for each item
+    bool isStream = false;        ///< the dictionary of one; only checkedObject() finds out
 
     bool isNull() const { return kind == Kind::Null; }
     /// Even if its value is null.

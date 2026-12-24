@@ -4,7 +4,9 @@
 #include "pdfstructure.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <set>
 
 namespace vtoken::sign {
@@ -30,22 +32,27 @@ void checkKeys(const PdfValue &dictionary)
 /// What a value is for.
 enum class Role {
     Other,
-    Collection, ///< of things that can have any name
-    Layers,     ///< a collection of layers
-    Layer,      ///< one of them, or a list
-    Note,       ///< an annotation, or a list of them
+    Collection,  ///< of things that can have any name
+    Appearances, ///< what an annotation looks like: a picture for each case, or a collection of them
+    Layers,      ///< a collection of layers
+    Layer,       ///< one of them, or a list
+    Note,        ///< an annotation, or a list of them
 };
 
 Role roleOf(QByteArrayView key, Role parent)
 {
     constexpr QByteArrayView Collections[] = {
-        "CharProcs", "Colorants", "ColorSpace", "D", "ExtGState", "Font", "N", "Pattern", "R", "Shading", "XObject",
+        "CharProcs", "Colorants", "ColorSpace", "ExtGState", "Font", "Pattern", "Shading", "XObject",
     };
 
     if (parent == Role::Collection)
         return Role::Other;
+    if (parent == Role::Appearances)
+        return Role::Collection;
     if (parent == Role::Layers)
         return Role::Layer;
+    if (key == "AP")
+        return Role::Appearances;
     if (key == "Properties")
         return Role::Layers;
     if (key == "OC" || key == "OCGs")
@@ -86,9 +93,11 @@ public:
             const PdfValue value = m_pdf.checkedObject(reference);
             if (value.isNull())
                 throw UnreadablePdf("a reference to nothing");
-            collect(value, role);
+            collect(value, value.isStream && role == Role::Collection ? Role::Other : role);
         }
     }
+
+    bool hasLayers() const { return !m_layers.empty(); }
 
 private:
     void collect(const PdfValue &value, Role role)
@@ -96,6 +105,8 @@ private:
         const bool isCollection = role == Role::Collection || role == Role::Layers;
         if (value.kind == Kind::Reference && m_seen.emplace(value.reference, role).second)
             m_open.emplace_back(value.reference, role);
+        if (value.kind == Kind::Number && std::abs(value.text.toDouble()) > std::numeric_limits<int>::max())
+            throw UnreadablePdf("a number that is too large for some programs");
         if (value.kind != Kind::Dictionary) {
             for (const PdfValue &item : value.items)
                 collect(item, isCollection ? Role::Other : role);
@@ -106,8 +117,10 @@ private:
             checkLayer(value);
         if (role == Role::Note)
             checkNote(value);
-        if (role == Role::Other)
+        if (role == Role::Other) {
             checkPicture(value);
+            checkAction(value);
+        }
         for (size_t index = 0; index < value.items.size(); ++index) {
             // To some programs this is the same as no key at all. Others then
             // do not look for the value where it would be otherwise.
@@ -115,7 +128,7 @@ private:
                 throw UnreadablePdf("a key without a value");
             // Scripts are not drawn, and in many real forms they are damaged.
             const QByteArray &key = value.keys[index];
-            if (key != "AA" || isCollection)
+            if (key != "AA" || isCollection || hasLayers())
                 collect(value.items[index], roleOf(key, role));
         }
     }
@@ -177,6 +190,13 @@ private:
             throw UnreadablePdf("a picture with alternatives");
         if (picture.hasKey("Ref") && m_pdf.resolve(picture["Subtype"]).isName("Form"))
             throw UnreadablePdf("a page of another document");
+    }
+
+    /// Programs do this when the document appears, or when somebody clicks.
+    void checkAction(const PdfValue &action) const
+    {
+        if (hasLayers() && (action.hasKey("JS") || m_pdf.resolve(action["S"]).isName("SetOCGState")))
+            throw UnreadablePdf("an action that could hide a layer");
     }
 
     const PdfStructure &m_pdf;
@@ -307,6 +327,10 @@ std::optional<std::string> findAmbiguity(const QByteArray &pdf)
         PartsCheck parts(structure, catalog["OCProperties"]);
         for (const char *key : {"Pages", "AcroForm", "OCProperties"})
             parts.checkFrom(catalog[key]);
+        if (parts.hasLayers()) {
+            for (const char *key : {"OpenAction", "AA", "Names", "Outlines"})
+                parts.checkFrom(catalog[key]);
+        }
         const PagesCheck tree(structure, catalog["Pages"]);
         checkBeginning(structure, pdf.size(), tree.pages());
         return {};

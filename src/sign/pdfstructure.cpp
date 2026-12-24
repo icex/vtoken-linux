@@ -379,9 +379,11 @@ PdfValue PdfStructure::checkedObject(PdfReference wanted) const
         throw UnreadablePdf("a reference to an object that not all programs find");
     if (found->id != wanted)
         throw UnreadablePdf("a reference to another generation of an object");
-    if (found->data >= 0)
+    PdfValue value = found->value;
+    value.isStream = found->data >= 0;
+    if (value.isStream)
         checkStream(*found);
-    return found->value;
+    return value;
 }
 
 PdfScanner PdfStructure::scannerAt(qint64 position) const

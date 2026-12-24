@@ -61,9 +61,11 @@ QByteArray updated(int id, const QByteArray &body, const QByteArray &pdf = docum
 }
 
 /// The document with a layer, which is object 7.
-QByteArray withLayer(const QByteArray &about, const QByteArray &layer = "<< /Type /OCG /Name (Layer) >>")
+QByteArray withLayer(const QByteArray &about, const QByteArray &layer = "<< /Type /OCG /Name (Layer) >>",
+                     const QByteArray &catalog = {})
 {
-    return updated(1, Catalog.chopped(2) + "/OCProperties << " + about + " >> >>", updated(7, layer));
+    return updated(1, "<< /Type /Catalog /Pages 2 0 R /OCProperties << " + about + " >> " + catalog + " >>",
+                   updated(7, layer));
 }
 
 /// The document with a visible layer, object 7, and a page with something that
@@ -352,14 +354,38 @@ void TestAmbiguity::ambiguous_data()
     row("a part with a condition") << withLayeredPage("<< /Type /OCMD /OCGs 7 0 R /VE [/Not 7 0 R] >>");
     row("a part that goes by a layer that is not listed") << withLayeredPage("<< /Type /OCMD /OCGs [5 0 R] >>");
     row("a part that goes by no layer") << withLayeredPage("<< /Type /OCMD /OCGs [] >>");
+    const QByteArray note = "/Annots [<< /Subtype /Square /AP << /N 9 0 R >> >>]";
+    row("the picture of a note only for paper")
+        << updated(9, streamOf("0 0 9 9 re f", "/Subtype /Form /OC 8 0 R"), withLayeredPage(onlyOnPaper, note));
+
+    // What a document does by itself, or when somebody clicks on something.
+    const auto withAction = [](const QByteArray &catalog) {
+        return withLayer("/OCGs [7 0 R] /D << >>", "<< /Type /OCG /Name (Layer) >>", catalog);
+    };
+    row("a layer that is hidden in the beginning") << withAction("/OpenAction << /S /SetOCGState /State [/OFF 7 0 R] >>");
+    row("a layer that is hidden after something else")
+        << withAction("/OpenAction << /S /Named /Next [<< /S /SetOCGState /State [/OFF 7 0 R] >>] >>");
+    row("a layer and a script") << withAction("/OpenAction << /S /JavaScript /JS (this.getOCGs\\(\\)) >>");
+    row("a layer and a script with a name")
+        << withAction("/Names << /JavaScript << /Names [(a) << /S /JavaScript /JS (this.getOCGs\\(\\)) >>] >> >>");
+    row("a layer and a script before printing")
+        << withAction("/AA << /WP << /S /JavaScript /JS (this.getOCGs\\(\\)) >> >>");
+    row("a layer that is hidden when somebody clicks")
+        << withLayeredPage("<< /Type /OCG >>", "/Annots [<< /Subtype /Link /A << /S /SetOCGState /State [/OFF 8 0 R] >> >>]");
+    row("a layer that is hidden when the page appears")
+        << withLayeredPage("<< /Type /OCG >>", "/AA << /O << /S /SetOCGState /State [/OFF 8 0 R] >> >>");
 
     // What is on paper instead of what is on the screen, or in some programs.
     row("another picture for paper")
         << withPart("/Resources << /XObject << /P << /Subtype /Image /Alternates [<< /DefaultForPrinting true >>] >> >> >>");
+    row("a note with a page of another document")
+        << updated(9, streamOf("0 0 9 9 re f", "/Subtype /Form /Ref << /F (other.pdf) /Page 0 >>"), withPart(note));
     row("a page of another document")
         << withPart("/Resources << /XObject << /P << /Subtype /Form /Ref << /F (other.pdf) /Page 0 >> >> >> >>");
     row("a note that is only printed") << withPart("/Annots [<< /Subtype /Square /F 36 >>]");
     row("a note that is shown to some programs") << withPart("/Annots [<< /Subtype /Square /F 32.0 >>]");
+    row("a number that is too large for some programs") << withPart("/Annots [<< /Subtype /Square /F 4294967330 >>]");
+    row("a negative one") << withPart("/UserUnit -4294967295.5");
 
     // The pages.
     row("a catalog that refers to nothing") << changed("/Outlines 6 0 R", "/Outlines 0 0 R");
@@ -438,6 +464,10 @@ void TestAmbiguity::clear_data()
     row("a part in a layer") << withLayeredPage("<< /Type /OCG /Name (Layer) >>");
     row("a part that goes by a layer") << withLayeredPage("<< /Type /OCMD /OCGs 7 0 R >>");
     row("a part that goes by layers") << withLayeredPage("<< /Type /OCMD /OCGs [7 0 R] /P /AllOn >>");
+    row("a layer and a link")
+        << withLayer("/OCGs [7 0 R] /D << >>", "<< /Type /OCG /Name (Layer) >>", "/OpenAction << /S /GoTo /D [3 0 R /Fit] >>");
+    row("a script without layers") << updated(1, Catalog.chopped(2) + "/OpenAction << /S /JavaScript /JS (x) >> >>");
+    row("large numbers") << withPart("/X [2147483647 -2147483647 0.0000000000001 12345678.90123456789]");
     row("a part that is no layer") << withLayeredPage("<< /MCID 0 /P /AllOff >>");
     row("things with names like that")
         << withPart("/Resources << /XObject << /OC 5 0 R /OCGs 5 0 R /Alternates 5 0 R /Properties 5 0 R >> >>");
