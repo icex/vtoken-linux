@@ -131,6 +131,10 @@ class DocumentTest(SignTest):
         self.assertEqual(about(pdfs.document()), (None, False, []))
         self.assertEqual(about(pdfs.document(attachments=["D112.xml", "a\\nb.txt"])),
                          (None, False, ["D112.xml", "a b.txt"]))
+        pinned = "".join(f"<< /Type /Annot /Subtype /FileAttachment /Rect [9 9 29 29] /F 4 /FS << /Type /Filespec "
+                         f"/F ({name}) /EF << /F 5 0 R >> >> >>" for name in ("D112.xml", "pinned.xml"))
+        self.assertEqual(about(pdfs.document([Page(notes=pinned)], attachments=["D112.xml"]))[2],
+                         ["D112.xml", "pinned.xml"])
         self.assertEqual(about(pdfs.document(fields=[Field("Name", kind="Tx")], form_extra="/XFA [(a) 3 0 R]")),
                          (None, True, []))
 

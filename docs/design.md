@@ -671,7 +671,7 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
   "needsPassword": false,                 // true: nothing below is present
   "obstacle": null,                       // or why it cannot be signed: "changes-forbidden", "ambiguous"
   "xfa": false,                           // a form whose real content may not be on the pages
-  "attachments": ["…"],                   // names of files in the document
+  "attachments": ["…"],                   // files in its list and on its pages
   "pages": [{ "width": 595.3, "height": 841.9,             // points, as displayed
               "damaged": false }],        // cannot be read; the size is a guess
   "signatures": [{ "field": "…", "signer": "…", "time": "…Z", "reason": "", "location": "",

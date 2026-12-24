@@ -20,6 +20,7 @@ class Page:
     crop: tuple = None      # left, bottom, right, top; before the rotation
     more: str = ""          # is drawn after the grid
     fonts: str = ""         # for that: names and dictionaries
+    notes: str = ""         # annotations that are not fields
 
     @property
     def displayed(self):
@@ -72,7 +73,7 @@ def document(pages=(Page(),), fields=(), password=None, owner=None, cipher="aes2
             continue
         contents = add(_stream(_picture(page, number)))
         annotations = " ".join(f"{widget} 0 R" for widget, field in zip(widgets, fields) if field.page == number)
-        listed = f"{one_list} 0 R" if shared_annotations else f"[{annotations}]"
+        listed = f"{one_list} 0 R" if shared_annotations else f"[{annotations} {page.notes}]"
         crop = f"/CropBox [{' '.join(map(str, page.crop))}]" if page.crop else ""
         objects[page_numbers[number] - 1] = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page.width} {page.height}] {crop} /Rotate {page.rotate} "

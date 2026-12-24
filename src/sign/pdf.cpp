@@ -20,6 +20,7 @@
 #include <stdexcept>
 
 #include <nss.h>
+#include <poppler-annotation.h>
 #include <poppler-form.h>
 #include <poppler-global.h>
 #include <prerror.h>
@@ -135,6 +136,17 @@ bool hasReadablePage(const Poppler::Document &document)
     return false;
 }
 
+/// Files can also be on a page, where the page image only shows an icon, if anything.
+void addPinnedFiles(const Poppler::Page &page, QStringList &names)
+{
+    for (const auto &annotation : page.annotations({Poppler::Annotation::AFileAttachment})) {
+        const auto *pin = static_cast<const Poppler::FileAttachmentAnnotation *>(annotation.get());
+        const QString name = displayText(pin->embeddedFile() ? pin->embeddedFile()->name() : QString());
+        if (!names.contains(name)) // it can be in the document's list as well
+            names.append(name);
+    }
+}
+
 } // namespace
 
 void initialisePoppler()
@@ -213,6 +225,8 @@ PdfContent readContent(const Poppler::Document &document, const QByteArray &pdf,
     for (int index = 0; index < document.numPages(); ++index) {
         const std::unique_ptr<Poppler::Page> page = document.page(index);
         content.pages.append(page ? PageLayout{page->pageSizeF()} : PageLayout{a4, true});
+        if (page)
+            addPinnedFiles(*page, content.attachments);
     }
     if (const std::optional<std::string> reason = findAmbiguity(pdf)) {
         qCInfo(signLog, "Other programs could read the document in another way: %s", reason->c_str());
