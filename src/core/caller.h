@@ -2,6 +2,8 @@
 #pragma once
 
 #include "coreoptions.h"
+#include "requester.h"
+#include "snaps.h"
 #include "wire.h"
 
 #include <QLocalSocket>
@@ -22,10 +24,14 @@ class Caller : public QObject
 
 public:
     /// Takes over the descriptor of a connection. The program has to send its
-    /// request, and later to fetch the answer, within `patience`.
-    Caller(int descriptor, pid_t pid, CoreOptions::Duration patience, QObject *parent);
+    /// request, and later to fetch the answer, within `patience`. `snap` is the
+    /// browser whose socket this is, or null.
+    Caller(int descriptor, pid_t pid, const snaps::Snap *snap, CoreOptions::Duration patience, QObject *parent);
 
     pid_t pid() const { return m_pid; }
+    /// A program from Snap is always the browser that has this socket, whatever its
+    /// file is called: that browser may have been taken over.
+    Requester requester() const;
 
     /// To be called once, after requested(). Do not use the caller afterwards.
     void answer(vtk_status status, QByteArrayView payload = {});
@@ -47,6 +53,7 @@ private:
     };
 
     const pid_t m_pid;
+    const snaps::Snap *const m_snap;
     Phase m_phase = Phase::Reading;
     std::optional<wire::RequestHeader> m_header;
     QLocalSocket m_socket;

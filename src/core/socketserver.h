@@ -19,7 +19,8 @@ class SocketServer : public QObject
     Q_OBJECT
 
 public:
-    explicit SocketServer(const CoreOptions &options);
+    /// `snap` is the browser from Snap that the socket is for, or null for everybody else.
+    explicit SocketServer(const CoreOptions &options, const snaps::Snap *snap = nullptr);
     /// Closes all connections and removes the socket.
     ~SocketServer() override;
 
@@ -36,6 +37,7 @@ private:
     void take(int connection);
 
     const CoreOptions::Duration m_patience;
+    const snaps::Snap *const m_snap;
     int m_directory = -1; ///< where the socket is
     QByteArray m_name;
     int m_socket = -1;

@@ -263,9 +263,14 @@ What browsers do when there is no signature (measured with the simulator in
 
 From `SO_PEERCRED`: pid → `/proc/<pid>/exe` → a friendly name and icon (Brave,
 Chromium, Google Chrome, Firefox, Vivaldi, Microsoft Edge, Opera, Thunderbird,
-LibreOffice, Okular), else the file name. For programs from Snap, the name of the snap
-counts. `vtoken-sign` sends the document's name. Names are for display: control and bidirectional characters are removed
-and long names shortened. This informs the user; it is not an access check.
+LibreOffice, Okular), else the file name. `vtoken-sign` sends the document's name. Names
+are for display: control and bidirectional characters are removed and long names
+shortened. This informs the user; it is not an access check.
+
+Only for browsers from Snap it is certain. Each has a socket of its own, which nobody
+else in a snap can reach, so whatever comes through it is called by the browser's name.
+A file name would not do: a browser that somebody has taken over could start a copy of
+itself called `vtoken-sign`.
 
 If a browser offers no certificate, the page does not say why. The log shows how
 far the browser has come:
@@ -709,6 +714,8 @@ over, those must not become their way out:
   which the browser cannot change.
 - The app holds on to the directory of its socket instead of looking for it again. So it
   neither makes nor removes a socket elsewhere if there is suddenly a link in its place.
+- The popup calls whoever uses that socket by the name of the browser; see "Who is
+  asking".
 
 ## Security rules
 

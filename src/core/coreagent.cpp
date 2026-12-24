@@ -56,7 +56,7 @@ void CoreAgent::serve(SocketServer &socket)
 void CoreAgent::listenForSnaps()
 {
     for (const snaps::Snap &snap : snaps::browsers) {
-        auto socket = std::make_unique<SocketServer>(m_options);
+        auto socket = std::make_unique<SocketServer>(m_options, &snap);
         QString error;
         if (socket->listen(snaps::socketPath(snap), &error)) {
             serve(*socket);

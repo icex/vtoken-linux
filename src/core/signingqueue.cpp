@@ -41,7 +41,7 @@ void SigningQueue::add(Caller *caller, const wire::SignRequest &content)
     const Request request = {.number = ++m_lastNumber,
                              .caller = caller,
                              .content = content,
-                             .requester = identifyRequester(caller->pid()),
+                             .requester = caller->requester(),
                              .arrivedAt = QDateTime::currentDateTimeUtc()};
     qCInfo(lcCore,
            "Request %llu by %s, process %d: certificate %s, mechanism %u, hash %u, MGF hash %u, salt %u, %lld bytes",

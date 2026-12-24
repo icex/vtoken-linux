@@ -6,8 +6,10 @@
 #include "sandbox.h"
 #include "testapp.h"
 
+#include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QScopeGuard>
 
 #include <memory>
 #include <utility>
@@ -448,6 +450,32 @@ private Q_SLOTS:
         Program brave(u"brave"_s, ModuleClient::frame(request()));
         QTRY_VERIFY(m_app->agent().prompt());
         QCOMPARE(m_app->prompt().requesterIcon, u"brave-desktop"_s);
+    }
+
+    /// Only programs from this snap get to the app this way. So whatever one of them calls
+    /// itself, it cannot pass itself off as somebody else.
+    void nameInsideOfASnap_data()
+    {
+        QTest::addColumn<QString>("file");
+        QTest::newRow("our signing page") << u"vtoken-sign"_s;
+        QTest::newRow("another browser") << u"brave"_s;
+        QTest::newRow("unknown") << u"ANAF"_s;
+    }
+    void nameInsideOfASnap()
+    {
+        QFETCH(const QString, file);
+        const QByteArray runtime = qgetenv("XDG_RUNTIME_DIR");
+        const QString snaps = QDir::homePath() + u"/snap"_s;
+        const auto tidyUp = qScopeGuard([&] { QDir().rmdir(snaps); });
+        QVERIFY(QDir().mkdir(snaps));
+        startAndSignIn();
+
+        qputenv("XDG_RUNTIME_DIR", runtime + "/snap.firefox");
+        Program program(file, ModuleClient::frame(request()));
+        qputenv("XDG_RUNTIME_DIR", runtime);
+        QTRY_VERIFY(m_app->agent().prompt());
+        QCOMPARE(m_app->prompt().requester, u"Firefox"_s);
+        QVERIFY(m_app->prompt().requesterIsBrowser);
     }
 
     void updatedProgram()

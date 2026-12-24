@@ -5,9 +5,10 @@
 
 namespace vtoken {
 
-Caller::Caller(int descriptor, pid_t pid, CoreOptions::Duration patience, QObject *parent)
+Caller::Caller(int descriptor, pid_t pid, const snaps::Snap *snap, CoreOptions::Duration patience, QObject *parent)
     : QObject(parent)
     , m_pid(pid)
+    , m_snap(snap)
 {
     m_patience.setSingleShot(true);
     m_patience.setInterval(patience);
@@ -23,6 +24,11 @@ Caller::Caller(int descriptor, pid_t pid, CoreOptions::Duration patience, QObjec
     connect(&m_socket, &QLocalSocket::disconnected, this, &Caller::leave);
     m_socket.setReadBufferSize(VTK_HEADER_SIZE + VTK_MAX_PAYLOAD + 1); // enough to notice that it is too much
     m_socket.setSocketDescriptor(descriptor);
+}
+
+Requester Caller::requester() const
+{
+    return m_snap ? describeProgram(QLatin1StringView(m_snap->package)) : identifyRequester(m_pid);
 }
 
 void Caller::read()
