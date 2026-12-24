@@ -77,12 +77,12 @@ QByteArray nameOf(const QString &path)
 enum class IfMissing { Fail, Create };
 
 /// Not open, with the reason in errno, if there is no such directory or a link on
-/// the way.
+/// the way. A null byte would end a name early, and "..\0x" be the directory above.
 Descriptor openDirectory(const QString &path, IfMissing ifMissing = IfMissing::Fail)
 {
     // A file in the folder itself is of no use to us.
     const QString folder = folderOf(path);
-    if (folder.isEmpty()) {
+    if (folder.isEmpty() || path.contains(QChar::Null)) {
         errno = EACCES;
         return Descriptor();
     }

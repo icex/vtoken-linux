@@ -728,6 +728,17 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.targets()["firefox-snap"]["paths"],
                          [str(self.home.path / "snap/firefox/common/.mozilla/firefox/a1.default")])
 
+    def test_profile_with_a_null_byte(self):
+        """What follows it is lost when the path is used, so that "..\\0x" becomes "..", which leads outside."""
+        self.make_database(self.legacy)
+        self.succeed("connect", "chromium")
+        ini = self.make_firefox_snap("a1.default") / ".mozilla/firefox/profiles.ini"
+        ini.write_text("[Profile0]\nPath=" + "..\0x/" * 5 + ".pki/nssdb\n")
+        self.assertEqual(self.targets()["firefox-snap"]["paths"], [str(ini.parent / "a1.default")])
+        self.succeed("connect", "firefox-snap")
+        self.succeed("disconnect", "firefox-snap")
+        self.assertState("chromium", connected=True)
+
     def test_names_that_a_snap_makes_up(self):
         """A terminal would obey them, and the app writes into its log what it reads here."""
         folder = self.make_firefox_snap() / ".mozilla/firefox"
