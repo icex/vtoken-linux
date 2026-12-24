@@ -23,6 +23,8 @@ jobs:
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 90
+    outputs:
+      checksums: ${{ steps.checksums.outputs.checksums }}
     defaults:
       run:
         shell: bash
@@ -34,8 +36,9 @@ jobs:
           persist-credentials: false
       - name: Install what the build needs
         run: >
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends
-          $(grep -v '^#' packaging/bundle/build-depends.txt)
+          export DEBIAN_FRONTEND=noninteractive;
+          apt-get upgrade -y -qq;
+          apt-get install -y -qq --no-install-recommends $(grep -v '^#' packaging/bundle/build-depends.txt)
       - name: Look for the libraries of an earlier build
         id: libraries
         # A release is made of what sources.txt names and of nothing else. Whatever
@@ -58,6 +61,16 @@ jobs:
           key: ${{ steps.libraries.outputs.cache-primary-key }}${{ steps.build.outcome == 'failure' && '-incomplete' || '' }}
       - name: Build the packages
         run: packaging/bundle/package.sh /opt/vtoken dist
+      # The jobs that try the packages run a lot from elsewhere, and every job can replace what
+      # is uploaded. Nobody but this job can write its outputs.
+      - name: Note what was built
+        id: checksums
+        run: |
+          {
+            echo 'checksums<<END'
+            (cd dist && LC_ALL=C sha256sum -- *)
+            echo END
+          } >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -109,6 +122,11 @@ jobs:
         with:
           name: packages
           path: dist
+      - name: Compare them with what was built
+        env:
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
+        run: |
+          [[ -n $CHECKSUMS && $(cd dist && LC_ALL=C sha256sum -- *) == "$CHECKSUMS" ]]
       - name: Certify which commit and workflow they come from
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -117,6 +135,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
           NOTES: |
             This is not an official app, but an unofficial port of certSIGN's Paperless vToken. It is free and comes without any warranty: see the [disclaimer](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#disclaimer).
 
@@ -130,6 +149,16 @@ jobs:
             ls dist
             exit 1
           fi
-          (cd dist && sha256sum -- * > SHA256SUMS)
+          echo "$CHECKSUMS" >dist/SHA256SUMS
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "vTOKEN for Linux ${TAG#v}" --notes "$NOTES" --generate-notes
+      - name: Check them the way the README tells users to
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir published
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published
+          for file in published/*.deb published/*.AppImage; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"
+          done
