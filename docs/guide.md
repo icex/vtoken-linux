@@ -13,17 +13,20 @@ e-mail. To log in to ANAF, the certificate has to be registered there.
 ## 1. Install
 
 **Ubuntu 24.04 or 26.04**, with GNOME or KDE: download the `.deb` file from the
-[releases](https://github.com/icex/vtoken-linux/releases). Then, in a terminal:
+[releases](https://github.com/icex/vtoken-linux/releases). Then, in a terminal, with the full name
+of the file:
 
 ```sh
-sudo apt install ~/Downloads/vtoken-linux_*_amd64.deb
+sudo apt install ~/Downloads/vtoken-linux_0.1.1_amd64.deb
 ```
 
 **Arch Linux** and its relatives:
 
 ```sh
 git clone https://github.com/icex/vtoken-linux.git
-cd vtoken-linux/packaging/arch
+cd vtoken-linux
+git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the newest release
+cd packaging/arch
 makepkg -fsi
 ```
 
@@ -31,6 +34,8 @@ makepkg -fsi
 [releases](https://github.com/icex/vtoken-linux/releases) and put it where it can
 stay, for example in your home directory. In its **Properties**, allow it to be
 executed as a program. There is nothing to install: a double click starts it.
+
+The README says [how to check the file](../README.md#is-it-the-right-file).
 
 ## 2. Sign in
 
@@ -42,6 +47,13 @@ executed as a program. There is nothing to install: a double click starts it.
 The window closes and vTOKEN stays in the system tray. You stay signed in, also
 after a restart, until you sign out or webSIGN ends the session. Then vTOKEN asks
 you to sign in again when a signature needs it.
+
+## Only enter a code for something that you have just done
+
+Any program on your computer can ask vTOKEN for a signature. Enter a code only if you have
+just logged in somewhere or pressed **Sign** yourself, and the window names that program or
+document. Otherwise press **Refuse**. Never give a code to anybody, not even on the phone:
+with a code they can sign in your name.
 
 ## 3. Connect the browsers
 
@@ -107,6 +119,7 @@ only its fingerprint (a hash).
 | The same after you have entered a code | The certificate is probably not registered at ANAF. That can also happen after it was renewed. |
 | The browser does not ask for a certificate | As in the first row. A private window rules out old cookies. |
 | The popup does not come any more after several attempts | A program that has asked 12 times within a minute and got no code is turned away until the minute is over. Wait a little, then reload the page. |
+| The page says that a PDF cannot be signed | It shows different things in different programs, contains something that the page cannot show, or is damaged. Print it to a new PDF, read that, and sign it. |
 | A browser from Flatpak | It cannot use the certificate. Install the browser from the packages of your distribution or from Snap. |
 | Nothing seems to happen after **Open With…** on Ubuntu 24.04 | The page is open, but behind the file manager. Click on the message at the top of the screen, or on the browser. |
 | There is no icon in GNOME | GNOME shows such icons only with the extension [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Ubuntu has it already; perhaps it is turned off. |
@@ -116,7 +129,7 @@ only its fingerprint (a hash).
 | Something else | Look at `~/.local/state/vtoken/vtoken.log`, and run `vtoken-setup status`. |
 
 With the AppImage, write its path and `setup` in place of `vtoken-setup`, such as
-`~/vTOKEN-0.1.0-x86_64.AppImage setup status`.
+`~/vTOKEN-0.1.1-x86_64.AppImage setup status`.
 
 ## Update and remove
 

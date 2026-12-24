@@ -6,7 +6,7 @@
 # version is the same.
 
 pkgname=vtoken-linux
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Use certSIGN Paperless vToken cloud certificates in browsers and to sign PDFs (unofficial port)'
 arch=(x86_64)
@@ -28,6 +28,8 @@ depends=(
     nspr
     nss
     openssl
+    'poppler>=26.09'
+    poppler-data
     'poppler-qt6>=26.09'
     qt6-base
     qtkeychain-qt6

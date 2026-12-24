@@ -26,6 +26,19 @@ def read_desktop_file(path):
     return parser
 
 
+class Version(unittest.TestCase):
+    def test_everything_names_the_same(self):
+        """A command with a wildcard would also take what a website has put into the same directory, so the documents
+        have the full names of the files."""
+        version, = re.findall(r"^project\(vtoken VERSION ([\d.]+)", (SOURCE / "CMakeLists.txt").read_text(), re.MULTILINE)
+        self.assertIn(f"\npkgver={version}\n", (PACKAGING / "arch/PKGBUILD").read_text())
+        for name in ("README.md", "docs/guide.md", "docs/ghid.md"):
+            with self.subTest(name):
+                files = re.findall(r"(?:vtoken-linux_|vTOKEN-)([^\s`]*?)(?:_amd64\.deb|-x86_64\.AppImage)",
+                                   (SOURCE / name).read_text())
+                self.assertEqual(set(files), {version})
+
+
 class Packaging(unittest.TestCase):
     def setUp(self):
         self.home = ThrowawayHome()

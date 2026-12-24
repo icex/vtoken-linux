@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(vtoken VERSION 0.1.0 LANGUAGES C CXX)
+project(vtoken VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -50,6 +50,7 @@ find_package(ZLIB REQUIRED)
 find_package(PkgConfig REQUIRED)
 # 26.09 lets us choose between the two kinds of signatures.
 pkg_check_modules(POPPLER_QT6 REQUIRED IMPORTED_TARGET poppler-qt6>=26.09)
+pkg_check_modules(POPPLER_CPP REQUIRED IMPORTED_TARGET poppler-cpp)
 pkg_check_modules(NSS REQUIRED IMPORTED_TARGET nss)
 pkg_check_modules(MICROHTTPD REQUIRED IMPORTED_TARGET libmicrohttpd)
 

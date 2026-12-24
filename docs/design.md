@@ -361,7 +361,7 @@ itself.
 
 **Tray menu.** State line ("Signed in as …" / "Not signed in"), Sign in… / Sign
 out, Sign a PDF…, Connect browsers…, Start at login (checkbox), User manual,
-About, Exit. Tooltip "Paperless vToken" and the state. A left click opens the menu,
+About, Exit. Tooltip "vTOKEN for Linux" and the state. A left click opens the menu,
 too. Plasma 5 leaves that to the app, which can do it on X11 only; on Wayland it opens
 the sign-in window.
 
@@ -655,7 +655,7 @@ from signing something else than it displays. Further codes: 403 `forbidden`, 40
 
 ```jsonc
 // State
-{ "version": "0.1.0",
+{ "version": "0.1.1",
   "language": "ro",                       // from vtokenrc, else the desktop's
   "token": "ready",                       // "signed-out" (no certificates), "not-running"
   "certificates": [{ "id": "<hex>", "label": "…", "name": "…", "issuer": "…",
@@ -823,16 +823,16 @@ over, those must not become their way out:
   they are no longer needed. What Qt and OpenSSL copy on the way stays in memory for a
   while: the text of the input field, the JSON around a code, the buffers of a connection.
   A 2FA code is worthless once it has been used. The access token and the refresh token
-  are also in the password store of the desktop, encrypted, and nowhere else. Whoever gets
+  are also in the password store of the desktop, and nowhere else. It encrypts them,
+  except that GNOME Keyring does not if its password is empty. Whoever gets
   hold of them counts as signed in, but every signature still takes a code. Core dumps are
   disabled: `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump` from getting
   one.
 - The log has methods, paths, status codes, timing, error texts from the server,
-  the programs that use the module and our decisions. Tokens, codes, account ids
+  the programs that use the module and our decisions. The home directory is written `~`. Tokens, codes, account ids
   and certificate contents are left out; personal names appear in the UI, not in
   the log. The same goes for names of documents. Only warnings go to stderr or
   the journal as well.
-- The original writes the 2FA code to its log. We do not.
 - The socket, runtime files and stored certificates are readable by the user only.
 - The module runs inside the browser: it must not crash, block other threads
   while waiting for a signature, touch signal handlers, or print anything.
@@ -856,6 +856,10 @@ Ubuntu 24.04, for a .deb and an AppImage:
 - **.deb**: what is not in the bundle comes from Ubuntu's packages, which
   `dpkg-shlibdeps` finds out. The libraries are in `/usr/lib/vtoken`, where no other
   program finds them. It is one package for both versions.
+- **Poppler's tables** for Chinese, Japanese and Korean text (`poppler-data`) are in
+  `/usr/share/vtoken/poppler` in both. Without them Poppler leaves such text out, if the
+  document counts on every program having them. `initialisePoppler()` names the directory
+  if there is one; other installations have the tables where their Poppler looks by itself.
 - **AppImage**: also has what a desktop may lack, such as NSS, `modutil`, OpenSSL and
   Kerberos. From the system come glibc (2.39 or later), glib, D-Bus, the graphics and
   fonts, and the certificates of the authorities that it trusts.
@@ -872,7 +876,9 @@ The .deb's `vtoken-sign.desktop` has a `MimeType`, for "Open With" in GNOME's fi
 manager. Ubuntu names a default program for PDFs, which stays the default.
 
 On GitHub, `packages.yml` builds both and tries them, and makes a release of them for a tag
-such as `v0.1.0`; `tests.yml` runs all tests on Arch Linux.
+such as `v0.1.0`. What is published has to be what the first job has built, by the checksums
+that only this job can write, because the tests run images and packages of many others. The
+attestation says which commit and workflow the files come from; `tests.yml` runs all tests on Arch Linux.
 
 ## Tests
 

@@ -4,7 +4,7 @@
 > *Paperless vToken* app that certSIGN makes for Windows and macOS. I built it for
 > my own use migrating fully from Windows / Mac to Linux. certSIGN has
 > not made it, does not endorse it and will not help you with it. It was written
-> anew and contains nothing of certSIGN's: no code, no logo, no icons.
+> anew, without any code, logo or icon of certSIGN's.
 >
 > It is free for everybody and comes without any warranty: see the
 > [disclaimer](#disclaimer).
@@ -39,11 +39,12 @@ The person, the companies and the contract in these pictures are invented.
 
 ### Ubuntu 24.04 and 26.04
 
-Download `vtoken-linux_…_amd64.deb` from the
-[releases](https://github.com/icex/vtoken-linux/releases) and install it:
+Download the file that ends in `.deb` from the
+[releases](https://github.com/icex/vtoken-linux/releases) and install it from the directory
+where it is. Write its full name, because a website may have put a similar file there:
 
 ```sh
-sudo apt install ./vtoken-linux_*_amd64.deb
+sudo apt install ./vtoken-linux_0.1.1_amd64.deb
 ```
 
 It is the same package for GNOME and KDE. To update, install the next one the same
@@ -53,12 +54,15 @@ way.
 
 ```sh
 git clone https://github.com/icex/vtoken-linux.git
-cd vtoken-linux/packaging/arch
+cd vtoken-linux
+git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the newest release
+cd packaging/arch
 makepkg -fsi
 ```
 
-To update, run `git pull` and then `makepkg -fsi` again. The `f` matters: without it,
-makepkg installs the package of the last time once more.
+To update, run `git fetch --tags`, and then the commands from `git checkout` on in the same
+directory. The `f` matters: without it, makepkg installs the package of the last time once
+more.
 
 ### Other distributions
 
@@ -66,8 +70,8 @@ Download the AppImage from the
 [releases](https://github.com/icex/vtoken-linux/releases) and start it:
 
 ```sh
-chmod +x vTOKEN-*-x86_64.AppImage
-./vTOKEN-*-x86_64.AppImage
+chmod +x vTOKEN-0.1.1-x86_64.AppImage
+./vTOKEN-0.1.1-x86_64.AppImage
 ```
 
 It needs a 64-bit PC (x86-64) and glibc 2.39 or later, which Fedora 40, Debian 13
@@ -82,9 +86,20 @@ calls `vtoken-setup` is `./vTOKEN-….AppImage setup` there, and `vtoken-sign` i
 ### From source, for you alone
 
 `packaging/install.sh` builds vTOKEN and installs it into `~/.local`, without root. It
-needs Qt 6, KDE Frameworks 6.19, Poppler 26.09 with its Qt 6 library, QtKeychain, NSS,
-OpenSSL, libmicrohttpd and zlib, or later versions of them. On Arch Linux it says which
+needs Qt 6, KDE Frameworks 6.19, Poppler 26.09 with its Qt 6 and C++ libraries and
+poppler-data, QtKeychain, NSS, OpenSSL, libmicrohttpd and zlib, or later versions of them. On Arch Linux it says which
 packages are missing.
+
+### Is it the right file?
+
+Everything in the releases was built on GitHub from this repository. With the
+[GitHub CLI](https://cli.github.com) you can check that a file is unchanged:
+
+```sh
+gh attestation verify vtoken-linux_0.1.1_amd64.deb --repo icex/vtoken-linux
+```
+
+It works from version 0.1.1 on. Do not install a file for which it fails.
 
 ### New versions
 
@@ -111,7 +126,15 @@ to use, and vTOKEN asks for the code from your authenticator app, SMS or e-mail.
 **Start at login** in the same menu has vTOKEN ready whenever you need it. You stay
 signed in, also after a restart, until you sign out or webSIGN ends the session;
 then vTOKEN asks you to sign in again when a signature needs it. The session is
-kept encrypted in the password store of your desktop: KWallet or GNOME Keyring.
+kept in the password store of your desktop, KWallet or GNOME Keyring: encrypted,
+unless you gave the keyring an empty password.
+
+### Only enter a code for something that you have just done
+
+Any program on your computer can ask vTOKEN for a signature. Enter a code only if you
+have just logged in somewhere or pressed **Sign** yourself, and the window names that
+program or document. Otherwise press **Refuse**. Never give a code to anybody, not even on
+the phone: with a code they can sign in your name.
 
 ### Sign PDFs
 
@@ -130,6 +153,11 @@ the fingerprint of the document (a hash), never the document.
 Under **More options** you can add a reason and a place, and choose the format.
 The default is the one that Adobe Reader uses and that ANAF's instructions
 describe. The other one is PAdES, the European standard.
+
+Some documents cannot be signed here: those that show different things in different
+programs, that contain something the page cannot show, or that are damaged. The page says
+so, instead of having you sign what you have not seen. Print such a document to a new PDF
+and sign that one, after you have read it.
 
 **Okular** can sign with the certificate as well, once the browsers are connected:
 choose **Tools**, then **Digitally Sign…**. It asks for **two codes**, because it tries the
@@ -167,7 +195,7 @@ the browser that it belongs to can change it, and could make Okular run any prog
 ## If something does not work
 
 The log is `~/.local/state/vtoken/vtoken.log`; the window **About** has a link to
-it. It contains no passwords, codes or names. `vtoken-setup status` shows what is
+it. It contains no passwords, codes or names of persons. `vtoken-setup status` shows what is
 connected to what.
 
 If a site does not find your certificate, look for your browser in the log.
@@ -175,8 +203,9 @@ If a site does not find your certificate, look for your browser in the log.
 the site accepts only others, or Brave remembers that there was none. Without
 such a line the browser is not connected, or was not restarted since.
 
-vTOKEN speaks the protocol of the original app, as observed from the outside. If
-certSIGN changes something there, it can stop working until it is adapted.
+vTOKEN speaks the protocol of the original app, as worked out from that app and what it
+sends. It also introduces itself to webSIGN the way the original does, because the service
+expects that, and adds its own name. If certSIGN changes something there, it can stop working until it is adapted.
 
 ## Removing
 
@@ -194,6 +223,10 @@ installed, and disconnects the browsers by itself.
 
 Browsers that are connected to another installation stay connected, for example to the
 package while you remove the copy in `~/.local`.
+
+## Security
+
+If you find a hole, please [report it privately](SECURITY.md) and not as an issue.
 
 ## Working on it
 
@@ -217,8 +250,8 @@ certSIGN**, nor with ANAF or anybody else who is named here: none of them has ma
 checked or approved it, and none of them answers for it.
 
 - **Names.** certSIGN, Paperless vToken, paperLESS webSIGN and all other names, logos
-  and trademarks belong to their owners. They are mentioned only to say what the app
-  works with. This project claims no right to any of them.
+  and trademarks belong to their owners. They are mentioned, also by the app itself, only
+  to say what it works with. This project claims no right to any of them.
 - **No warranty, no liability.** You use the app at your own risk. As far as the law
   allows, its authors are not responsible for anything that comes of it, be it a
   signature that is refused, a missed deadline, lost data or a blocked account. The

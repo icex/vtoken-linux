@@ -14,17 +14,19 @@ e-mail. Pentru ANAF, certificatul trebuie să fie înregistrat acolo.
 
 **Ubuntu 24.04 sau 26.04**, cu GNOME sau KDE: descărcați fișierul `.deb` de la
 [versiunile publicate](https://github.com/icex/vtoken-linux/releases). Apoi, într-un
-terminal (dosarul se poate numi și `Downloads`):
+terminal, cu numele întreg al fișierului (dosarul se poate numi și `Downloads`):
 
 ```sh
-sudo apt install ~/Descărcări/vtoken-linux_*_amd64.deb
+sudo apt install ~/Descărcări/vtoken-linux_0.1.1_amd64.deb
 ```
 
 **Arch Linux** și distribuțiile înrudite:
 
 ```sh
 git clone https://github.com/icex/vtoken-linux.git
-cd vtoken-linux/packaging/arch
+cd vtoken-linux
+git checkout "$(git describe --tags --abbrev=0 origin/main)"   # cea mai nouă versiune publicată
+cd packaging/arch
 makepkg -fsi
 ```
 
@@ -32,6 +34,8 @@ makepkg -fsi
 [versiunile publicate](https://github.com/icex/vtoken-linux/releases) și puneți-l
 undeva unde poate rămâne, de exemplu în dosarul personal. În **Proprietăți**, permiteți
 executarea lui ca program. Nu este nimic de instalat: pornește cu dublu clic.
+
+În README scrie [cum verificați fișierul](../README.md#is-it-the-right-file) (în engleză).
 
 ## 2. Autentificarea
 
@@ -44,6 +48,14 @@ Fereastra se închide, iar vTOKEN rămâne în zona de notificare (lângă ceas)
 Rămâneți autentificat, și după o repornire, până când vă deconectați sau webSIGN
 încheie sesiunea. Atunci vTOKEN cere din nou autentificarea, când este nevoie de o
 semnătură.
+
+## Introduceți un cod numai pentru ceva ce tocmai ați făcut
+
+Orice program de pe calculator îi poate cere aplicației vTOKEN o semnătură. Introduceți un
+cod numai dacă tocmai v-ați autentificat undeva sau ați apăsat chiar dumneavoastră
+**Semnează**, iar fereastra numește acel program sau document. Altfel apăsați **Refuză**. Nu
+dați niciodată un cod nimănui, nici la telefon: cu un cod se poate semna în numele
+dumneavoastră.
 
 ## 3. Conectarea browserelor
 
@@ -115,6 +127,7 @@ site-urile sunt refuzate, iar adresa funcționează o singură dată. Documentul
 | Același mesaj după ce ați introdus codul | Probabil certificatul nu este înregistrat la ANAF. Se poate întâmpla și după reînnoire. |
 | Browserul nu întreabă ce certificat să folosească | Ca pe primul rând. O fereastră privată exclude cookie-urile vechi. |
 | Fereastra vTOKEN nu mai apare după mai multe încercări | Un program care a cerut de 12 ori într-un minut și nu a primit niciun cod este refuzat până trece minutul. Așteptați puțin, apoi reîncărcați pagina. |
+| Pagina spune că un PDF nu poate fi semnat | Arată diferit în programe diferite, conține ceva ce pagina nu poate afișa sau este deteriorat. Tipăriți-l într-un PDF nou, citiți-l și semnați-l pe acela. |
 | Un browser din Flatpak | Nu poate folosi certificatul. Instalați browserul din pachetele distribuției sau din Snap. |
 | Pe Ubuntu 24.04 pare că nu se întâmplă nimic după **Deschide cu…** | Pagina este deschisă, dar în spatele managerului de fișiere. Faceți clic pe mesajul din partea de sus a ecranului sau pe browser. |
 | În GNOME nu apare nicio pictogramă | GNOME arată astfel de pictograme doar cu extensia [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Ubuntu o are deja; poate este dezactivată. |
@@ -124,7 +137,7 @@ site-urile sunt refuzate, iar adresa funcționează o singură dată. Documentul
 | Altceva | Citiți `~/.local/state/vtoken/vtoken.log` și rulați `vtoken-setup status`. |
 
 Cu AppImage-ul, scrieți calea lui și `setup` în loc de `vtoken-setup`, de exemplu
-`~/vTOKEN-0.1.0-x86_64.AppImage setup status`.
+`~/vTOKEN-0.1.1-x86_64.AppImage setup status`.
 
 ## Actualizarea și dezinstalarea
 
