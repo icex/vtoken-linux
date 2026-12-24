@@ -375,6 +375,18 @@ void TestAmbiguity::ambiguous_data()
     row("a layer that is hidden when the page appears")
         << withLayeredPage("<< /Type /OCG >>", "/AA << /O << /S /SetOCGState /State [/OFF 8 0 R] >> >>");
 
+    // A note that nobody sees until the document is open elsewhere.
+    const QByteArray show = "<< /S /Hide /T (Note) /H false >>";
+    const auto withCatalog = [](const QByteArray &part) { return updated(1, Catalog.chopped(2) + part + " >>"); };
+    row("a note that appears in the beginning") << withCatalog("/OpenAction " + show);
+    row("a note that appears after something else") << withCatalog("/OpenAction << /S /Named /Next [" + show + "] >>");
+    row("a note that appears before printing") << withCatalog("/AA << /WP " + show + " >>");
+    row("a note that appears with a bookmark") << withCatalog("/Outlines << /First << /A " + show + " >> >>");
+    row("a note that appears with the page") << withPart("/AA << /O " + show + " >>");
+    row("a note that appears with a field")
+        << withPart("/Annots [<< /Subtype /Widget /AA << /PV " + show + " /K 99 0 R >> >>]");
+    row("a note that appears with a click") << withPart("/Annots [<< /Subtype /Link /A " + show + " >>]");
+
     // What is on paper instead of what is on the screen, or in some programs.
     row("another picture for paper")
         << withPart("/Resources << /XObject << /P << /Subtype /Image /Alternates [<< /DefaultForPrinting true >>] >> >> >>");

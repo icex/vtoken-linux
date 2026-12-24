@@ -551,7 +551,8 @@ and refuses what it cannot read. So:
   one at the end from the beginning.
 - Nothing is hidden or depends on the situation: layers that are off, have conditions,
   or could be switched by a script or another action; pictures with another version for
-  paper; pages from other documents; annotations that are only printed.
+  paper; pages from other documents; annotations that are only printed; actions that
+  show hidden annotations.
 
 **Nothing may be missing on a page.** If Poppler has no font for a text, or cannot read
 a picture, it leaves that out and writes a complaint, which the user would not see. So

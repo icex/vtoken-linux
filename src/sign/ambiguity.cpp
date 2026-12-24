@@ -99,6 +99,32 @@ public:
 
     bool hasLayers() const { return !m_layers.empty(); }
 
+    /// Looks for actions that show what was hidden, in these values and in the
+    /// scripts that checkFrom() has left out. What cannot be read is skipped:
+    /// many real documents have damaged scripts and bookmarks.
+    void checkActions(std::vector<PdfValue> open)
+    {
+        std::ranges::move(m_scripts, std::back_inserter(open));
+        std::set<PdfReference> seen;
+        while (!open.empty()) {
+            PdfValue value = std::move(open.back());
+            open.pop_back();
+            bool showsSomething = false;
+            try {
+                if (value.kind == Kind::Reference) {
+                    if (!seen.insert(value.reference).second)
+                        continue;
+                    value = m_pdf.object(value.reference);
+                }
+                showsSomething = m_pdf.resolve(value["S"]).isName("Hide");
+            } catch (const UnreadablePdf &) {
+            }
+            if (showsSomething)
+                throw UnreadablePdf("an action that shows something hidden");
+            std::ranges::move(value.items, std::back_inserter(open));
+        }
+    }
+
 private:
     void collect(const PdfValue &value, Role role)
     {
@@ -130,6 +156,8 @@ private:
             const QByteArray &key = value.keys[index];
             if (key != "AA" || isCollection || hasLayers())
                 collect(value.items[index], roleOf(key, role));
+            else
+                m_scripts.push_back(value.items[index]);
         }
     }
 
@@ -195,6 +223,8 @@ private:
     /// Programs do this when the document appears, or when somebody clicks.
     void checkAction(const PdfValue &action) const
     {
+        if (m_pdf.resolve(action["S"]).isName("Hide"))
+            throw UnreadablePdf("an action that shows something hidden");
         if (hasLayers() && (action.hasKey("JS") || m_pdf.resolve(action["S"]).isName("SetOCGState")))
             throw UnreadablePdf("an action that could hide a layer");
     }
@@ -203,6 +233,7 @@ private:
     std::set<PdfReference> m_layers;
     std::set<std::pair<PdfReference, Role>> m_seen;
     std::vector<std::pair<PdfReference, Role>> m_open;
+    std::vector<PdfValue> m_scripts;
 };
 
 /// Some programs count the pages, others go by the numbers in the tree, and
@@ -331,6 +362,7 @@ std::optional<std::string> findAmbiguity(const QByteArray &pdf)
             for (const char *key : {"OpenAction", "AA", "Names", "Outlines"})
                 parts.checkFrom(catalog[key]);
         }
+        parts.checkActions({catalog["OpenAction"], catalog["AA"], catalog["Names"], catalog["Outlines"]});
         const PagesCheck tree(structure, catalog["Pages"]);
         checkBeginning(structure, pdf.size(), tree.pages());
         return {};
