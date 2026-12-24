@@ -108,6 +108,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          NOTES: |
+            This is not an official app, but an unofficial port of certSIGN's Paperless vToken.
+
+            - **Ubuntu 24.04 and later:** the `.deb`
+            - **Other distributions:** the AppImage
+
+            Step by step: [English](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/guide.md) · [română](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/ghid.md)
         run: |
           if [ ! -e "dist/vtoken-linux_${TAG#v}_amd64.deb" ]; then
             echo "The tag is $TAG, but the version in CMakeLists.txt is another one:"
@@ -115,4 +122,5 @@ jobs:
             exit 1
           fi
           (cd dist && sha256sum -- * > SHA256SUMS)
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "vTOKEN for Linux ${TAG#v}" --notes "$NOTES" --generate-notes
