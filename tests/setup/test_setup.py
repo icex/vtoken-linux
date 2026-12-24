@@ -701,6 +701,31 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.targets()["firefox-snap"]["paths"],
                          [str(self.home.path / "snap/firefox/common/.mozilla/firefox/a1.default")])
 
+    def test_huge_files_in_the_folder_of_a_snap(self):
+        """They would take all the memory."""
+        common = self.make_firefox_snap("a1.default")
+        self.succeed("connect", "firefox-snap")
+        for name, command in {".mozilla/firefox/profiles.ini": "status",
+                              ".mozilla/firefox/a1.default/pkcs11.txt": "status",
+                              "vtoken/libvtoken-pkcs11.so": "update"}.items():
+            with self.subTest(name=name):
+                file, limit = common / name, 16 * 1024 * 1024
+                content = file.read_bytes()
+                os.truncate(file, limit)  # with nothing, which takes no space on the disk
+                self.assertNotIn("too large", self.setup(command).stderr)
+                os.truncate(file, limit + 1)
+                self.assertEqual(self.setup(command).stderr, f"Firefox (Snap): Cannot read {file}: it is too large\n")
+                file.write_bytes(content)
+        self.assertState("firefox-snap", connected=True)
+
+    def test_countless_profiles_of_a_snap(self):
+        """Looking for millions of them would take minutes."""
+        ini = self.make_firefox_snap("a1.default") / ".mozilla/firefox/profiles.ini"
+        ini.write_text("".join(f"Path={number}\n" for number in range(1001)))
+        self.assertEqual(self.targets_despite(f"Firefox (Snap): There are more than 1000 profiles in {ini.parent}\n")
+                         .keys(), {"chromium", "firefox-snap"})
+        self.succeed("connect", "chromium")
+
     def test_pipe_in_the_folder_of_a_snap(self):
         modules = self.make_firefox_snap("a1.default") / ".mozilla/firefox/a1.default/pkcs11.txt"
         modules.unlink()

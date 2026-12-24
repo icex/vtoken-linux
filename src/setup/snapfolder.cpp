@@ -18,6 +18,10 @@
 namespace vtoken::setup::snapfolder {
 namespace {
 
+/// Far more than there is in any file that we read. The browser could make one that takes
+/// all the memory.
+constexpr qsizetype maxSize = 16 * 1024 * 1024;
+
 class Descriptor
 {
 public:
@@ -146,9 +150,12 @@ QByteArray read(const QString &path)
     QFile file;
     if (!file.open(descriptor, QIODevice::ReadOnly))
         throw Failure(QStringLiteral("Cannot read %1: %2").arg(path, file.errorString()));
-    const QByteArray content = file.readAll();
+    // The file may have grown in the meantime.
+    const QByteArray content = info.st_size > maxSize ? QByteArray() : file.read(maxSize + 1);
     if (file.error() != QFileDevice::NoError)
         throw Failure(QStringLiteral("Cannot read %1: %2").arg(path, file.errorString()));
+    if (info.st_size > maxSize || content.size() > maxSize)
+        throw Failure(QStringLiteral("Cannot read %1: it is too large").arg(path));
     return content;
 }
 

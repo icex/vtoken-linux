@@ -94,12 +94,13 @@ QStringList namedProfiles(const QString &firefoxHome)
     const QString ini = firefoxHome + QStringLiteral("/profiles.ini");
     if (!exists(ini))
         return {};
+    const QString text = QString::fromUtf8(readFile(ini));
     const QString pathKey = QStringLiteral("Path=");
     QStringList paths;
-    for (const QString &line : QString::fromUtf8(readFile(ini)).split(QLatin1Char('\n'))) {
-        const QString trimmed = line.trimmed();
+    for (const QStringView line : qTokenize(text, u'\n')) {
+        const QStringView trimmed = line.trimmed();
         if (trimmed.startsWith(pathKey))
-            paths.append(trimmed.sliced(pathKey.size()));
+            paths.append(trimmed.sliced(pathKey.size()).toString());
     }
     return paths;
 }
@@ -120,6 +121,12 @@ QStringList usedProfiles(const QString &home, const QString &configHome, QString
             paths = namedProfiles(firefoxHome) + paths;
         } catch (const Failure &failure) {
             problems->append(QString::fromUtf8(failure.what()));
+        }
+        // Nobody has that many, but a browser from Snap could have us look for millions.
+        constexpr qsizetype maxProfiles = 1000;
+        if (paths.size() > maxProfiles) {
+            problems->append(QStringLiteral("There are more than %1 profiles in %2").arg(maxProfiles).arg(firefoxHome));
+            paths.resize(maxProfiles);
         }
         for (const QString &path : std::as_const(paths)) {
             const QString directory = QDir::cleanPath(folder.absoluteFilePath(path));

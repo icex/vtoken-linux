@@ -36,6 +36,13 @@ struct ModuleList {
     QByteArray ignored; ///< the last block, if it is not ours and NSS ignores it
 };
 
+/// The one that begins there, with its end.
+QByteArray lineAt(const QByteArray &text, qsizetype start)
+{
+    const qsizetype newline = text.indexOf('\n', start);
+    return text.sliced(start, (newline < 0 ? text.size() : newline + 1) - start);
+}
+
 ModuleList split(const QByteArray &text)
 {
     ModuleList list;
@@ -49,10 +56,8 @@ ModuleList split(const QByteArray &text)
         names.clear();
     };
     for (qsizetype start = 0; start < text.size();) {
-        const qsizetype newline = text.indexOf('\n', start);
-        const qsizetype end = newline < 0 ? text.size() : newline + 1;
-        const QByteArray line = text.sliced(start, end - start);
-        start = end;
+        const QByteArray line = lineAt(text, start);
+        start += line.size();
         block += line;
         if (line == "\n" || line == "\r\n") // some editors write the second, and NSS accepts it
             finishBlock();
@@ -69,7 +74,9 @@ ModuleList split(const QByteArray &text)
 
 QString libraryOf(const QByteArray &block)
 {
-    for (const QByteArray &line : block.split('\n')) {
+    for (qsizetype start = 0; start < block.size();) {
+        const QByteArray line = lineAt(block, start);
+        start += line.size();
         if (line.startsWith(libraryKey))
             return QFile::decodeName(line.sliced(libraryKey.size()).trimmed());
     }
