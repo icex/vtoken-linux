@@ -253,7 +253,10 @@ PdfCipher::Method PdfCipher::readMethod(const PdfValue &encryption)
     if (!isNew && version != std::pair(4LL, 4LL))
         throw UnreadablePdf("an unknown kind of encryption");
     const QByteArray name = encryption["StmF"].toName();
-    if (name.isEmpty() || name == "Identity" || !encryption["StrF"].isName(name))
+    // Some programs use this for everything that says it is an attachment.
+    const PdfValue &attachments = encryption["EFF"];
+    if (name.isEmpty() || name == "Identity" || !encryption["StrF"].isName(name)
+        || !(attachments.isNull() || attachments.isName(name)))
         throw UnreadablePdf("a document that is only partly encrypted");
     // The size can also be in the filter: in bytes, says the standard, but many
     // programs write bits. Without any, programs assume different ones.

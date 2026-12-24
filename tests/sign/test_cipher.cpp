@@ -94,6 +94,7 @@ void TestCipher::clear_data()
     QTest::newRow("only in the filter") << changed(Aes128, "/Length 128", "");
     QTest::newRow("not in the filter") << changed(Aes128, "/Length 16", "");
     QTest::newRow("more bits in the filter") << changed(Aes256, "/Length 32", "/Length 256");
+    QTest::newRow("a filter for attachments") << changed(Aes128, "/StrF /StdCF", "/StrF /StdCF /EFF /StdCF");
     QTest::newRow("zeros after an entry") << changed(Aes256, "> /UE", QByteArray(158, '0') + "> /UE");
 }
 
@@ -138,6 +139,7 @@ void TestCipher::refused_data()
     row("plain streams", Aes128, "/StmF /StdCF", "/StmF /Identity");
     row("plain strings", Aes128, "/StrF /StdCF", "/StrF /Identity");
     row("plain strings by default", Aes128, "/StrF /StdCF", "");
+    row("plain attachments", Aes128, "/StrF /StdCF", "/StrF /StdCF /EFF /Identity");
     row("nothing encrypted", Aes128, "/StmF /StdCF /StrF /StdCF", "/StmF /Identity /StrF /Identity");
     row("nothing encrypted by default", Aes128, "/StmF /StdCF /StrF /StdCF", "");
     row("metadata that change the key", FilterWithRc4, "/EncryptMetadata false", "");
