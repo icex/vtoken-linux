@@ -12,8 +12,9 @@ What it is for, in order of importance:
 3. Feel like the original: a tray app, a sign-in window, and a popup that asks
    for the 2FA code **every time** the certificate is used.
 
-It targets KDE Plasma 6 on Wayland. Nothing of certSIGN's is included: no code,
-no logo, no icons. The app says that it is an unofficial port.
+It targets KDE Plasma and GNOME: Arch Linux from source, Ubuntu 24.04 and 26.04 with
+a .deb, and other distributions with an AppImage. Nothing of certSIGN's is included:
+no code, no logo, no icons. The app says that it is an unofficial port.
 
 ## Parts
 
@@ -51,6 +52,9 @@ share/kio/servicemenus/vtoken-sign.desktop  Dolphin; must be executable
 share/locale/<lang>/LC_MESSAGES/vtoken.mo
 ```
 
+The .deb and the AppImage have the libraries as well that Ubuntu 24.04 lacks, in
+`lib/vtoken/lib` and `lib/vtoken/plugins`; see "Packages".
+
 User data:
 
 | Path | Content |
@@ -60,7 +64,10 @@ User data:
 | `$XDG_DATA_HOME/vtoken/certificates.json` | public certificates from the last sign-in, mode 0600 |
 | `$XDG_CACHE_HOME/vtoken/issuers/<sha256>.der` | issuer certificates |
 | `$XDG_STATE_HOME/vtoken/vtoken.log` | log of `vtoken` and `vtoken-sign`, 0600, rotated at 1 MiB to `.1` |
+| `$XDG_DATA_HOME/vtoken/libvtoken-pkcs11.so` | only with the AppImage: a copy of the module for the browsers, because the AppImage is mounted somewhere else each time |
+| `~/snap/<name>/common/vtoken/libvtoken-pkcs11.so` | a copy of the module for a browser from Snap |
 | `$XDG_RUNTIME_DIR/vtoken/` | mode 0700: `agent.sock` (0600), PDFs on their way to the signing page |
+| `$XDG_RUNTIME_DIR/snap.<name>/vtoken/agent.sock` | another socket for each browser from Snap, if there is Snap |
 | `$XDG_CONFIG_HOME/vtoken.notifyrc` | written by KDE when the user changes the notifications |
 | password store of the desktop, `vTOKEN` / `webSIGN session` | the tokens, see "The session" |
 
@@ -96,9 +103,18 @@ The interface between the core and the windows is `src/core/agent.h` and
   open it is the popup that comes to the front, as it may have been minimized.
 - `vtoken --background`: tray icon only. Used for autostart and by `vtoken-sign`.
 - `vtoken --sign-in`, `--sign-pdf [FILE]`, `--connect-browsers`: do that, now.
-- Exit from the tray menu asks "Do you want to log out …?" when signed in:
-  yes signs out first, no just exits, cancel stays. The question stays on top like
-  the popup, or it would be hidden behind it and get the code that is typed.
+- Pages are opened with `xdg-open`, not with `QDesktopServices`. Qt 6.12 asks the desktop
+  portal, which shows a list of programs if the user has never chosen a browser, as on
+  a new Kubuntu 24.04. On Wayland a browser that is already running comes to the front
+  only with a token from the window that the user is in, so that is passed on. For the
+  same reason the `.desktop` files say `StartupNotify=true`: without it GNOME gives no
+  token to the program that it starts.
+- When it starts, it runs `vtoken-setup update`, so that the copies of the module are of
+  its version. Browsers use them after their next start.
+- Exit from the tray menu asks a signed-in user whether to sign out as well, like the
+  original. Enter means no, so that nobody has to sign in again without having wanted
+  it. The question stays on top like the popup, or it would be hidden behind it and
+  get the code that is typed.
 
 ### Certificates outlive the sign-in
 
@@ -148,6 +164,10 @@ webSIGN refuses it.
   the store is left alone, because opening it may ask the user for a password. It
   is also left alone until the next start if it says no. Nothing takes its place:
   without a password store the session ends with the app.
+- KWallet 6.24, which Kubuntu 26.04 has, sometimes hands out nothing and calls that a
+  success, because its two halves have not agreed on a key (3 of 400 starts of
+  `kwalletd6`; not in 6.33). The app writes that to the log, and the user has to
+  sign in.
 - **Going on with it** when the app starts: like a sign-in, but without steps 2 and
   3. If webSIGN refuses the session, or has no certificate for it, that is the end
   of it, and the user is told as soon as a program needs a signature. Without an
@@ -243,8 +263,8 @@ What browsers do when there is no signature (measured with the simulator in
 
 From `SO_PEERCRED`: pid → `/proc/<pid>/exe` → a friendly name and icon (Brave,
 Chromium, Google Chrome, Firefox, Vivaldi, Microsoft Edge, Opera, Thunderbird,
-LibreOffice, Okular), else the file name. `vtoken-sign` sends the document's
-name. Names are for display: control and bidirectional characters are removed
+LibreOffice, Okular), else the file name. For programs from Snap, the name of the snap
+counts. `vtoken-sign` sends the document's name. Names are for display: control and bidirectional characters are removed
 and long names shortened. This informs the user; it is not an access check.
 
 If a browser offers no certificate, the page does not say why. The log shows how
@@ -267,8 +287,9 @@ time, since Linux uses pids again; the app forgets those that have ended.
 
 ## User interface
 
-KDE palette, fonts and icons, so it follows light and dark themes. Layout and
-wording follow the original. Primary buttons keep the original's look: #007FFF,
+KDE palette, fonts and icons, so it follows light and dark themes. Outside of Plasma the
+icons are Breeze's, and so are the colours, light or dark as the desktop says. Layout
+and wording follow the original. Primary buttons keep the original's look: #007FFF,
 hover #003FBF, disabled #BFBFBF (#46494C in dark themes), white text, radius 5.
 Languages: English, Romanian, French, Albanian.
 
@@ -302,12 +323,16 @@ through its scripting interface (`org.kde.kwin.Scripting`): find the window by
 pid and caption, set `keepAbove` and `onAllDesktops`, activate it. The script is
 unloaded two seconds later; unloading it immediately stops it from running. It
 is started with `start`, which starts all scripts that are loaded: KWin's number
-for a single script can belong to another one. Where that interface is missing
-the popup is an ordinary window.
+for a single script can belong to another one. The script knows two sets of names,
+because Ubuntu 24.04 has KWin 5.27, where most of them were different. Where the
+interface is missing the popup is an ordinary window. GNOME puts that in front by
+itself.
 
 **Tray menu.** State line ("Signed in as …" / "Not signed in"), Sign in… / Sign
 out, Sign a PDF…, Connect browsers…, Start at login (checkbox), User manual,
-About, Exit. Left click opens the menu. Tooltip "Paperless vToken" and the state.
+About, Exit. Tooltip "Paperless vToken" and the state. A left click opens the menu,
+too. Plasma 5 leaves that to the app, which can do it on X11 only; on Wayland it opens
+the sign-in window.
 
 **Connect browsers dialog.** One row per target from `vtoken-setup status
 --json`, each with Connect or Disconnect, and a note that the browser has to be
@@ -498,6 +523,14 @@ Three things need more than Poppler (checked with 26.12):
 `pdfstructure.cpp` is the small reader for this. It repairs nothing and has
 limits for time and memory; if it cannot read a document, Poppler alone decides.
 
+### Other programs
+
+Okular signs through Poppler and NSS, with the module of the database that Poppler opens:
+that of a Firefox profile in `~/.mozilla/firefox` or `~/.config/mozilla/firefox` whose
+name has "default" in it, else `/etc/pki/nssdb`, else `~/.pki/nssdb`. The user can choose
+another one. We never create `~/.pki/nssdb` for it: Brave and Chromium would use that from
+then on, instead of the one that they have.
+
 ### Loopback protections
 
 - Only connections of the same user are accepted: `/proc/net/tcp` and `tcp6` say
@@ -597,6 +630,7 @@ vtoken-setup status [--json]
 vtoken-setup connect --all | ID…
 vtoken-setup disconnect --all | ID…
 vtoken-setup autostart on | off
+vtoken-setup update
 ```
 
 ```jsonc
@@ -604,7 +638,7 @@ vtoken-setup autostart on | off
   "moduleExists": true,
   "autostart": false,
   "targets": [
-    { "id": "chromium", "name": "Brave, Chromium",
+    { "id": "chromium", "name": "Brave, Chrome, Chromium",
       "paths": ["/home/…/.pki/nssdb"], "connected": false, "outdated": false },
     { "id": "firefox", "name": "Firefox",
       "paths": ["…/a1b2c3d4.default-release", "…"], "connected": false, "outdated": false }
@@ -615,16 +649,20 @@ vtoken-setup autostart on | off
 - `chromium`: every shared NSS database that exists. Chromium 159 uses
   `~/.pki/nssdb` when it exists, else `$XDG_DATA_HOME/pki/nssdb` (measured with
   Brave). If neither exists, create the second.
-- `sandboxed`: browsers from Flatpak and Snap that have left a folder in the home
-  directory. They cannot load the module, and the user is told. If they are the only
-  ones of the Chromium family, there is no target `chromium`, unless it is connected.
+- `sandboxed`: browsers from Flatpak. They cannot load the module, and the user is told.
+  If browsers from Flatpak or Snap are the only ones of the Chromium family, there is no
+  target `chromium`, unless it is connected.
+- A browser counts if it has run: then a Chromium has written `Local State` into its
+  folder, and Flatpak has made `~/.var/app/<id>/cache`. The folders themselves prove
+  nothing. Plasma makes them for browsers that are not installed.
 - `firefox`: all profiles that Firefox has used, of those that `profiles.ini` names
   in `~/.mozilla/firefox` and `$XDG_CONFIG_HOME/mozilla/firefox`, and of the other
   folders next to it. It names only one of the profiles made in Firefox's own
   profile menu, the one used last. The sign of use is `cert9.db`; `prefs.js` is
-  there before such a profile is opened (measured with Firefox 162). Flatpak and
-  Snap are left out, as they cannot load the module.
-- `outdated`: registered, but pointing to a different file.
+  there before such a profile is opened (measured with Firefox 162).
+- `firefox-snap`, `chromium-snap`, `brave-snap`, `opera-snap`: the same for browsers from
+  Snap, see below.
+- `outdated`: registered, but pointing to a different file, or to a copy that is gone.
 - A target is connected or outdated only if all its paths are. If they differ,
   `connect` does what is missing.
 - `disconnect --all` and `autostart off` are for removing this installation. They
@@ -638,9 +676,38 @@ vtoken-setup autostart on | off
   copied to `pkcs11.txt.before-vtoken`. Disconnect removes only our entry. As
   in NSS, a last entry without a line end does not count; if it is somebody
   else's, it stays last and ignored.
+- `update` replaces copies of the module that are of another version. The app runs it
+  when it starts; it connects nothing.
 - Exit status 0 on success, 1 on failure with the reason on stderr, 2 for wrong
   usage. A failure with one browser does not keep the others from being
   connected; an unknown ID changes nothing at all.
+
+### Browsers from Snap
+
+Ubuntu has Firefox and Chromium only as snaps, so ANAF depends on them there. AppArmor
+lets such a browser neither load a module from `/usr/lib/vtoken` nor reach the app's
+socket. What it may use is its folder `~/snap/<name>` and its runtime directory
+`$XDG_RUNTIME_DIR/snap.<name>`, which is `XDG_RUNTIME_DIR` for programs in there. So
+`connect` puts a copy of the module into the folder, and the app has a socket in that
+runtime directory, where the module looks for it without knowing about any of this. The
+module needs only libc, and nothing newer than the oldest base that browsers use.
+
+Firefox has its home in `~/snap/firefox/common`. Chromium's is
+`~/snap/chromium/<revision>`, of which snapd makes a copy for each new version.
+
+**The browser may write in both places, and we are not confined.** If somebody has taken it
+over, those must not become their way out:
+
+- `snapfolder.cpp` goes from one directory to the next and follows no links, reads only
+  ordinary files, and writes by replacing them. So a link cannot make us read or change
+  a file outside.
+- Profiles that `profiles.ini` names outside of the folder do not count.
+- `modutil` loads the installed module, never the copy, which the browser could have
+  replaced. The path in the entry is changed afterwards.
+- Which revision is the current one we learn from the link in `~/snap/<name>/current`,
+  which the browser cannot change.
+- The app holds on to the directory of its socket instead of looking for it again. So it
+  neither makes nor removes a socket elsewhere if there is suddenly a link in its place.
 
 ## Security rules
 
@@ -659,6 +726,37 @@ vtoken-setup autostart on | off
 - The socket, runtime files and stored certificates are readable by the user only.
 - The module runs inside the browser: it must not crash, block other threads
   while waiting for a signature, touch signal handlers, or print anything.
+- What a confined browser can write is not trusted; see "Browsers from Snap".
+
+## Packages
+
+`packaging/arch` builds a package from the source tree, with the libraries of Arch Linux.
+Ubuntu 24.04 has neither KDE Frameworks 6 nor a Qt or a Poppler that is new enough, and
+26.04 still has an older Poppler. So `packaging/bundle` builds one set of libraries on
+Ubuntu 24.04, for a .deb and an AppImage:
+
+- `build-libraries.sh` gets the sources in `sources.txt`, each with its checksum, and
+  builds them. Qt comes as the Qt project's own binaries, since compiling it takes an
+  hour. A library is built again only if its version or its recipe has changed.
+- `package.sh` builds the app and packs both. Only libraries and plugins that something
+  needs get in, with their licences in `share/doc/vtoken-linux/licenses`.
+- Qt 6.12.1 sends window icons to the compositor in the wrong format. So the icon in the
+  title bar has coloured edges in Plasma, but only with the AppImage: an installed icon is
+  found by its name. Qt has corrected that since, for the next version.
+- **.deb**: what is not in the bundle comes from Ubuntu's packages, which
+  `dpkg-shlibdeps` finds out. The libraries are in `/usr/lib/vtoken`, where no other
+  program finds them. It is one package for both versions.
+- **AppImage**: also has what a desktop may lack, such as NSS, `modutil`, OpenSSL and
+  Kerberos. From the system come glibc (2.39 or later), glib, D-Bus, the graphics and
+  fonts, and the certificates of the authorities that it trusts.
+  `AppRun sign` and `AppRun setup` are the other two programs. Whatever has to survive
+  the end of the AppImage names the file itself (`APPIMAGE`), or is a copy.
+
+The .deb's `vtoken-sign.desktop` has a `MimeType`, for "Open With" in GNOME's file
+manager. Ubuntu names a default program for PDFs, which stays the default.
+
+On GitHub, `packages.yml` builds both and tries them, and makes a release of them for a tag
+such as `v0.1.0`; `tests.yml` runs all tests on Arch Linux.
 
 ## Tests
 
@@ -674,6 +772,9 @@ vtoken-setup autostart on | off
 - `tests/e2e`: the installed tree in a throwaway home, inside a private D-Bus
   session and an invisible KWin, with the real Brave and Firefox. Tests must
   never touch the user's own profiles, NSS databases, session bus or display.
+- `tests/package`: installs a package in a fresh container and uses it the way a new
+  user does, on Ubuntu once more with KDE's window manager. Needs Docker:
+  `in-container.sh ubuntu:26.04 vtoken-linux_….deb`.
 
 `tests/tools/private-session.sh` runs a command in such a desktop, and
 `kwinshot` takes screenshots of it.

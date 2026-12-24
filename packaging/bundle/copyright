@@ -1,0 +1,75 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: vTOKEN for Linux
+Source: https://github.com/icex/certsign-linux
+Comment:
+ This is an unofficial port of the app that certSIGN makes for Windows and macOS.
+ It contains nothing of certSIGN's.
+ .
+ It comes with libraries of other projects in /usr/lib/vtoken, unchanged. The
+ directory licenses next to this file has their licences and names their authors.
+ The file sources.txt says where each of them comes from. The sources of Qt are in
+ https://download.qt.io/archive/qt/6.12/6.12.1/submodules/
+ .
+ The AppImage also has libraries of Ubuntu 24.04, whose sources are in
+ https://launchpad.net/ubuntu/noble, and begins with the runtime of the AppImage
+ project, https://github.com/AppImage/type2-runtime (Expat licence).
+
+Files: *
+Copyright: 2026 the authors of vTOKEN for Linux
+License: GPL-3+
+
+Files: usr/lib/vtoken/lib/libQt6* usr/lib/vtoken/plugins/*
+Copyright: The Qt Company Ltd. and other contributors
+License: LGPL-3 or GPL-2 or GPL-3
+Comment: Qt itself has parts of other projects, see licenses/qt*/.
+
+Files: usr/lib/vtoken/lib/libKF6* usr/lib/vtoken/plugins/kf6/* usr/lib/vtoken/plugins/kiconthemes6/*
+Copyright: the authors of KDE Frameworks
+License: LGPL-2+
+Comment: Some files have a later version of the LGPL or a more permissive licence.
+
+Files: usr/lib/vtoken/lib/libKF6BreezeIcons*
+Copyright: the authors of the Breeze icons
+License: LGPL-3+
+
+Files: usr/lib/vtoken/lib/libpoppler*
+Copyright: 1996-2011, 2022 Glyph & Cog, LLC
+ the Poppler developers
+License: GPL-2 or GPL-3
+
+Files: usr/lib/vtoken/lib/libqt6keychain*
+Copyright: 2011-2025 Frank Osterfeld
+License: BSD-3-clause
+ See licenses/qtkeychain/COPYING.
+
+Files: usr/lib/vtoken/lib/libicu*
+Copyright: 1991-2023 Unicode, Inc.
+License: Unicode
+ See licenses/icu-license/LICENSE.
+
+License: GPL-2
+ On Ubuntu and Debian the text is in /usr/share/common-licenses/GPL-2.
+
+License: GPL-3
+ On Ubuntu and Debian the text is in /usr/share/common-licenses/GPL-3.
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify it under the
+ terms of the GNU General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT ANY
+ WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+ PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ .
+ The text is in licenses/vtoken/LICENSE, and on Ubuntu and Debian in
+ /usr/share/common-licenses/GPL-3.
+
+License: LGPL-2+
+ On Ubuntu and Debian the text is in /usr/share/common-licenses/LGPL-2.
+
+License: LGPL-3
+ On Ubuntu and Debian the text is in /usr/share/common-licenses/LGPL-3.
+
+License: LGPL-3+
+ On Ubuntu and Debian the text is in /usr/share/common-licenses/LGPL-3.

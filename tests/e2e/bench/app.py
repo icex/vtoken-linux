@@ -8,10 +8,12 @@ CODE = "123456"  # the one that the mock accepts
 VTOKEN = STAGE / "bin/vtoken"
 
 
-def configure(home, websign):
-    """Writes the settings, for the real app as well as for the one without windows."""
+def configure(home, websign, *, is_trusted=False):
+    """Writes the settings, for the real app as well as for the one without windows.
+    is_trusted says that the system trusts the server already."""
     (home.path / ".config/vtokenrc").write_text(
-        f"[General]\nLanguage=en\n[Server]\nRootUrl={websign.root}\nCaFile={websign.pki / 'tls-ca.pem'}\n")
+        f"[General]\nLanguage=en\n[Server]\nRootUrl={websign.root}\n"
+        + ("" if is_trusted else f"CaFile={websign.pki / 'tls-ca.pem'}\n"))
 
 
 class HeadlessApp:
@@ -19,7 +21,7 @@ class HeadlessApp:
     user who does what the options say, such as "--code", CODE or "--refuse".
     The options and the events are described in headless.cpp."""
 
-    PROGRAM = BUILD / "tests/core/vtoken-headless"
+    PROGRAM = BUILD and BUILD / "tests/core/vtoken-headless"
 
     def __init__(self, home, websign, *options):
         configure(home, websign)

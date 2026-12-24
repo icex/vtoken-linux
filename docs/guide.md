@@ -11,18 +11,29 @@ e-mail. To log in to ANAF, the certificate has to be registered there.
 
 ## 1. Install
 
+**Ubuntu 24.04 or 26.04**, with GNOME or KDE: download the `.deb` file from the
+[releases](https://github.com/icex/certsign-linux/releases). Then, in a terminal:
+
 ```sh
-git clone https://github.com/icex/certsign-linux.git
-cd certsign-linux
-packaging/install.sh
+sudo apt install ~/Downloads/vtoken-linux_*_amd64.deb
 ```
 
-If packages are missing, the script says which command installs them. Then run it
-again.
+**Arch Linux** and its relatives:
+
+```sh
+git clone https://github.com/icex/certsign-linux.git
+cd certsign-linux/packaging/arch
+makepkg -fsi
+```
+
+**Other distributions**: download the `.AppImage` file from the
+[releases](https://github.com/icex/certsign-linux/releases) and put it where it can
+stay, for example in your home directory. In its **Properties**, allow it to be
+executed as a program. There is nothing to install: a double click starts it.
 
 ## 2. Sign in
 
-1. Start **vTOKEN** from the application menu.
+1. Start **vTOKEN** from the application menu, or the AppImage with a double click.
 2. Press **Sign in**. A page of webSIGN opens in your browser.
 3. Sign in there, compare the code on the page with the one in vTOKEN, and allow
    the access if they are the same.
@@ -33,19 +44,17 @@ you to sign in again when a signature needs it.
 
 ## 3. Connect the browsers
 
-1. Close Brave, Chromium and Firefox, all windows.
+1. Close Brave, Chrome, Chromium and Firefox, all windows.
 2. Click the vTOKEN icon in the tray and choose **Connect browsers…**.
-3. Press **Connect** in every row that you need: one is for Brave, Chromium and
-   their relatives, the other for Firefox.
+3. Press **Connect** in every row that you need: one is for Brave, Chrome, Chromium
+   and their relatives, another for Firefox. Browsers from the Snap store have rows
+   of their own. On Ubuntu that is usually **Firefox (Snap)**.
 4. Start the browsers again.
 
 This is for logging in to websites. Signing PDFs works without it.
 
-Or connect everything from a terminal:
-
-```sh
-~/.local/bin/vtoken-setup connect --all
-```
+If a browser is not in the list, start it once and open the list again. Or connect
+everything from a terminal, with `vtoken-setup connect --all`.
 
 ## 4. Log in to ANAF
 
@@ -61,10 +70,17 @@ code, so read codes that come by e-mail on your phone or in another program.
 
 1. Open the signing page in one of these ways. It appears in your default browser.
    - Click the tray icon, choose **Sign a PDF…** and drop the file on the page.
-   - In Dolphin, right-click the file and choose **Sign with vTOKEN**.
+   - Right-click the file. In Dolphin, choose **Sign with vTOKEN**; in GNOME's file
+     manager, **Open With…** and then **Sign PDF with vTOKEN**.
 2. Put the signature where you want it.
 3. Press **Sign** and enter the code in the popup.
 4. Save the signed copy. The original does not change.
+
+Okular can sign as well: **Tools**, then **Digitally Sign…**. It asks for two codes: one
+for a trial, and one for the document. Each code works only once, so wait for the next
+one. If Okular finds no certificate, look under **Settings**, **Configure Backends…**,
+**PDF**, enter one of the folders that `vtoken-setup status` shows as a **Custom**
+certificate database, and start Okular again.
 
 The signing page has an address like `http://127.0.0.1:33245`. That is vTOKEN on your
 own computer. Other computers cannot reach it, other users and websites are turned
@@ -78,14 +94,30 @@ only its fingerprint (a hash).
 | ANAF says "Utilizator neautorizat" and vTOKEN has not asked for a code | The browser has not used the certificate. Check step 3, close the browser completely, start it again, and log in from <https://spv.anaf.ro>. Reloading the page with the error does not help. |
 | The same after you have entered a code | The certificate is probably not registered at ANAF. That can also happen after it was renewed. |
 | The browser does not ask for a certificate | As in the first row. A private window rules out old cookies. |
-| A browser from Flatpak or Snap | It cannot use the certificate. Install the browser from the packages of your distribution. |
+| A browser from Flatpak | It cannot use the certificate. Install the browser from the packages of your distribution or from Snap. |
+| Nothing seems to happen after **Open With…** on Ubuntu 24.04 | The page is open, but behind the file manager. Click on the message at the top of the screen, or on the browser. |
+| There is no icon in GNOME | GNOME shows such icons only with the extension [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Ubuntu has it already; perhaps it is turned off. |
 | vTOKEN asks you to sign in after every start | It keeps the sign-in in the password store of your desktop. Perhaps you have refused to unlock that. In Plasma it can also be turned off: look in System Settings under **KDE Wallet**. |
+| The same, but only now and then, on Kubuntu 26.04 | The KDE Wallet of that version sometimes gives nothing back, although it has the sign-in. Sign in again. Later versions do not do that. |
 | The tray shows the icon of another program for vTOKEN | Plasma still has old icons in memory. Log out and in again, or run `systemctl --user restart plasma-plasmashell`. |
-| Something else | Look at `~/.local/state/vtoken/vtoken.log`, and run `~/.local/bin/vtoken-setup status`. |
+| Something else | Look at `~/.local/state/vtoken/vtoken.log`, and run `vtoken-setup status`. |
+
+With the AppImage, write its path and `setup` in place of `vtoken-setup`, such as
+`~/vTOKEN-0.1.0-x86_64.AppImage setup status`.
 
 ## Update and remove
 
+To update, install the new version like the first one. Then choose **Exit** in the menu
+of the tray icon, and **Just exit** if you want to stay signed in. Start vTOKEN again, and
+restart the browsers. A new AppImage is another file: turn on **Start at login** again in
+its menu, and delete the old file.
+
+To remove it, disconnect the browsers first:
+
 ```sh
-git pull && packaging/install.sh   # update; then restart vTOKEN and the browsers
-packaging/uninstall.sh             # remove; disconnects the browsers as well
+vtoken-setup disconnect --all
+vtoken-setup autostart off
+sudo apt remove vtoken-linux        # Arch Linux: sudo pacman -R vtoken-linux
 ```
+
+An AppImage is removed by deleting the file, after the first two commands.

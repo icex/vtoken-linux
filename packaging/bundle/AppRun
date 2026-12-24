@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# What the AppImage runs. Without a command it is the app itself:
+#   vTOKEN.AppImage [--background | …]    as "vtoken"
+#   vTOKEN.AppImage sign [FILE]           as "vtoken-sign"
+#   vTOKEN.AppImage setup …               as "vtoken-setup"
+: "${APPDIR:=$(dirname "$(readlink -f "$0")")}"
+export APPDIR
+# At the end, for modutil, if the system has none.
+export PATH="$PATH:$APPDIR/usr/bin"
+export XDG_DATA_DIRS="$APPDIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+program=vtoken
+case ${1-} in
+sign | setup)
+    program=vtoken-$1
+    shift
+    ;;
+esac
+exec "$APPDIR/usr/bin/$program" "$@"

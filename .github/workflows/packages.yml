@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds the .deb and the AppImage and tries them. For a tag such as v0.1.0 they
+# become a release.
+name: Packages
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install git
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install what the build needs
+        run: >
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends
+          $(grep -v '^#' packaging/bundle/build-depends.txt)
+      - name: Look for the libraries of an earlier build
+        id: libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/vtoken
+          key: libraries-${{ hashFiles('packaging/bundle/sources.txt', 'packaging/bundle/build-libraries.sh') }}
+          restore-keys: libraries-${{ hashFiles('packaging/bundle/sources.txt', 'packaging/bundle/build-libraries.sh') }}-incomplete
+      - name: Build the libraries
+        id: build
+        run: packaging/bundle/build-libraries.sh /opt/vtoken
+      - name: Keep the libraries for the next build
+        if: ${{ !cancelled() && steps.libraries.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/vtoken
+          # After a failure, those that were finished save time as well.
+          key: ${{ steps.libraries.outputs.cache-primary-key }}${{ steps.build.outcome == 'failure' && '-incomplete' || '' }}
+      - name: Build the packages
+        run: packaging/bundle/package.sh /opt/vtoken dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: dist/
+          if-no-files-found: error
+
+  try:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'ubuntu:24.04', package: '*.deb' }
+          - { image: 'ubuntu:26.04', package: '*.deb' }
+          - { image: 'debian:13', package: '*.AppImage' }
+          - { image: 'archlinux:latest', package: '*.AppImage' }
+          - { image: 'fedora:latest', package: '*.AppImage' }
+    name: try (${{ matrix.image }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - name: Install and use the package
+        run: tests/package/in-container.sh ${{ matrix.image }} dist/${{ matrix.package }} out
+      - name: Keep logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ strategy.job-index }}
+          path: out/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, try]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - name: Publish them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ ! -e "dist/vtoken-linux_${TAG#v}_amd64.deb" ]; then
+            echo "The tag is $TAG, but the version in CMakeLists.txt is another one:"
+            ls dist
+            exit 1
+          fi
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

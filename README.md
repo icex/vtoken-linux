@@ -8,40 +8,67 @@
 Makes a certSIGN **Paperless vToken** certificate, the kind that is kept in the
 cloud, usable on Linux:
 
-- **log in** to ANAF and other sites that ask for a certificate, with Brave,
+- **log in** to ANAF and other sites that ask for a certificate, with Brave, Chrome,
   Chromium or Firefox
 - **sign PDFs in the browser**, while the documents stay on your computer
 - confirm **every use** with a code in a popup, like the original on Windows and
   macOS
 
-It is an app for KDE Plasma 6 with an icon in the system tray, in English,
-Romanian, French and Albanian.
+It lives in the system tray, looks at home in KDE Plasma and works in GNOME as
+well, in English, Romanian, French and Albanian.
 
 **Step by step: [English](docs/guide.md) · [română](docs/ghid.md)**
 
 ## Installing
 
-On Arch Linux and its relatives:
+### Ubuntu 24.04 and 26.04
+
+Download `vtoken-linux_…_amd64.deb` from the
+[releases](https://github.com/icex/certsign-linux/releases) and install it:
+
+```sh
+sudo apt install ./vtoken-linux_*_amd64.deb
+```
+
+It is the same package for GNOME and KDE. To update, install the next one the same
+way.
+
+### Arch Linux and its relatives
 
 ```sh
 git clone https://github.com/icex/certsign-linux.git
-cd certsign-linux
-packaging/install.sh
+cd certsign-linux/packaging/arch
+makepkg -fsi
 ```
 
-This installs into `~/.local`, for you alone, and says which packages are missing
-if there are any. To install it for all users with pacman instead:
+To update, run `git pull` and then `makepkg -fsi` again. The `f` matters: without it,
+makepkg installs the package of the last time once more.
+
+### Other distributions
+
+Download the AppImage from the
+[releases](https://github.com/icex/certsign-linux/releases) and start it:
 
 ```sh
-cd packaging/arch && makepkg -fsi
+chmod +x vTOKEN-*-x86_64.AppImage
+./vTOKEN-*-x86_64.AppImage
 ```
 
-To update, run `git pull` and then the same again. The `f` in `-fsi` matters then:
-without it, makepkg installs the package of the last time once more.
+It needs a 64-bit PC (x86-64) and glibc 2.39 or later, which Fedora 40, Debian 13
+and everything newer have. In GNOME it also needs the extension
+[AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/),
+or there is no tray icon. Ubuntu has that extension already.
 
-On other distributions `packaging/install.sh` works as well, once you have
-installed what it needs: Qt 6, KDE Frameworks 6.14, Poppler 26.09 with its Qt 6
-library, NSS, OpenSSL, libmicrohttpd and zlib, or later versions of them.
+Put the file where it can stay before you turn on **Start at login**. What this page
+calls `vtoken-setup` is `./vTOKEN-….AppImage setup` there, and `vtoken-sign` is
+`./vTOKEN-….AppImage sign`.
+
+### From source, for you alone
+
+`packaging/install.sh` builds vTOKEN and installs it into `~/.local`, without root. It
+needs Qt 6, KDE Frameworks 6.19, Poppler 26.09 with its Qt 6 library, QtKeychain, NSS,
+OpenSSL, libmicrohttpd and zlib, or later versions of them. On Arch Linux it says which
+packages are missing.
 
 ## Using it
 
@@ -68,7 +95,8 @@ kept encrypted in the password store of your desktop: KWallet or GNOME Keyring.
 There are two ways to the signing page, which opens in your default browser:
 
 - **Sign a PDF…** in the menu of the tray icon. Then drop the PDF on the page.
-- **In Dolphin**: right-click a PDF and choose **Sign with vTOKEN**.
+- **In the file manager**: right-click a PDF and choose **Sign with vTOKEN** in
+  Dolphin, or **Open With** and **Sign PDF with vTOKEN** in GNOME Files.
 
 Nothing has to be added to the browser for this. Save a PDF from a website first.
 
@@ -79,6 +107,16 @@ the fingerprint of the document (a hash), never the document.
 Under **More options** you can add a reason and a place, and choose the format.
 The default is the one that Adobe Reader uses and that ANAF's instructions
 describe. The other one is PAdES, the European standard.
+
+**Okular** can sign with the certificate as well, once the browsers are connected:
+choose **Tools**, then **Digitally Sign…**. It asks for **two codes**, because it tries the
+certificate out before it signs the document. Each code works only once, so wait for the
+next one.
+
+Okular uses the certificates of Firefox. If it finds none, choose **Settings**,
+**Configure Backends…** and **PDF**, enter a **Custom** certificate database, and start
+Okular again. The folder to enter is one of those that `vtoken-setup status` shows for a
+connected browser.
 
 ## Good to know
 
@@ -97,8 +135,9 @@ describe. The other one is PAdES, the European standard.
   **Connect** for Firefox again.
 - **If a site says that there is no certificate** although vTOKEN is running,
   restart the browser. Brave remembers that there was none.
-- **Browsers from Flatpak or Snap** cannot use the certificate, because they
-  cannot load modules from outside.
+- **Browsers from Flatpak** cannot use the certificate, because they cannot load
+  modules from outside. Those from **Snap** can, such as the Firefox that Ubuntu
+  comes with.
 
 ## If something does not work
 
@@ -116,14 +155,20 @@ certSIGN changes something there, it can stop working until it is adapted.
 
 ## Removing
 
+Disconnect the browsers first, then remove the package:
+
 ```sh
-packaging/uninstall.sh          # or: sudo pacman -R vtoken-linux
+vtoken-setup disconnect --all
+vtoken-setup autostart off
+sudo apt remove vtoken-linux        # Arch Linux: sudo pacman -R vtoken-linux
 ```
 
-The script disconnects the browsers first. Before you use pacman, do that yourself
-with `vtoken-setup disconnect --all` and `vtoken-setup autostart off`. Browsers that
-are connected to another installation stay connected, for example to the package
-while you remove the copy in `~/.local`.
+For the AppImage, `./vTOKEN-….AppImage setup` takes the place of `vtoken-setup`; then
+delete the file. `packaging/uninstall.sh` removes what `packaging/install.sh` has
+installed, and disconnects the browsers by itself.
+
+Browsers that are connected to another installation stay connected, for example to the
+package while you remove the copy in `~/.local`.
 
 ## Working on it
 

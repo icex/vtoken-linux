@@ -11,18 +11,30 @@ e-mail. Pentru ANAF, certificatul trebuie să fie înregistrat acolo.
 
 ## 1. Instalarea
 
+**Ubuntu 24.04 sau 26.04**, cu GNOME sau KDE: descărcați fișierul `.deb` de la
+[versiunile publicate](https://github.com/icex/certsign-linux/releases). Apoi, într-un
+terminal (dosarul se poate numi și `Downloads`):
+
 ```sh
-git clone https://github.com/icex/certsign-linux.git
-cd certsign-linux
-packaging/install.sh
+sudo apt install ~/Descărcări/vtoken-linux_*_amd64.deb
 ```
 
-Dacă lipsesc pachete, scriptul spune cu ce comandă se instalează. Apoi rulați-l din
-nou.
+**Arch Linux** și distribuțiile înrudite:
+
+```sh
+git clone https://github.com/icex/certsign-linux.git
+cd certsign-linux/packaging/arch
+makepkg -fsi
+```
+
+**Alte distribuții**: descărcați fișierul `.AppImage` de la
+[versiunile publicate](https://github.com/icex/certsign-linux/releases) și puneți-l
+undeva unde poate rămâne, de exemplu în dosarul personal. În **Proprietăți**, permiteți
+executarea lui ca program. Nu este nimic de instalat: pornește cu dublu clic.
 
 ## 2. Autentificarea
 
-1. Porniți **vTOKEN** din meniul de aplicații.
+1. Porniți **vTOKEN** din meniul de aplicații, sau AppImage-ul cu dublu clic.
 2. Apăsați **Autentificare**. În browser se deschide o pagină webSIGN.
 3. Autentificați-vă acolo, comparați codul din pagină cu cel din vTOKEN și permiteți
    accesul dacă sunt la fel.
@@ -34,20 +46,19 @@ semnătură.
 
 ## 3. Conectarea browserelor
 
-1. Închideți Brave, Chromium și Firefox, toate ferestrele.
+1. Închideți Brave, Chrome, Chromium și Firefox, toate ferestrele.
 2. Faceți clic pe pictograma vTOKEN de lângă ceas și alegeți **Conectează
    browserele…**.
 3. Apăsați **Conectează** pe fiecare rând de care aveți nevoie: unul este pentru
-   Brave, Chromium și browserele înrudite, celălalt pentru Firefox.
+   Brave, Chrome, Chromium și browserele înrudite, altul pentru Firefox. Browserele
+   din magazinul Snap au rândurile lor. Pe Ubuntu acesta este de obicei
+   **Firefox (Snap)**.
 4. Porniți din nou browserele.
 
 Acest pas este pentru autentificarea pe site-uri. Semnarea PDF-urilor merge și fără el.
 
-Sau conectați totul din terminal:
-
-```sh
-~/.local/bin/vtoken-setup connect --all
-```
+Dacă un browser nu apare în listă, porniți-l o dată și deschideți lista din nou. Sau
+conectați totul din terminal, cu `vtoken-setup connect --all`.
 
 ## 4. Autentificarea la ANAF
 
@@ -66,10 +77,18 @@ program.
 1. Deschideți pagina de semnare într-unul din aceste moduri. Apare în browserul implicit.
    - Faceți clic pe pictograma de lângă ceas, alegeți **Semnează un PDF…** și trageți
      fișierul în pagină.
-   - În Dolphin, faceți clic dreapta pe fișier și alegeți **Semnează cu vTOKEN**.
+   - Faceți clic dreapta pe fișier. În Dolphin alegeți **Semnează cu vTOKEN**, iar în
+     managerul de fișiere din GNOME **Deschide cu…** și apoi **Semnează PDF cu vTOKEN**.
 2. Puneți semnătura unde doriți.
 3. Apăsați **Semnează** și introduceți codul în fereastra care apare.
 4. Salvați copia semnată. Originalul nu se modifică.
+
+Și Okular poate semna: **Unelte**, apoi **Semnează digital…**. Cere două coduri: unul
+pentru o probă și unul pentru document. Fiecare cod merge o singură dată, așa că
+așteptați-l pe următorul. Dacă Okular nu găsește niciun certificat, deschideți
+configurarea platformelor (**Configure Backends…**) din meniul **Configurări**, alegeți
+**PDF**, scrieți ca bază de date de certificate proprie (**Custom**) unul dintre dosarele
+pe care le arată `vtoken-setup status` și reporniți Okular.
 
 Pagina de semnare are o adresă de felul `http://127.0.0.1:33245`. Este vTOKEN, pe
 calculatorul dumneavoastră. Alte calculatoare nu pot ajunge la ea, alți utilizatori și
@@ -83,14 +102,30 @@ site-urile sunt refuzate, iar adresa funcționează o singură dată. Documentul
 | ANAF spune „Utilizator neautorizat”, iar vTOKEN nu a cerut niciun cod | Browserul nu a folosit certificatul. Verificați pasul 3, închideți complet browserul, porniți-l din nou și autentificați-vă de la <https://spv.anaf.ro>. Reîncărcarea paginii cu eroarea nu ajută. |
 | Același mesaj după ce ați introdus codul | Probabil certificatul nu este înregistrat la ANAF. Se poate întâmpla și după reînnoire. |
 | Browserul nu întreabă ce certificat să folosească | Ca pe primul rând. O fereastră privată exclude cookie-urile vechi. |
-| Un browser din Flatpak sau Snap | Nu poate folosi certificatul. Instalați browserul din pachetele distribuției. |
+| Un browser din Flatpak | Nu poate folosi certificatul. Instalați browserul din pachetele distribuției sau din Snap. |
+| Pe Ubuntu 24.04 pare că nu se întâmplă nimic după **Deschide cu…** | Pagina este deschisă, dar în spatele managerului de fișiere. Faceți clic pe mesajul din partea de sus a ecranului sau pe browser. |
+| În GNOME nu apare nicio pictogramă | GNOME arată astfel de pictograme doar cu extensia [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Ubuntu o are deja; poate este dezactivată. |
 | vTOKEN cere autentificarea după fiecare pornire | O păstrează în portofelul de parole al desktopului. Poate ați refuzat să îl deblocați. În Plasma poate fi și dezactivat: căutați în Configurări de sistem **Portofel KDE**. |
+| La fel, dar numai uneori, pe Kubuntu 26.04 | Portofelul KDE din această versiune uneori nu dă nimic înapoi, deși are autentificarea. Autentificați-vă din nou. Versiunile mai noi nu mai fac asta. |
 | vTOKEN apare lângă ceas cu pictograma altui program | Plasma mai are în memorie pictogramele vechi. Ieșiți din sesiune și intrați din nou, sau rulați `systemctl --user restart plasma-plasmashell`. |
-| Altceva | Citiți `~/.local/state/vtoken/vtoken.log` și rulați `~/.local/bin/vtoken-setup status`. |
+| Altceva | Citiți `~/.local/state/vtoken/vtoken.log` și rulați `vtoken-setup status`. |
+
+Cu AppImage-ul, scrieți calea lui și `setup` în loc de `vtoken-setup`, de exemplu
+`~/vTOKEN-0.1.0-x86_64.AppImage setup status`.
 
 ## Actualizarea și dezinstalarea
 
+Pentru actualizare, instalați versiunea nouă la fel ca prima dată. Apoi alegeți
+**Ieșire** din meniul pictogramei și, dacă vreți să rămâneți autentificat, **Doar închide**.
+Porniți din nou vTOKEN și reporniți browserele. Un AppImage nou este alt fișier: bifați din
+nou **Pornește odată cu calculatorul** în meniul lui și ștergeți fișierul vechi.
+
+Pentru dezinstalare, deconectați mai întâi browserele:
+
 ```sh
-git pull && packaging/install.sh   # actualizare; apoi reporniți vTOKEN și browserele
-packaging/uninstall.sh             # dezinstalare; deconectează și browserele
+vtoken-setup disconnect --all
+vtoken-setup autostart off
+sudo apt remove vtoken-linux        # Arch Linux: sudo pacman -R vtoken-linux
 ```
+
+Un AppImage se dezinstalează ștergând fișierul, după primele două comenzi.
