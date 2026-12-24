@@ -13,6 +13,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "" FORCE)
 endif()
 
+include(CheckPIESupported)
 include(GNUInstallDirs)
 include(CTest)
 
@@ -68,6 +69,9 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT VTOKEN_SANITIZE)
     add_compile_options(-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3)
 endif()
 add_link_options(-Wl,-z,relro,-z,now)
+# Programs get a random address. Not every compiler sees to that by itself.
+check_pie_supported()
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 if(VTOKEN_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)

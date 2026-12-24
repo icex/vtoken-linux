@@ -8,6 +8,7 @@ import pathlib
 import re
 import shlex
 import shutil
+import struct
 import tarfile
 import unittest
 
@@ -89,6 +90,14 @@ class InstallTest(Packaging):
                      "share/icons/hicolor/scalable/apps/vtoken.svg", "share/knotifications6/vtoken.notifyrc"):
             self.assertIn(file, installed)
         self.assertIn(f"{self.setup} connect --all", output)
+
+    def test_programs_have_no_fixed_address_whatever_the_compiler(self):
+        """The compilers of most distributions see to that by themselves, but not all of them."""
+        for compiler in ("cc", "c++"):
+            self.fake(compiler, f'exec {shutil.which(compiler)} -fno-pie -no-pie "$@"')
+        self.run_script("install.sh")
+        kind, = struct.unpack_from("<H", self.setup.read_bytes(), 16)
+        self.assertEqual(kind, 3, "ET_DYN is 3; ET_EXEC, with a fixed address, is 2")
 
     def test_update_removes_what_the_new_version_does_not_have(self):
         self.run_script("install.sh")
