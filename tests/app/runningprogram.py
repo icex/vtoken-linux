@@ -61,6 +61,16 @@ class RunningProgram:
         wait_for(lambda: bus.name_has_owner("local.vtoken.vtoken"), "the program's name on D-Bus")
         wait_for(self._answers, "the program")
 
+    def quit(self):
+        """Lets the program clean up, so that the sanitizers can look for leaks."""
+        try:
+            if self.process.poll() is None:
+                self.tell("quit")
+                _, errors = self.process.communicate(timeout=30)
+                assert self.process.returncode == 0, f"exit status {self.process.returncode}:\n{errors}"
+        finally:
+            end(self.process)
+
     def _answers(self):
         try:
             self.windows()

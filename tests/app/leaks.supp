@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# KWindowSystem 6.33 never frees the three objects for Wayland that a process needs once.
+leak:KF6WindowSystemKWaylandPlugin.so
+# The sound of an error message, on a computer without a sound server.
+leak:ca_context_play_full

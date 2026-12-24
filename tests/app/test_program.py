@@ -93,6 +93,7 @@ class ProgramTest(unittest.TestCase):
         for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"):
             (self.directory / name).mkdir(mode=0o700)
             self.env[name] = str(self.directory / name)
+        self.env |= {name: os.environ[name] for name in ("ASAN_OPTIONS", "LSAN_OPTIONS") if name in os.environ}
         events = self.directory / "XDG_DATA_HOME/knotifications6"
         events.mkdir()
         (events / "vtoken.notifyrc").write_text("[Global]\nIconName=vtoken\nName=vTOKEN\n" + "".join(
@@ -139,7 +140,7 @@ class DesktopTest(ProgramTest):
 
     def start(self, *arguments, **extra_env):
         self.program = RunningProgram([PROGRAM, *arguments], self.env | extra_env, self.bus)
-        self.addCleanup(end, self.program.process)
+        self.addCleanup(self.program.quit)
         return self.program
 
 
@@ -179,6 +180,7 @@ class InstanceTest(DesktopTest):
         _, log = program.process.communicate(timeout=10)
         self.assertEqual(program.process.returncode, 1)
         self.assertIn("vTOKEN cannot start: no socket", log)
+        self.assertNotIn("LeakSanitizer", log)  # which would have the same exit status
 
 
 class TrayTest(DesktopTest):

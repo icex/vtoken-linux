@@ -37,13 +37,20 @@ target_compile_definitions(app-layout PRIVATE TRANSLATIONS_DIR="${CMAKE_BINARY_D
 add_executable(vtoken-fake "${CMAKE_SOURCE_DIR}/src/app/main.cpp" fakecore.cpp)
 target_link_libraries(vtoken-fake PRIVATE vtokenui_testing Qt6::DBus KF6::DBusAddons KF6::IconThemes
     KF6::WidgetsAddons)
+set(environment PYTHONDONTWRITEBYTECODE=1)
+if(VTOKEN_SANITIZE)
+    # The fast unwinder does not find out where in a library a leak comes from.
+    set(asan ASAN_OPTIONS=fast_unwind_on_malloc=0)
+    set(lsan "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/leaks.supp:print_suppressions=0")
+    list(APPEND environment "${asan}" "${lsan}" "VTOKEN_TEST_ENV=${asan} ${lsan}")
+endif()
 add_test(NAME app-program
     COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_program.py" $<TARGET_FILE:vtoken-fake>)
-set_tests_properties(app-program PROPERTIES TIMEOUT 180 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+set_tests_properties(app-program PROPERTIES TIMEOUT 180 ENVIRONMENT "${environment}")
 
 add_executable(otherprogram otherprogram.cpp)
 target_link_libraries(otherprogram PRIVATE Qt6::Widgets)
 add_test(NAME app-desktop
     COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_desktop.py"
         "${CMAKE_SOURCE_DIR}/tests/tools/private-session.sh" $<TARGET_FILE:vtoken-fake> $<TARGET_FILE:otherprogram>)
-set_tests_properties(app-desktop PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+set_tests_properties(app-desktop PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77 ENVIRONMENT "${environment}")

@@ -57,6 +57,8 @@ public Q_SLOTS:
 
     void withdrawPrompt() { m_agent->setPrompt({}); }
 
+    void quit() { QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection); }
+
     void openUrl(const QString &url) { Q_EMIT m_agent->openUrlRequested(QUrl(url)); }
 
     /// The objectNames of the windows on the screen.

@@ -128,7 +128,7 @@ class DesktopTest(unittest.TestCase):
         install_setup(prefix)
         env = os.environ | {"VTOKEN_PREFIX": str(prefix), "LC_ALL": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
         self.program = RunningProgram([PROGRAM, "--background"], env | extra_env, self.bus)
-        self.addCleanup(end, self.program.process)
+        self.addCleanup(self.program.quit)
 
 
 class ColorTest(DesktopTest):
