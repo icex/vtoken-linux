@@ -719,6 +719,9 @@ over, those must not become their way out:
 - Files of more than 16 MiB are not read, and of more than 1000 profiles the rest does not
   count. Otherwise the browser could take all the memory, or keep us busy for minutes.
 - Profiles that `profiles.ini` names outside of the folder do not count.
+- The browser can give its folders any name. `vtoken-setup` prints them without control
+  characters, which a terminal would obey. So they do not get into the log either: the
+  app writes there what `vtoken-setup` complains about.
 - `modutil` loads the installed module, never the copy, which the browser could have
   replaced. The path in the entry is changed afterwards.
 - Which revision is the current one we learn from the link in `~/snap/<name>/current`,

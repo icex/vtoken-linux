@@ -247,7 +247,7 @@ QList<SandboxedBrowser> sandboxedBrowsers()
 State state(const Target &target)
 {
     if (!target.problems.isEmpty())
-        throw Failure(target.problems.join(QLatin1Char('\n')));
+        throw Failure(target.problems);
     QSet<State> states;
     for (const QString &path : target.paths)
         states.insert(nssdatabase::state(path, target.module));
@@ -282,7 +282,7 @@ bool apply(Change change, const Target &target)
     }
     failures.removeDuplicates();
     if (!failures.isEmpty())
-        throw Failure(failures.join(QLatin1Char('\n')));
+        throw Failure(failures);
     if (change != Change::Connect && modulecopy::isCopy(target.module) && !isInUse(target.module))
         modulecopy::remove(target.module);
     if (change == Change::Connect && target.snap) {
@@ -306,7 +306,7 @@ void updateCopies()
         }
     }
     if (!failures.isEmpty())
-        throw Failure(failures.join(QLatin1Char('\n')));
+        throw Failure(failures);
 }
 
 void forgetRemovedSnaps()

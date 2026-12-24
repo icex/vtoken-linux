@@ -18,6 +18,7 @@ import socket
 import sqlite3
 import struct
 import subprocess
+import unicodedata
 import unittest
 
 from gi.repository import GLib
@@ -357,7 +358,8 @@ class SetupTest(unittest.TestCase):
                         self.assertEqual((result.returncode, result.stderr), (1, f"{name}: {reason}"))
                     else:  # it has lost its access to the app, and only its own files can say something else
                         self.assertEqual((result.returncode, result.stderr),
-                                         (3, f"{name}: disconnected, but something may be left in its folder: {reason}"))
+                                         (3, f"{name}: disconnected, but something may be left in its folder: "
+                                             f"{reason}"))
                     found = self.targets_despite(f"{name}: {reason}")
                     self.assertEqual({other for other in found if found[other]["connected"]}, set())
                     broken.chmod(0o600)
@@ -700,6 +702,25 @@ class SetupTest(unittest.TestCase):
         self.assertTrue((self.home.path / "elsewhere/cert9.db").exists())
         self.assertEqual(self.targets()["firefox-snap"]["paths"],
                          [str(self.home.path / "snap/firefox/common/.mozilla/firefox/a1.default")])
+
+    def test_names_that_a_snap_makes_up(self):
+        """A terminal would obey them, and the app writes into its log what it reads here."""
+        folder = self.make_firefox_snap() / ".mozilla/firefox"
+        name = "a\x1b[2K\x1b]52;c;eA==\x07\r\nFirefox: connected\u2028\u202e\u2066b\x7f\x9b"
+        profile = folder / name
+        self.make_database(folder / "a").parent.rename(profile)
+        shown = f"{folder}/a[2K]52;c;eA== Firefox: connected b"
+        self.assertEqual(self.targets()["firefox-snap"]["paths"], [str(profile)])
+        output = self.succeed("status")
+        self.assertIn(f"\n\nfirefox-snap\n    Firefox (Snap): not connected\n    {shown}\n", output)
+
+        profile.chmod(0o500)
+        result = self.setup("connect", "firefox-snap")
+        profile.chmod(0o700)
+        self.assertRegex(result.stderr, r"\AFirefox \(Snap\): Cannot write .*: Permission denied\n\Z")
+        self.assertIn(shown, result.stderr)
+        for text in (output, result.stderr):
+            self.assertEqual({char for char in text if unicodedata.category(char) in ("Cc", "Cf")}, {"\n"})
 
     def test_huge_files_in_the_folder_of_a_snap(self):
         """They would take all the memory."""

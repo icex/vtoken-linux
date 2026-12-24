@@ -87,7 +87,7 @@ void printStatus()
     for (const Target &target : targets()) {
         out << '\n' << target.id << '\n' << "    " << target.name << ": " << describe(stateOrWarning(target)) << '\n';
         for (const QString &path : target.paths)
-            out << "    " << path << '\n';
+            out << "    " << (target.snap ? printable(path) : path) << '\n';
     }
     for (const SandboxedBrowser &browser : sandboxedBrowsers()) {
         out << '\n' << browser.name << " from " << browser.system
