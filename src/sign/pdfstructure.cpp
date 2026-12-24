@@ -28,6 +28,10 @@ constexpr const char *UsualFilters[] = {
     "LZW",           "RL",
 };
 
+/// Short names, too, but for keys. If there are both, it depends on the program
+/// which one counts. "F" can also mean that the data is in another file.
+constexpr const char *ShortKeys[] = {"BPC", "CS", "D", "DP", "F", "H", "I", "IM", "W"};
+
 int toObjectNumber(qint64 number)
 {
     if (number < 0 || number > HighestObjectNumber)
@@ -444,12 +448,12 @@ void PdfStructure::checkStream(const Object &object) const
                                                                : filter.isNull() || isUsual(filter);
     if (!areUsual)
         throw UnreadablePdf("a stream that not all programs can unpack");
-    // Short names of other keys, too. Which one counts if there are both depends
-    // on the program. "F" can also mean that the data is in another file.
-    for (const char *key : {"BPC", "CS", "D", "DP", "F", "H", "I", "IM", "W"}) {
-        if (!object.value[key].isNull())
-            throw UnreadablePdf("a stream with keys that programs understand in different ways");
-    }
+
+    const PdfValue parameters = resolve(object.value["DecodeParms"]);
+    const auto hasShortDepth = [this](const PdfValue &value) { return resolve(value).hasKey("BPC"); };
+    if (std::ranges::any_of(ShortKeys, [&](const char *key) { return object.value.hasKey(key); })
+        || hasShortDepth(parameters) || std::ranges::any_of(parameters.items, hasShortDepth))
+        throw UnreadablePdf("a stream with keys that programs understand in different ways");
 }
 
 QByteArray PdfStructure::readStream(const Object &object) const

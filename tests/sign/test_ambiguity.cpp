@@ -266,6 +266,13 @@ void TestAmbiguity::ambiguous_data()
     const QByteArray split = web.chopped(QByteArrayView("000000\n%%EOF\n").size()) + number(rest, 6) + "\n%%EOF\n";
     row("an index at the beginning that the end does not know") << split;
     row("the same, announced on the first line") << changed("%PDF-1.7\n%\xe2\xe3\n", "%PDF-1.7     ", split);
+    row("the same behind a letter") << changed("%PDF-1.7\n%\xe2\xe3\n", "%PDF-1.7xxxxx", split);
+    row("the same, which continues on the next line")
+        << changed("%PDF-1.7\n%\xe2\xe3\n8 0 obj\n", "%PDF-1.7xxxxx8 0\nobj\n", split);
+    row("the same, which continues earlier")
+        << changed("%PDF-1.7\n%\xe2\xe3\n8 0 obj\n", "%PDF-1.7xxxxx8\n0 obj\n", split);
+    row("the same after a version that is too short") << changed("%PDF-1.7\n%\xe2\xe3\n", "%PDF-1.\n%\xe2\xe3\xe2\n", split);
+    row("the same in another comment") << changed("%PDF-1.7\n%\xe2\xe3\n", "%PDF-1.7%%%%%", split);
     row("the rest of the index is elsewhere") << changed("/T " + number(rest + 8, 6), "/T " + number(front + 8, 6), web);
     row("another first page at the beginning") << changed("/O 3", "/O 5", web);
     row("another number of pages at the beginning") << changed("/N 1", "/N 2", web);
@@ -286,10 +293,17 @@ void TestAmbiguity::ambiguous_data()
     row("contents that few programs can unpack twice") << withContents("/Filter [/FlateDecode /BrotliDecode]");
     row("contents with a filter that is none") << withContents("/Filter (FlateDecode)");
     row("contents that are explained twice") << withContents("/Filter /FlateDecode /DP << /Predictor 2 >>");
+    row("contents with two depths") << withContents(
+        "/Filter /FlateDecode /DecodeParms << /Predictor 2 /BitsPerComponent 8 /BPC 4 >>");
+    row("contents with two depths in a list") << withContents(
+        "/Filter [/FlateDecode] /DecodeParms [<< /Predictor 2 /BitsPerComponent 8 /BPC 4 >>]");
     row("a picture that some programs invert") << withContents("/Subtype /Image /Decode [0 1] /D [1 0]");
+    row("a picture that some programs invert back") << withContents("/Subtype /Image /Decode [1 0] /D null");
     row("a picture that is a mask for some programs") << withContents("/Subtype /Image /IM true");
     row("a picture with two widths") << withContents("/Subtype /Image /Width 9 /W 1");
     row("contents without a line of their own") << changed("stream\n0 0 9 9 re f\n", "stream 0 0 9 9 re f\n");
+    row("a page that has a size for some programs") << changed("/MediaBox [0 0 99 99]", "/MediaBox null       ");
+    row("the same with an object") << updated(5, "null", changed("/MediaBox [0 0 99 99]", "/MediaBox 5 0 R      "));
     row("a page without end") << changed("/Rotate 0 >>\nendobj", "/Rotate 0 >>\n%ndobj");
 
     // Nobody sees the scripts behind "AA", but that can also be a name.
@@ -303,6 +317,11 @@ void TestAmbiguity::ambiguous_data()
         << updated(3, FirstPage.chopped(2) + "/X 7 0 R /Resources << /XObject 7 0 R >> >>", updated(7, "<< /AA 9 0 R >>"));
 
     // The pages.
+    row("a catalog that refers to nothing") << changed("/Outlines 6 0 R", "/Outlines 0 0 R");
+    row("layers that are hidden but not listed")
+        << updated(1, Catalog.chopped(2) + "/OCProperties << /D << /OFF [5 0 R] >> >> >>");
+    row("layers that are not listed and all hidden")
+        << updated(1, Catalog.chopped(2) + "/OCProperties << /D << /BaseState /OFF >> >> >>");
     row("a catalog that is none") << changed(Catalog, "7" + QByteArray(Catalog.size() - 1, ' '));
     row("a catalog that is not an object") << changed("/Root 1 0 R", "/Root << /Pages 2 0 R >>");
     row("more pages than there are") << changed("/Count 1", "/Count 2");
@@ -370,6 +389,9 @@ void TestAmbiguity::clear_data()
     row("an old line end after stream") << changed("stream\n0 0", "stream\r0 0");
     row("no line end before endstream") << changed("/Length 12", "/Length 13").replace("re f\n", "re f ");
     row("something behind an object in a stream") << packed("2 0 3 49 ", Pages + " endobj " + FirstPage);
+    row("layers") << updated(1, Catalog.chopped(2) + "/OCProperties << /OCGs [7 0 R] /D << /OFF [7 0 R] >> >> >>",
+                             updated(7, "<< /Type /OCG /Name (Layer) >>"));
+    row("nothing about layers") << updated(1, Catalog.chopped(2) + "/OCProperties << /D << /Order [] >> >> >>");
     row("a catalog without a type") << changed("<< /Type /Catalog", "<< /Tipe /Catalog");
 
     // What is wrong where nobody sees it.

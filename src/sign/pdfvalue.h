@@ -37,6 +37,8 @@ struct PdfValue {
     std::vector<QByteArray> keys; ///< of a dictionary, one for each item
 
     bool isNull() const { return kind == Kind::Null; }
+    /// Even if its value is null.
+    bool hasKey(QByteArrayView key) const;
     /// The value that a dictionary has for the key, or null. Throws
     /// UnreadablePdf if it has two that are not the same.
     const PdfValue &operator[](QByteArrayView key) const;
@@ -80,6 +82,8 @@ public:
     qint64 readDigits();
     /// So many bytes, whatever they are, or fewer at the end.
     QByteArrayView take(qsizetype count);
+    /// Up to the next space or character with a meaning.
+    QByteArrayView readWord();
     /// The end of this line, with nothing but blanks before it.
     void skipLineEnd();
     void skipSpace();
@@ -89,7 +93,6 @@ public:
 private:
     QByteArrayView rest() const { return m_text.sliced(m_position); }
     void moveTo(qsizetype position);
-    QByteArrayView readWord();
 
     PdfValue readValue(int depth);
     bool acceptSign(QByteArrayView sign);

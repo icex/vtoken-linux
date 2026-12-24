@@ -91,6 +91,11 @@ bool isPdfDigit(char character)
     return character >= '0' && character <= '9';
 }
 
+bool PdfValue::hasKey(QByteArrayView key) const
+{
+    return std::ranges::find(keys, key) != keys.end();
+}
+
 const PdfValue &PdfValue::operator[](QByteArrayView key) const
 {
     static const PdfValue none;
@@ -350,7 +355,7 @@ void PdfScanner::readSimpleValue(PdfValue &value)
         bool isValid[2];
         value.kind = PdfValue::Kind::Reference;
         value.reference = {word.toInt(&isValid[0]), next.toInt(&isValid[1])};
-        if (!isValid[0] || !isValid[1])
+        if (!isValid[0] || !isValid[1] || value.reference.number == 0)
             throw UnreadablePdf("a reference to an impossible object");
     } else {
         m_position = end;

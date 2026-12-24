@@ -45,7 +45,10 @@ public:
         while (!m_open.empty()) {
             const auto [reference, isCollection] = m_open.back();
             m_open.pop_back();
-            collect(m_pdf.checkedObject(reference), isCollection);
+            const PdfValue value = m_pdf.checkedObject(reference);
+            if (value.isNull())
+                throw UnreadablePdf("a reference to nothing");
+            collect(value, isCollection);
         }
     }
 
@@ -61,6 +64,10 @@ private:
         }
         checkKeys(value);
         for (size_t index = 0; index < value.items.size(); ++index) {
+            // To some programs this is the same as no key at all. Others then
+            // do not look for the value where it would be otherwise.
+            if (value.items[index].isNull())
+                throw UnreadablePdf("a key without a value");
             // Scripts are not drawn, and in many real forms they are damaged.
             const QByteArray &key = value.keys[index];
             if (key != "AA" || isCollection)
@@ -120,13 +127,43 @@ private:
     std::vector<PdfReference> m_pages;
 };
 
+/// Without a list of all layers, some programs show every one of them. Others
+/// may still hide what is said to be hidden.
+void checkLayers(const PdfStructure &structure, const PdfValue &layers)
+{
+    const PdfValue properties = structure.resolve(layers);
+    const PdfValue preset = structure.resolve(properties["D"]);
+    if (structure.resolve(properties["OCGs"]).kind != Kind::Array && (preset.hasKey("OFF") || preset.hasKey("BaseState")))
+        throw UnreadablePdf("hidden layers that are not listed");
+}
+
+/// The first line is a comment, but some programs already look for an object on
+/// it, and they do not agree where to begin.
+void checkFirstLine(const PdfStructure &structure, QByteArrayView pdf)
+{
+    constexpr QByteArrayView Version = "%PDF-0.0";
+    const auto fits = [](char wanted, char found) { return wanted == '0' ? isPdfDigit(found) : found == wanted; };
+    if (pdf.size() < Version.size() || !std::equal(Version.begin(), Version.end(), pdf.begin(), fits))
+        throw UnreadablePdf("something else than the version at the beginning");
+
+    const auto isLineEnd = [](char character) { return character == '\r' || character == '\n'; };
+    const QByteArrayView line(pdf.begin(), std::ranges::find_if(pdf, isLineEnd));
+    // What begins there can end later, for example "8", "0 obj".
+    PdfScanner next = structure.scannerAt(line.size());
+    const auto isWithin = [&next] {
+        next.skipSpaceAndComments();
+        return next.accept("obj");
+    };
+    if (line.contains("obj") || isWithin() || (next.readWord(), isWithin()))
+        throw UnreadablePdf("an object on the first line");
+}
+
 /// Files for the web begin with an index for the first page. Programs go by it
 /// as long as the file has the size that is said there, and later by the end of
 /// the file. Both have to lead to the same document.
-void checkBeginning(const PdfStructure &structure, qint64 start, qsizetype size,
-                    const std::vector<PdfReference> &pages)
+void checkBeginning(const PdfStructure &structure, qsizetype size, const std::vector<PdfReference> &pages)
 {
-    PdfScanner beginning = structure.scannerAt(start);
+    PdfScanner beginning = structure.scannerAt(0);
     beginning.skipSpaceAndComments();
     // Some programs write other things first, but no program takes these for an object.
     if (const char first = PdfScanner(beginning).take(1).front(); !isPdfDigit(first) && !std::strchr("+-.", first))
@@ -163,9 +200,8 @@ void checkBeginning(const PdfStructure &structure, qint64 start, qsizetype size,
 std::optional<std::string> findAmbiguity(const QByteArray &pdf)
 {
     try {
-        if (!pdf.startsWith("%PDF-"))
-            throw UnreadablePdf("something in front of the document");
         const PdfStructure structure(pdf);
+        checkFirstLine(structure, pdf);
         structure.checkPlaces();
         const PdfValue &root = structure.trailer()["Root"];
         if (root.kind != Kind::Reference)
@@ -176,11 +212,9 @@ std::optional<std::string> findAmbiguity(const QByteArray &pdf)
         PartsCheck parts(structure);
         for (const char *key : {"Pages", "AcroForm", "OCProperties"})
             parts.checkFrom(catalog[key]);
+        checkLayers(structure, catalog["OCProperties"]);
         const PagesCheck tree(structure, catalog["Pages"]);
-        // The first line is a comment, but some programs already read what is
-        // on it after the version.
-        for (const qint64 start : {0, 8})
-            checkBeginning(structure, start, pdf.size(), tree.pages());
+        checkBeginning(structure, pdf.size(), tree.pages());
         return {};
     } catch (const UnreadablePdf &problem) {
         return problem.what();
