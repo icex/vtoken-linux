@@ -17,7 +17,7 @@ if(VTOKEN_SANITIZE)
     list(APPEND environment ASAN_OPTIONS=fast_unwind_on_malloc=0
         "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/leaks.supp:print_suppressions=0")
 endif()
-foreach(topic protections documents signatures app process)
+foreach(topic protections documents signatures encryption app process)
     add_test(NAME sign-${topic}
         COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_${topic}.py")
     set_tests_properties(sign-${topic} PROPERTIES TIMEOUT 900 ENVIRONMENT "${environment}")

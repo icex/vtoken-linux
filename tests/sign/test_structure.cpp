@@ -2,7 +2,7 @@
 //
 // Reading documents as their bytes are: every kind of value, and documents that
 // are damaged or meant to do harm. That real ones are read, and written, is
-// tested in test_signatures.py.
+// tested in test_signatures.py and test_encryption.py.
 #include "encryptions.h"
 #include "pdfform.h"
 #include "pdfstructure.h"

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Real signatures, made through the PKCS#11 module, and what becomes of them."""
 
-import hashlib
 import io
 import re
 import unittest
@@ -11,35 +10,15 @@ from PIL import Image, ImageChops
 import judge
 import pdfs
 from pdfs import Field, Page
+from signing import APPEARANCE, BOX, KINDS, SigningTest
 from signserver import SignTest, pki, wait_for
-
-BOX = {"x": 0.5, "y": 0.25, "width": 0.375, "height": 0.125}
-APPEARANCE = {"page": 0, "rect": BOX, "text": "Semnat digital de\nȘtefan Țăranu", "fontSize": 9}
-KINDS = {"pkcs7": "adbe.pkcs7.detached", "pades": "ETSI.CAdES.detached"}
-
 
 def pages(server, count):
     """What every page looks like."""
     return [Image.open(io.BytesIO(server.page(index).body)) for index in range(count)]
 
 
-class SignatureTest(SignTest):
-    def assertMadeBy(self, signature, holder, kind="pkcs7"):
-        self.assertEqual(signature.kind, KINDS[kind])
-        self.assertEqual(judge.signer(signature, pki() / "root.pem"), (pki() / f"{holder}.pem").read_text())
-        # Ties the signature to this very certificate; PAdES demands it.
-        self.assertIn("signingCertificateV2", judge.signed_attributes(signature))
-        self.assertIn(hashlib.sha256((pki() / f"{holder}.der").read_bytes()).digest(), signature.cms)
-
-    def sign(self, server, **changes):
-        """Signs what is open, and returns the signed copy."""
-        self.assertEqual(server.sign(**changes).status, 202)
-        outcome = server.outcome()
-        self.assertEqual((outcome["state"], outcome["error"]), ("done", None))
-        pdf = server.result()
-        self.assertEqual(outcome["result"]["size"], len(pdf))
-        return pdf
-
+class SignatureTest(SigningTest):
     def test_both_formats(self):
         original = pdfs.document()
         server = self.open(self.home.document(original))
@@ -194,59 +173,6 @@ class SignatureTest(SignTest):
                         self.assertEqual(judge.Form(pdf).signature, name or "Signature1")
                         self.assertRegex(pdf[len(original):], rb"/SigFlags 3")
                         self.assertMadeBy(judge.signatures(pdf)[0], "user")
-
-    def test_every_kind_of_encryption(self):
-        """What other programs read afterwards is what was there before, and the new signature."""
-        fields = [Field("Client", rect=(100, 300, 300, 350)), Field("Name", kind="Tx")]
-        look = "/F1 12 Tf 0 g"
-        for index in pdfs.INDEXES:
-            for cipher in pdfs.CIPHERS:
-                for form in pdfs.FORMS:
-                    with self.subTest(index=index, cipher=cipher, form=form):
-                        encryption = pdfs.encryption("user", "owner", cipher)
-                        original = pdfs.document(fields=fields, form=form, form_extra=f"/DA ({look}) /SigFlags 0",
-                                                 catalog_extra="/Lang (ro) ", password="user", cipher=encryption,
-                                                 index=index)
-                        self.assertSignable(original, encryption, ("user", "owner"), look)
-
-    def assertSignable(self, original, encryption, passwords, look):
-        """Signs with one password in a new field, then with the other in an existing one."""
-        server = self.open()
-        pdf, names = original, ["Client", "Name"]
-        for field, password in zip((None, "Client"), passwords):
-            server.put_document(pdf)
-            document = server.request("POST", "/api/document/password", {"password": password}).json
-            self.assertIsNone(document["obstacle"])
-            self.assertEqual([one["name"] for one in document["fields"]], ["Client"])
-            before, pdf = pdf, self.sign(server, field=field, appearance=APPEARANCE)
-            self.assertTrue(pdf.startswith(before))
-            names += [] if field else ["Signature1"]
-            form = judge.Form(pdf, encryption)
-            self.assertEqual((form.signature, form.names), (field or "Signature1", names))
-            self.assertIn(f"/DA ({look})".encode(), form.text)
-        for signature in judge.signatures(pdf):
-            self.assertMadeBy(signature, "user")
-        server.put_document(pdf)
-        document = server.request("POST", "/api/document/password", {"password": passwords[0]}).json
-        self.assertEqual(sorted((one["field"], one["status"]) for one in document["signatures"]),
-                         [("Client", "valid"), ("Signature1", "valid")])
-        self.assertEqual(document["fields"], [])
-
-    def test_restricted_documents(self):
-        """They open without a password, as most encrypted documents do."""
-        for index in pdfs.INDEXES:
-            for cipher in pdfs.CIPHERS:
-                for fields in ((), (Field("Name", kind="Tx"),)):
-                    with self.subTest(index=index, cipher=cipher, fields=len(fields)):
-                        pdf = pdfs.document(fields=fields, form="own list", password="", owner="x", cipher=cipher,
-                                            index=index)
-                        server = self.open()
-                        for number in range(2):
-                            document = server.put_document(pdf).json
-                            self.assertEqual((document["needsPassword"], document["obstacle"]), (False, None))
-                            pdf = self.sign(server, appearance=APPEARANCE | {"rect": BOX | {"y": 0.25 * number}})
-                        self.assertEqual([one["status"] for one in server.put_document(pdf).json["signatures"]],
-                                         ["valid"] * 2)
 
     def test_signatures_of_other_programs(self):
         server = self.open()
