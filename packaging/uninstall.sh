@@ -10,7 +10,8 @@ source "$(dirname "$(realpath "$0")")/common.sh"
 [[ -e $manifest ]] || fail "vTOKEN is not installed in $prefix: $manifest does not exist."
 
 setup=$prefix/bin/vtoken-setup
-"$setup" disconnect --all && "$setup" autostart off ||
+# 3 means that only something in the folder of a browser from Snap may be left.
+{ "$setup" disconnect --all || (($? == 3)); } && "$setup" autostart off ||
     fail "vTOKEN was not removed, because it is still connected somewhere; the reason is above.
 Solve that and run this again. If $setup is broken, run install.sh first."
 

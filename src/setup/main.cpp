@@ -21,7 +21,7 @@ using namespace vtoken::setup;
 
 namespace {
 
-enum ExitStatus { Success = 0, Failed = 1, WrongUsage = 2 };
+enum ExitStatus { Success = 0, Failed = 1, WrongUsage = 2, SomethingLeft = 3 };
 
 const QString allTargets = QStringLiteral("--all");
 
@@ -124,8 +124,15 @@ ExitStatus changeConnections(const QStringList &ids, bool connected)
                 continue;
             }
         } catch (const Failure &failure) {
-            err << target.name << ": " << failure.what() << '\n';
-            result = Failed;
+            // The app does not answer this browser any more. Only its own files are not as they
+            // were, and with those it must not be able to keep vTOKEN from being removed.
+            const bool isCutOff = !connected && target.snap && !snaps::isConnected(*target.snap);
+            err << target.name << ": " << (isCutOff ? "disconnected, but something may be left in its folder: " : "")
+                << failure.what() << '\n';
+            if (!isCutOff)
+                result = Failed;
+            else if (result == Success)
+                result = SomethingLeft;
             continue;
         }
         changed = true;

@@ -209,6 +209,19 @@ class UninstallTest(Packaging):
         self.run_script("uninstall.sh")
         self.assertFalse(self.setup.exists())
 
+    def test_files_of_a_browser_from_snap_cannot_prevent_it(self):
+        """The browser can do anything with them, but the app does not answer it any more."""
+        self.run_script("install.sh")
+        firefox = self.home.path / "snap/firefox/common/.mozilla/firefox"
+        self.home.write(firefox / "a1.default/cert9.db", "")
+        profiles = self.home.write(firefox / "profiles.ini", "[Profile0]\nPath=a1.default\n")
+        self.use()
+        profiles.chmod(0)
+        self.assertIn(f"Firefox (Snap): disconnected, but something may be left in its folder: Cannot read {profiles}",
+                      self.run_script("uninstall.sh").stderr)
+        self.assertFalse(self.setup.exists())
+        self.assertNotIn("libvtoken-pkcs11.so", self.shared_database.read_text())
+
     def test_home_may_end_in_a_slash(self):
         """CMake's list of the files has no double slashes."""
         before = self.home.snapshot()

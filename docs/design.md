@@ -686,8 +686,11 @@ vtoken-setup update
 - `update` replaces copies of the module that are of another version, and forgets browsers
   from Snap that have been removed. The app runs it when it starts; it connects nothing.
 - Exit status 0 on success, 1 on failure with the reason on stderr, 2 for wrong
-  usage. A failure with one browser does not keep the others from being
-  connected; an unknown ID changes nothing at all.
+  usage. `disconnect` has another one, 3: the app does not answer a browser from Snap any
+  more, but something in its folder cannot be read or changed. `uninstall.sh` goes on then.
+- A failure with one browser does not keep the others from being connected, disconnected
+  or updated. `status` shows that browser as not connected and has the reason on stderr.
+  An unknown ID changes nothing at all.
 
 ### Browsers from Snap
 

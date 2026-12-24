@@ -107,7 +107,7 @@ QStringList namedProfiles(const QString &firefoxHome)
 /// The folders of all profiles that Firefox has used. It makes a certificate
 /// database when it opens a profile for the first time, and every new Firefox
 /// comes with one profile that it never opens.
-QStringList usedProfiles(const QString &home, const QString &configHome)
+QStringList usedProfiles(const QString &home, const QString &configHome, QStringList *problems)
 {
     QStringList used;
     for (const QString &firefoxHome : {home + QStringLiteral("/.mozilla/firefox"),
@@ -115,7 +115,13 @@ QStringList usedProfiles(const QString &home, const QString &configHome)
         const QDir folder(firefoxHome);
         // Of the profiles from Firefox's own profile menu, profiles.ini names
         // only the one used last. The others are next to it.
-        for (const QString &path : namedProfiles(firefoxHome) + folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QStringList paths = folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        try {
+            paths = namedProfiles(firefoxHome) + paths;
+        } catch (const Failure &failure) {
+            problems->append(QString::fromUtf8(failure.what()));
+        }
+        for (const QString &path : std::as_const(paths)) {
             const QString directory = QDir::cleanPath(folder.absoluteFilePath(path));
             if (exists(directory + QStringLiteral("/cert9.db")))
                 used.append(snapfolder::contains(directory) ? directory : QFileInfo(directory).canonicalFilePath());
@@ -126,7 +132,7 @@ QStringList usedProfiles(const QString &home, const QString &configHome)
 }
 
 /// None if the browser has never run.
-QStringList snapDatabases(const snaps::Snap &snap)
+QStringList snapDatabases(const snaps::Snap &snap, QStringList *problems)
 {
     // The browser's home directory. Chromium's is another one after each update,
     // with a copy of everything in the last one, and snapd's "current" links to it.
@@ -136,7 +142,7 @@ QStringList snapDatabases(const snaps::Snap &snap)
     if ((snap.isChromium && version.isEmpty()) || !isDirectory(home))
         return {};
     QStringList paths = snap.isChromium ? sharedDatabases(home, home + QStringLiteral("/.local/share"))
-                                        : usedProfiles(home, home + QStringLiteral("/.config"));
+                                        : usedProfiles(home, home + QStringLiteral("/.config"), problems);
     // The browser may name any directory as a profile.
     paths.removeIf([&](const QString &path) { return !path.startsWith(folder); });
     return paths;
@@ -146,13 +152,14 @@ QList<Target> snapTargets()
 {
     QList<Target> targets;
     for (const snaps::Snap &snap : snaps::browsers) {
-        const QStringList paths = snapDatabases(snap);
+        QStringList problems;
+        const QStringList paths = snapDatabases(snap, &problems);
         // Whatever the app serves, the user can disconnect.
-        if (paths.isEmpty() && !snaps::isConnected(snap))
+        if (paths.isEmpty() && problems.isEmpty() && !snaps::isConnected(snap))
             continue;
         targets.append({QLatin1StringView(snap.package) + QStringLiteral("-snap"),
                         QLatin1StringView(snap.browser) + QStringLiteral(" (Snap)"), paths, snaps::module(snap),
-                        &snap});
+                        &snap, problems});
     }
     return targets;
 }
@@ -164,12 +171,22 @@ void setPathConnected(const QString &path, const QString &module, bool connected
         throw Failure(QStringLiteral("Another program changed %1 at the same time. Try again.").arg(path));
 }
 
+/// If the database cannot be read, the module may well be in there.
+State presumedState(const QString &path, const QString &module)
+{
+    try {
+        return nssdatabase::state(path, module);
+    } catch (const Failure &) {
+        return State::Connected;
+    }
+}
+
 /// Another target may have the same one.
 bool isInUse(const QString &module)
 {
     return std::ranges::any_of(targets(), [&](const Target &target) {
         return target.module == module && std::ranges::any_of(target.paths, [&](const QString &path) {
-            return nssdatabase::state(path, module) == State::Connected;
+            return presumedState(path, module) == State::Connected;
         });
     });
 }
@@ -199,10 +216,14 @@ QList<Target> targets()
             || std::ranges::any_of(snaps::browsers, [](const auto &snap) {
                    return snap.isChromium && isDirectory(snaps::folder(snap));
                }));
-    if (!isMisleading || state(chromium) != State::NotConnected)
+    if (!isMisleading || std::ranges::any_of(chromium.paths, [&](const QString &path) {
+            return presumedState(path, module) != State::NotConnected;
+        }))
         targets.append(chromium);
-    if (const QStringList profiles = usedProfiles(QDir::homePath(), configHome()); !profiles.isEmpty())
-        targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), profiles, module});
+    QStringList problems;
+    const QStringList profiles = usedProfiles(QDir::homePath(), configHome(), &problems);
+    if (!profiles.isEmpty() || !problems.isEmpty())
+        targets.append({QStringLiteral("firefox"), QStringLiteral("Firefox"), profiles, module, nullptr, problems});
     return targets + snaps;
 }
 
@@ -218,12 +239,13 @@ QList<SandboxedBrowser> sandboxedBrowsers()
 
 State state(const Target &target)
 {
-    if (target.snap && !snaps::isConnected(*target.snap))
-        return State::NotConnected;
-
+    if (!target.problems.isEmpty())
+        throw Failure(target.problems.join(QLatin1Char('\n')));
     QSet<State> states;
     for (const QString &path : target.paths)
         states.insert(nssdatabase::state(path, target.module));
+    if (target.snap && !snaps::isConnected(*target.snap))
+        return State::NotConnected;
     const State common = states.size() == 1 ? *states.cbegin() : State::NotConnected;
     const bool isGone = modulecopy::isCopy(target.module) && !exists(target.module);
     return common == State::Connected && isGone ? State::Outdated : common;
@@ -231,7 +253,7 @@ State state(const Target &target)
 
 bool apply(Change change, const Target &target)
 {
-    if (change == Change::Connect && target.paths.isEmpty())
+    if (change == Change::Connect && target.paths.isEmpty() && target.problems.isEmpty())
         throw Failure(QStringLiteral("There is no profile to connect. Start the browser once, and try again."));
     // The app goes by the record, so that is the first to go and the last to come.
     if (change != Change::Connect && target.snap)
@@ -239,7 +261,7 @@ bool apply(Change change, const Target &target)
     if (change == Change::Connect && modulecopy::isCopy(target.module))
         modulecopy::provide(target.module);
 
-    QStringList failures;
+    QStringList failures = target.problems;
     bool complete = true;
     for (const QString &path : target.paths) {
         try {
@@ -265,12 +287,19 @@ bool apply(Change change, const Target &target)
 
 void updateCopies()
 {
+    QStringList failures;
     for (const Target &target : targets()) {
         if (target.snap && !snaps::isConnected(*target.snap))
             continue;
-        if (modulecopy::isCopy(target.module) && exists(target.module))
-            modulecopy::provide(target.module);
+        try {
+            if (modulecopy::isCopy(target.module) && exists(target.module))
+                modulecopy::provide(target.module);
+        } catch (const Failure &failure) {
+            failures.append(target.name + QStringLiteral(": ") + QString::fromUtf8(failure.what()));
+        }
     }
+    if (!failures.isEmpty())
+        throw Failure(failures.join(QLatin1Char('\n')));
 }
 
 void forgetRemovedSnaps()

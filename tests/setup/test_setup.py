@@ -78,6 +78,12 @@ class SetupTest(unittest.TestCase):
     def targets(self):
         return {target["id"]: target for target in self.status()["targets"]}
 
+    def targets_despite(self, complaint):
+        """The same if something is wrong."""
+        result = self.setup("status", "--json")
+        self.assertEqual((result.returncode, result.stderr), (0, complaint))
+        return {target["id"]: target for target in json.loads(result.stdout)["targets"]}
+
     def assertState(self, target, *, connected=False, outdated=False):
         found = self.targets()[target]
         self.assertEqual((found["connected"], found["outdated"]), (connected, outdated))
@@ -302,10 +308,12 @@ class SetupTest(unittest.TestCase):
     def test_unreadable_database(self):
         modules = self.make_database(self.legacy)
         modules.chmod(0)
-        result = self.setup("status", "--json")
-        self.assertEqual(result.returncode, 0)
-        self.assertIn(f"Cannot read {modules}: Permission denied", result.stderr)
-        self.assertFalse(json.loads(result.stdout)["targets"][0]["connected"])
+        for prepare in (lambda: None, lambda: self.run_flatpak("com.brave.Browser")):
+            prepare()
+            result = self.setup("status", "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"Cannot read {modules}: Permission denied", result.stderr)
+            self.assertFalse(json.loads(result.stdout)["targets"][0]["connected"])
         modules.chmod(0o600)
 
     def test_one_failure_does_not_stop_the_rest(self):
@@ -321,6 +329,39 @@ class SetupTest(unittest.TestCase):
         (firefox / "b.two").chmod(0o700)
         for profile, connected in {"a.one": True, "b.two": False, "c.three": True}.items():
             self.assertEqual(MODULE_NAME in self.loaded_modules(firefox / profile), connected, profile)
+
+    def test_broken_file_of_one_browser(self):
+        """The user hears about it, and everything else works."""
+        self.run_chromium("chromium")
+        self.make_chromium_snap()
+        for id, name, folder in (("firefox", "Firefox", self.home.path / ".mozilla/firefox"),
+                                 ("firefox-snap", "Firefox (Snap)", self.make_firefox_snap() / ".mozilla/firefox")):
+            self.make_firefox(folder, "a1.default")
+            for broken in (folder / "profiles.ini", folder / "a1.default/pkcs11.txt"):
+                with self.subTest(id=id, broken=broken.name):
+                    broken.chmod(0)
+                    reason = f"Cannot read {broken}: Permission denied\n"
+                    others = self.targets_despite(f"{name}: {reason}").keys() - {id}
+                    self.assertLess({"chromium", "chromium-snap"}, others | {id})
+
+                    result = self.setup("connect", "--all")
+                    self.assertEqual((result.returncode, result.stderr), (1, f"{name}: {reason}"))
+                    found = self.targets_despite(f"{name}: {reason}")
+                    self.assertEqual({other for other in found if found[other]["connected"]}, others)
+                    self.succeed("disconnect", "chromium")
+                    self.succeed("connect", "chromium")
+                    self.succeed("update")
+
+                    result = self.setup("disconnect", "--all")
+                    if id == "firefox":
+                        self.assertEqual((result.returncode, result.stderr), (1, f"{name}: {reason}"))
+                    else:  # it has lost its access to the app, and only its own files can say something else
+                        self.assertEqual((result.returncode, result.stderr),
+                                         (3, f"{name}: disconnected, but something may be left in its folder: {reason}"))
+                    found = self.targets_despite(f"{name}: {reason}")
+                    self.assertEqual({other for other in found if found[other]["connected"]}, set())
+                    broken.chmod(0o600)
+                    self.succeed("disconnect", "--all")
 
     def test_modutil_missing(self):
         self.make_database(self.legacy)
@@ -485,6 +526,24 @@ class SetupTest(unittest.TestCase):
         self.assertNotEqual(copy.stat().st_ino, mapped)
         self.assertState("firefox-snap", connected=True)
 
+    def test_copy_that_cannot_be_updated(self):
+        """The other browsers get theirs."""
+        copies = {name: self.home.path / "snap" / snap / "common/vtoken/libvtoken-pkcs11.so"
+                  for name, snap in {"Firefox (Snap)": "firefox", "Chromium (Snap)": "chromium"}.items()}
+        self.make_firefox_snap("a1.default")
+        self.make_chromium_snap()
+        self.succeed("connect", "--all")
+        for name, broken in copies.items():
+            with self.subTest(broken=name):
+                self.make_new_version()
+                broken.chmod(0)
+                result = self.setup("update")
+                self.assertEqual((result.returncode, result.stderr),
+                                 (1, f"{name}: Cannot read {broken}: Permission denied\n"))
+                broken.chmod(0o600)
+                self.assertEqual({copy for copy in copies.values() if copy.read_bytes() == self.module.read_bytes()},
+                                 {*copies.values()} - {broken})
+
     def test_copy_that_is_gone(self):
         common = self.make_firefox_snap("a1.default")
         self.succeed("connect", "firefox-snap")
@@ -505,7 +564,7 @@ class SetupTest(unittest.TestCase):
         self.succeed("connect", "firefox-snap")
         self.assertTrue(self.record("firefox").exists())
         profile.chmod(0o500)
-        self.assertEqual(self.setup("disconnect", "firefox-snap").returncode, 1)
+        self.assertEqual(self.setup("disconnect", "firefox-snap").returncode, 3)
         self.assertFalse(self.record("firefox").exists())
         profile.chmod(0o700)
 
@@ -672,6 +731,11 @@ class SetupTest(unittest.TestCase):
         self.assertState("chromium", connected=True)
         self.assertTrue(copy.exists(), "the other browser still uses it")
         self.home.write(copy.with_name("certificates.json"), "{}")
+        self.succeed("connect", "firefox")
+        (self.current / "pkcs11.txt").chmod(0)
+        self.succeed("disconnect", "firefox")
+        self.assertTrue(copy.exists(), "the other browser may still use it")
+        (self.current / "pkcs11.txt").chmod(0o600)
         self.succeed("disconnect", "chromium")
         self.assertEqual([path.name for path in copy.parent.iterdir()], ["certificates.json"])
 
