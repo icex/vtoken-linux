@@ -689,6 +689,11 @@ vtoken-setup update
   copied to `pkcs11.txt.before-vtoken`. Disconnect removes only our entry. As
   in NSS, a last entry without a line end does not count; if it is somebody
   else's, it stays last and ignored.
+- `autostart on` writes `$XDG_CONFIG_HOME/autostart/vtoken.desktop`. An AppImage can have
+  any name, so `Exec` is quoted as the Desktop Entry Specification wants it. Desktops do not
+  find a program with `%` or `=` in its name, but they pass it on to `nice`, which starts it.
+  Plasma and newer versions of GNOME leave this to systemd, which misreads a backslash, `$`
+  or a backtick: an AppImage with one of these does not start at login there.
 - `update` replaces copies of the module that are of another version, and forgets browsers
   from Snap that have been removed. The app runs it when it starts; it connects nothing.
 - Exit status 0 on success, 1 on failure with the reason on stderr, 2 for wrong

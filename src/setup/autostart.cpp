@@ -7,7 +7,6 @@
 
 #include <QFile>
 #include <QFileInfo>
-#include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
 
@@ -20,21 +19,26 @@ QString desktopFile()
         + QStringLiteral("/autostart/vtoken.desktop");
 }
 
-/// Quoted as the Desktop Entry Specification wants it in "Exec". A backslash
-/// is written double there, on top of the one that quotes a character.
-QString quoted(QString path)
+/// As the Desktop Entry Specification wants an argument in "Exec".
+QString quoted(QString argument)
 {
-    path.replace(QLatin1Char('\\'), QStringLiteral("\\\\\\\\"));
-    path.replace(QRegularExpression(QStringLiteral("([\"`$])")), QStringLiteral("\\\\\\\\\\1"));
-    path.replace(QLatin1Char('%'), QStringLiteral("%%"));
-    return QLatin1Char('"') + path + QLatin1Char('"');
+    static const QRegularExpression special(QStringLiteral("([\\\\\"`$])"));
+    argument.replace(special, QStringLiteral("\\\\1"));
+    argument.replace(QLatin1Char('%'), QStringLiteral("%%"));
+    return QLatin1Char('"') + argument + QLatin1Char('"');
 }
 
 QString execLine()
 {
     static const QRegularExpression unusual(QStringLiteral("[^\\w/.+-]"));
     const QString program = paths::launcher();
-    return QStringLiteral("Exec=%1 --background").arg(program.contains(unusual) ? quoted(program) : program);
+    QString command = program.contains(unusual) ? quoted(program) : program;
+    // Desktops do not find a program with one of these in its name, but as an argument they are fine.
+    if (program.contains(QLatin1Char('%')) || program.contains(QLatin1Char('=')))
+        command.prepend(QStringLiteral("nice -n 0 "));
+    // In all values of such a file a backslash is written double, also the one that quotes.
+    command.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    return QStringLiteral("Exec=%1 --background").arg(command);
 }
 
 QStringList readLines()
@@ -42,13 +46,23 @@ QStringList readLines()
     return QString::fromUtf8(readFile(desktopFile())).split(QLatin1Char('\n'));
 }
 
-/// Empty if it is not installed any more.
+/// The reverse of execLine(). Empty if the program is not installed any more.
 QString startedProgram()
 {
+    static const QRegularExpression inQuotes(QStringLiteral("\"(.*)\""));
+    static const QRegularExpression escape(QStringLiteral("\\\\(.)"));
     const QString key = QStringLiteral("Exec=");
     for (const QString &line : readLines()) {
-        if (line.startsWith(key))
-            return QStandardPaths::findExecutable(QProcess::splitCommand(line.sliced(key.size())).value(0));
+        if (!line.startsWith(key))
+            continue;
+        const QString command = line.sliced(key.size()).replace(QStringLiteral("\\\\"), QStringLiteral("\\"));
+        QString program = command.section(QLatin1Char(' '), 0, 0);
+        if (const auto match = inQuotes.match(command); match.hasMatch()) {
+            program = match.captured(1);
+            program.replace(QStringLiteral("%%"), QStringLiteral("%"));
+            program.replace(escape, QStringLiteral("\\1"));
+        }
+        return QStandardPaths::findExecutable(program);
     }
     return {};
 }
@@ -69,6 +83,9 @@ void turnOn()
     const QString program = paths::launcher();
     if (!QFile::exists(program))
         throw Failure(QStringLiteral("%1 is missing. Install vTOKEN again.").arg(program));
+    if (program.contains(QRegularExpression(QStringLiteral("[[:cntrl:]]"))))
+        throw Failure(QStringLiteral("%1 cannot be started at login, because there is a line break or another "
+                                     "control character in its name. Rename it.").arg(program));
     makeDirectory(QFileInfo(desktopFile()).path());
     writeFile(desktopFile(),
               QStringLiteral("[Desktop Entry]\n"

@@ -820,6 +820,31 @@ class SetupTest(unittest.TestCase):
         self.succeed("autostart", "off")
         self.assertFalse(entry.exists())
 
+    def test_app_image_starts_at_login_whatever_its_name(self):
+        """GLib does it here as in GNOME: the program tells how it was started."""
+        image = self.mount_app_image()
+        entry = self.home.config / "autostart/vtoken.desktop"
+        self.home.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/nonexistent"
+        for name in ("a b", "it's", 'say "hi"', "back\\slash\\n\\", "$HOME", "$(touch injected)", "`touch injected`",
+                     "~", "100%", "%f %%", "a=b", "?a=%2F&b", "[x] {a,b} *;#<>|"):
+            with self.subTest(name=name):
+                program = self.home.write(image.with_name(name), """#!/bin/sh\nprintf '%s\\0' "$0" "$@"\n""", 0o755)
+                self.home.env["APPIMAGE"] = str(program)
+                self.succeed("autostart", "on")
+                self.assertTrue(self.status()["autostart"])
+                result = self.home.run("gio", "launch", entry)
+                self.assertEqual(result.stdout.split("\0"), [str(program), "--background", ""], result.stderr)
+                self.assertFalse((self.home.path / "injected").exists())
+
+                self.home.env["APPIMAGE"] = str(image)
+                self.assertIn("another installation", self.succeed("autostart", "off"))
+                self.home.env["APPIMAGE"] = str(program)
+                self.succeed("autostart", "off")
+                self.assertFalse(entry.exists())
+
+        self.home.env["APPIMAGE"] = str(self.home.write(image.with_name("a\nHidden=true"), "", 0o755))
+        self.fail_with("cannot be started at login", "autostart", "on")
+
     def test_started_from_another_app_image(self):
         """A terminal, for example. Its variables are not about us."""
         other = self.home.path / "mounted"
