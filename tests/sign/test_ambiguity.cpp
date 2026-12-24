@@ -3,6 +3,7 @@
 // Which documents every program reads in the same way, and which ones could
 // show one thing here and another thing elsewhere, or after signing.
 #include "ambiguity.h"
+#include "encryptions.h"
 #include "pdfbuilder.h"
 #include "pdfstructure.h"
 
@@ -10,6 +11,7 @@
 
 #include <array>
 #include <map>
+#include <nss.h>
 #include <set>
 
 using namespace vtoken::sign;
@@ -57,7 +59,7 @@ QByteArray changed(const QByteArray &before, const QByteArray &after, QByteArray
 /// The document with another revision, in which the object is this one.
 QByteArray updated(int id, const QByteArray &body, const QByteArray &pdf = document())
 {
-    return PdfStructure(pdf).withObject({id, 0}, body);
+    return PdfStructure(pdf, {}).withObject({id, 0}, body);
 }
 
 /// The document with a layer, which is object 7.
@@ -166,6 +168,67 @@ QByteArray updatedForNewPrograms(const std::map<int, QByteArray> &objects, const
     return builder.pdf;
 }
 
+/// An encrypted document, as odd as a test needs it.
+struct Protected {
+    Encryption encryption = Rc4With128Bits;
+    bool isPacked = false;         ///< the pages, in object 7
+    QByteArray catalog = Catalog;
+    QByteArray pages = Pages;
+    QByteArray page = FirstPage;
+    QByteArray contents = {};      ///< encrypted, if there is another than usual
+    QByteArray contentsKeys = {};
+    QByteArray place = "8 0 R";    ///< of what is said about the encryption
+    QByteArray description = {};   ///< object 8, if it is something else than that
+    QByteArray id = {};            ///< the whole array
+    QByteArray more = "null";      ///< object 5, as it is
+    bool isForNewPrograms = false; ///< object 8: only they find it
+
+    QByteArray build() const
+    {
+        const PdfCipher cipher = encryption.cipher("user");
+        Builder builder;
+        builder.add(1, catalog);
+        builder.add(4, streamOf(contents.isEmpty() ? cipher.encrypted({4, 0}, Drawing) : contents, contentsKeys));
+        builder.add(5, more);
+        builder.add(8, description.isEmpty() ? encryption.dictionary : description);
+        QByteArray trailer =
+            "/Encrypt " + place + " /ID " + (id.isEmpty() ? "[<" + encryption.id + "> <00>]" : id);
+        if (!isPacked) {
+            builder.add(2, pages);
+            builder.add(3, page);
+            if (isForNewPrograms) {
+                trailer += " /XRefStm " + number(builder.pdf.size());
+                builder.pdf +=
+                    "20 0 obj\n" + Builder::tableStream(8, {{1, builder.positions[8], 0}}, {}) + "\nendobj\n";
+                builder.positions.erase(8);
+            }
+            builder.addTable(9, trailer);
+            return builder.pdf;
+        }
+        const QByteArray list = "2 0 3 " + number(pages.size() + 1) + ' ';
+        builder.add(7, streamOf(cipher.encrypted({7, 0}, list + pages + ' ' + page),
+                                "/Type /ObjStm /N 2 /First " + number(list.size())));
+        builder.addTableStream(1, {{1, builder.positions[1], 0}, {2, 7, 0}, {2, 7, 1}, {1, builder.positions[4], 0},
+                                   {1, builder.positions[5], 0}, {0, 0, 0}, {1, builder.positions[7], 0},
+                                   {1, builder.positions[8], 0}},
+                               trailer);
+        return builder.pdf;
+    }
+};
+
+/// An encrypted document with one more revision. In the trailer of this one of
+/// the two the text is another one, which has the same size.
+QByteArray withTrailers(int revision, const QByteArray &before, const QByteArray &after)
+{
+    const QByteArray original = Protected().build();
+    QByteArray pdf = PdfStructure(original, "user").withObject({5, 0}, "7");
+    const qsizetype trailer = pdf.indexOf("trailer", revision == 0 ? 0 : original.size());
+    const qsizetype place = pdf.indexOf(before, trailer);
+    if (place < 0 || before.size() != after.size())
+        qFatal("This is not in the trailer: %s", before.constData());
+    return pdf.replace(place, before.size(), after);
+}
+
 /// The page with something more in it.
 QByteArray withPart(const QByteArray &part)
 {
@@ -185,11 +248,15 @@ class TestAmbiguity : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void initTestCase() { QCOMPARE(NSS_NoDB_Init(nullptr), SECSuccess); }
     void ambiguous_data();
     void ambiguous();
     void clear_data();
     void clear();
-    void encrypted();
+    void protectedClear_data();
+    void protectedClear();
+    void protectedAmbiguous_data();
+    void protectedAmbiguous();
 };
 
 void TestAmbiguity::ambiguous_data()
@@ -382,7 +449,7 @@ void TestAmbiguity::ambiguous_data()
 void TestAmbiguity::ambiguous()
 {
     QFETCH(const QByteArray, pdf);
-    const std::optional<std::string> reason = findAmbiguity(pdf);
+    const std::optional<std::string> reason = findAmbiguity(pdf, {});
     QVERIFY(reason);
     QVERIFY(!reason->empty());
 }
@@ -454,21 +521,136 @@ void TestAmbiguity::clear_data()
 void TestAmbiguity::clear()
 {
     QFETCH(const QByteArray, pdf);
-    const std::optional<std::string> reason = findAmbiguity(pdf);
+    const std::optional<std::string> reason = findAmbiguity(pdf, {});
     QVERIFY2(!reason, reason.value_or("").c_str());
 }
 
-/// What is in encrypted streams cannot be examined, so nobody can say.
-void TestAmbiguity::encrypted()
+void TestAmbiguity::protectedClear_data()
 {
-    const QByteArray unreadable = packed("2 0 3 42 ");
-    QVERIFY(!findAmbiguity(unreadable));
-    QVERIFY(findAmbiguity(changed("/Index [1 7]", "/Encrypt << >> /Index [1 7]", unreadable)));
-    QVERIFY(findAmbiguity(changed("/Index [1 7]", "/Encrypt 9 0 R /Index [1 7]", unreadable)));
+    QTest::addColumn<QByteArray>("pdf");
+    const auto row = [](const char *name) -> QTestData & { return QTest::newRow(name); };
+    for (const Encryption &encryption : {Rc4With40Bits, Rc4With128Bits, FilterWithRc4, Aes128, OldAes256, Aes256}) {
+        QTest::addRow("%s", encryption.name) << Protected{.encryption = encryption}.build();
+        QTest::addRow("%s, packed", encryption.name) << Protected{.encryption = encryption, .isPacked = true}.build();
+    }
+    row("described in the trailer") << Protected{.place = Rc4With128Bits.dictionary}.build();
+    row("one identifier") << Protected{.id = "[<" + Rc4With128Bits.id + ">]"}.build();
+    row("two revisions") << withTrailers(0, "/ID", "/ID");
+    row("an older section that says nothing about the document")
+        << withTrailers(0, "/Root 1 0 R /Encrypt 8 0 R /ID", QByteArray("/X").leftJustified(30));
+    row("nothing drawn") << Protected{.encryption = Aes256, .contents = QByteArray(16, 'x')}.build();
+    row("metadata that are not encrypted")
+        << Protected{.encryption = Aes256,
+                     .catalog = Catalog.chopped(2) + "/Metadata 5 0 R >>",
+                     .page = FirstPage.chopped(2) + "/Metadata 5 0 R >>",
+                     .more = streamOf("<x/>", "/Type /Metadata /Subtype /XML")}
+               .build();
+    const QByteArray text = Aes256.cipher("user").encrypted({3, 0}, "text").toHex();
+    row("strings")
+        << Protected{.encryption = Aes256,
+                     .page = FirstPage.chopped(2) + "/A () /B <" + text + "> /C << /Contents <00> >> >>"}
+               .build();
+}
 
-    const QByteArray readable = changed("/Root 1 0 R", "/Root 1 0 R /Encrypt << >>");
-    QVERIFY(!findAmbiguity(readable));
-    QVERIFY(findAmbiguity(changed("/Count 1", "/Count 2", readable)));
+void TestAmbiguity::protectedClear()
+{
+    QFETCH(const QByteArray, pdf);
+    for (const char *password : {"user", "owner"}) {
+        const std::optional<std::string> reason = findAmbiguity(pdf, password);
+        QVERIFY2(!reason, reason.value_or("").c_str());
+    }
+    QVERIFY(findAmbiguity(pdf, {}));
+    QVERIFY(findAmbiguity(pdf, "other"));
+}
+
+void TestAmbiguity::protectedAmbiguous_data()
+{
+    QTest::addColumn<QByteArray>("pdf");
+    QTest::addColumn<std::string>("reason");
+    const auto row = [](const char *name, const Protected &document, const char *reason) {
+        QTest::newRow(name) << document.build() << std::string(reason);
+    };
+
+    // What is packed is examined like everything else.
+    for (const Encryption &encryption : {Rc4With128Bits, Aes128, Aes256}) {
+        QTest::addRow("a wrong number of packed pages, %s", encryption.name)
+            << Protected{.encryption = encryption,
+                         .isPacked = true,
+                         .pages = "<< /Type /Pages /Kids [3 0 R] /Count 2 >>"}
+                   .build()
+            << std::string("a wrong number of pages");
+    }
+    row("a key twice in a packed page", {.isPacked = true, .page = FirstPage.chopped(2) + "/Rotate 90 >>"},
+        "two values for the same key");
+    {
+        QByteArray pdf = Protected{.encryption = Aes256, .isPacked = true}.build();
+        const qsizetype lastBlock = pdf.indexOf("\nendstream", pdf.indexOf("\n7 0 obj")) - 16;
+        pdf[lastBlock - 1] = char(pdf[lastBlock - 1] ^ 0x80);
+        QTest::newRow("a damaged packet") << pdf << std::string("encrypted data with a damaged end");
+    }
+
+    // Where the description of the encryption is.
+    const char *several = "an encryption that is described in several objects";
+    const char *notForAll = "a reference to an object that not all programs find";
+    row("no description", {.place = "9 0 R"}, notForAll);
+    row("a packed description", {.isPacked = true, .place = "2 0 R"}, "an object stream that cannot be decrypted yet");
+    row("a description for new programs", {.isForNewPrograms = true}, notForAll);
+    row("a description that is a stream", {.description = streamOf("x")},
+        "a stream where it should not be");
+    {
+        Encryption encryption = Aes128;
+        encryption.dictionary.replace("<< /StdCF << /CFM /AESV2 /Length 16 >> >>", "5 0 R");
+        Protected document{.contents = "x", .place = "8 0 R", .description = encryption.dictionary,
+                           .more = "<< /StdCF << /CFM /AESV2 /Length 16 >> >>"};
+        row("a description in two objects", document, several);
+    }
+    row("a reference in the description", {.description = Rc4With128Bits.dictionary.chopped(2) + "/X 4 0 R >>"},
+        several);
+
+    // Every revision has to say the same.
+    const auto revision = [](const char *name, int number, const char *before, const char *after, const char *reason) {
+        QTest::newRow(name) << withTrailers(number, before, after) << std::string(reason);
+    };
+    const char *encryptions = "revisions with different encryption";
+    const char *identifiers = "revisions with different identifiers";
+    revision("another encryption before", 0, "/Encrypt 8 0 R", "/Encrypt 5 0 R", encryptions);
+    revision("another encryption afterwards", 1, "/Encrypt 8 0 R", "/Encrypt 5 0 R", encryptions);
+    revision("no encryption before", 0, "/Encrypt 8 0 R", "              ", encryptions);
+    revision("no encryption afterwards", 1, "/Encrypt 8 0 R", "              ", encryptions);
+    revision("another identifier before", 0, "<26fc", "<26fd", identifiers);
+    revision("another identifier afterwards", 1, "<26fc", "<26fd", identifiers);
+    revision("no identifier before", 0, "/ID", "/XX", identifiers);
+    row("an identifier elsewhere", {.id = "5 0 R", .more = "[<" + Rc4With128Bits.id + ">]"},
+        "an unusual identifier of the document");
+    row("the first identifier elsewhere", {.id = "[5 0 R]", .more = '<' + Rc4With128Bits.id + '>'},
+        "an unusual identifier of the document");
+
+    // What some programs do not decrypt.
+    const char *orNot = "something that could be encrypted or not";
+    row("contents that are an index", {.contentsKeys = "/Type /XRef"}, "a stream that could be encrypted or not");
+    row("contents that are metadata", {.contentsKeys = "/Type /Metadata"}, orNot);
+    row("contents that are also metadata",
+        {.page = FirstPage.chopped(2) + "/Metadata 4 0 R >>", .contentsKeys = "/Type /Metadata"}, orNot);
+    row("contents that are the metadata of the document", {.catalog = Catalog.chopped(2) + "/Metadata 4 0 R >>"},
+        orNot);
+    row("a page that uses the description", {.page = FirstPage.chopped(2) + "/Resources 8 0 R >>"}, orNot);
+
+    // Programs repair these in different ways.
+    const QByteArray good = Aes256.cipher("user").encrypted({4, 0}, Drawing);
+    QByteArray damaged = good;
+    damaged[15] = char(damaged[15] ^ 0x20);
+    row("contents with a damaged end", {.encryption = Aes256, .contents = damaged},
+        "encrypted data with a damaged end");
+    row("contents with half a block", {.encryption = Aes256, .contents = good + "12345678"},
+        "encrypted data of impossible length");
+    row("a string that is not encrypted", {.encryption = Aes256, .page = FirstPage.chopped(2) + "/X (text) >>"},
+        "encrypted data of impossible length");
+}
+
+void TestAmbiguity::protectedAmbiguous()
+{
+    QFETCH(const QByteArray, pdf);
+    QTEST(findAmbiguity(pdf, "user").value_or(""), "reason");
 }
 
 QTEST_GUILESS_MAIN(TestAmbiguity)

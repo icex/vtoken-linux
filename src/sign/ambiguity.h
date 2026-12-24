@@ -16,7 +16,7 @@ namespace vtoken::sign {
 /// if there is only one way to read them. Oddities that have no influence on
 /// the pages do not count, because many programs write some.
 ///
-/// What is in encrypted object streams cannot be examined, and is left out.
-std::optional<std::string> findAmbiguity(const QByteArray &pdf);
+/// The password is the one that opens the document, or empty.
+std::optional<std::string> findAmbiguity(const QByteArray &pdf, const QByteArray &password);
 
 } // namespace vtoken::sign

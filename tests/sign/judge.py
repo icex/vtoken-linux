@@ -35,37 +35,70 @@ def signatures(pdf):
     return found
 
 
-def signature_in_form(pdf):
-    """Name of the field with the last signature, looked up from the catalog as
-    most programs do it. None if the form does not lead there. Can read what
-    Poppler and pdfs.py write."""
-    objects = b""
-    for stream in re.finditer(rb"/Type /ObjStm /N \d+ /First (\d+).*?stream\n", pdf, re.S):
-        packed, first = zlib.decompressobj().decompress(pdf[stream.end():]), int(stream[1])
-        numbers = list(map(int, packed[:first].split()))
-        ends = [*numbers[3::2], len(packed) - first]
-        for number, position, end in zip(numbers[::2], numbers[1::2], ends):
-            objects += b"\n%d 0 obj\n%s\nendobj\n" % (number, packed[first + position:first + end])
-    objects += pdf
+class Form:
+    """The form of a document, looked up from the catalog as most programs do it.
+    Can read what Poppler and pdfs.py write. `encryption` comes from pdfs.py, too."""
 
-    def last(number):
-        return re.findall(rb"(?:^|\n)%d 0 obj(.*?)endobj" % number, objects, re.S)[-1]
+    # Signatures are not encrypted, so they are left out here.
+    _STRING = re.compile(rb"/Contents ?<[^>]*>|\(((?:\\.|[^\\()])*)\)|(?<!<)<([0-9A-Fa-f]+)>", re.S)
 
-    def value(dictionary, key):
+    def __init__(self, pdf, encryption=None):
+        self._size = len(pdf)
+        self._objects = b""
+        for stream in re.finditer(
+                rb"(\d+) 0 obj\n<< /Type /ObjStm /N \d+ /First (\d+).*?/Length (\d+).*?stream\n", pdf, re.S):
+            data, first = pdf[stream.end():stream.end() + int(stream[3])], int(stream[2])
+            packed = zlib.decompress(encryption.decrypt(int(stream[1]), data) if encryption else data)
+            numbers = list(map(int, packed[:first].split()))
+            ends = [*numbers[3::2], len(packed) - first]
+            for number, position, end in zip(numbers[::2], numbers[1::2], ends):
+                self._objects += b"\n%d 0 obj\n%s\nendobj\n" % (number, packed[first + position:first + end])
+        self._first_unpacked = len(self._objects)
+        self._encryption = encryption
+        self._objects += pdf
+        catalog = self._last(int(re.findall(rb"/Root (\d+) 0 R", pdf)[-1]))
+        self.text = self._value(catalog, b"/AcroForm")
+        listed = re.match(rb"\s*\[([^]]*)\]", self._value(self.text, b"/Fields"))[1]
+        self._fields = [self._last(int(number)) for number in re.findall(rb"(\d+) 0 R", listed)]
+
+    def _last(self, number):
+        """The newest version of the object, with strings that can be read."""
+        found = list(re.finditer(rb"(?:^|\n)%d 0 obj(.*?)endobj" % number, self._objects, re.S))[-1]
+        if not self._encryption or found.start() < self._first_unpacked:
+            return found[1]
+
+        def decrypted(string):
+            if string[1] is None and string[2] is None:
+                return string[0]
+            escapes = {b"r": b"\r", b"n": b"\n"}
+            data = (bytes.fromhex(string[2].decode()) if string[2] else
+                    re.sub(rb"\\(.)", lambda escape: escapes.get(escape[1], escape[1]), string[1], flags=re.S))
+            return b"(%s)" % self._encryption.decrypt(number, data)
+        return self._STRING.sub(decrypted, found[1])
+
+    def _value(self, dictionary, key):
         """An array or a dictionary, wherever it is."""
         text = dictionary[dictionary.index(key) + len(key):]
         reference = re.match(rb"\s*(\d+) 0 R", text)
-        return last(int(reference[1])) if reference else text
+        return self._last(int(reference[1])) if reference else text
 
-    catalog = last(int(re.findall(rb"/Root (\d+) 0 R", pdf)[-1]))
-    listed = re.match(rb"\s*\[([^]]*)\]", value(value(catalog, b"/AcroForm"), b"/Fields"))[1]
-    for number in map(int, re.findall(rb"(\d+) 0 R", listed)):
-        field = last(number)
-        signature = re.search(rb"/V (\d+) 0 R", field)
-        if signature and (found := _SIGNATURE.search(last(int(signature[1])))):
-            if int(found[3]) + int(found[4]) == len(pdf):
-                return re.search(rb"/T \(([^)]*)\)", field)[1].decode("latin-1")
-    return None
+    @staticmethod
+    def _name(field):
+        return re.search(rb"/T \(([^)]*)\)", field)[1].decode("latin-1")
+
+    @property
+    def names(self):
+        return [self._name(field) for field in self._fields]
+
+    @property
+    def signature(self):
+        """Name of the field with the last signature. None if there is none."""
+        for field in self._fields:
+            signature = re.search(rb"/V (\d+) 0 R", field)
+            if signature and (found := _SIGNATURE.search(self._last(int(signature[1])))):
+                if int(found[3]) + int(found[4]) == self._size:
+                    return self._name(field)
+        return None
 
 
 def signer(signature, root):

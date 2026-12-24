@@ -252,11 +252,11 @@ std::optional<Signature> checkedSignature(const QByteArray &pdf, const QString &
 /// other ways, too.
 bool isListedInForm(const QByteArray &pdf, const SigningJob &job)
 {
-    const FormReport report = examineForm(pdf);
+    const FormReport report = examineForm(pdf, job.document->password);
     if (report.listsLastSignature || report.signatureFields)
         return report.listsLastSignature;
-    // The document is damaged or encrypted. Then this is at least known of
-    // fields that are new.
+    // The document is damaged. Then this is at least known of fields that are
+    // new.
     return job.field || listsNewField(pdf);
 }
 
@@ -276,7 +276,7 @@ std::optional<SignaturePlace> placeOfSignature(const SigningJob &job, const QStr
 bool looksAsBefore(const QByteArray &pdf, const QByteArray &original, const QByteArray &password,
                    const std::optional<SignaturePlace> &signature, const Looks &before, const std::stop_token &stop)
 {
-    if (const std::optional<std::string> reason = findAmbiguity(pdf)) {
+    if (const std::optional<std::string> reason = findAmbiguity(pdf, password)) {
         qCWarning(signLog, "Other programs could read the signed document in another way: %s", reason->c_str());
         return false;
     }
@@ -312,8 +312,8 @@ std::variant<SignedPdf, SigningFailure> signPdf(const SigningJob &job, const std
                : job.appearance ? "in a new field"
                                 : "invisibly",
            job.format == SignatureFormat::Pades ? "PAdES" : "PKCS #7");
-    const QByteArray original =
-        withFormForSigning(job.document->pdf, job.field ? SignedField::Existing : SignedField::New);
+    const QByteArray original = withFormForSigning(job.document->pdf, job.document->password,
+                                                   job.field ? SignedField::Existing : SignedField::New);
     const auto document = openPdf(original, job.document->password);
     if (!document || document->isLocked()) {
         qCWarning(signLog, "The document can no longer be opened");

@@ -34,6 +34,7 @@ enum class Role {
     Layers,     ///< a collection of layers
     Layer,      ///< one of them, or a list
     Note,       ///< an annotation, or a list of them
+    Metadata,   ///< a description that is not drawn
 };
 
 Role roleOf(QByteArrayView key, Role parent)
@@ -52,6 +53,8 @@ Role roleOf(QByteArrayView key, Role parent)
         return Role::Layer;
     if (key == "Annots")
         return Role::Note;
+    if (key == "Metadata")
+        return Role::Metadata;
     const bool isCollection = std::ranges::find(Collections, key) != std::end(Collections);
     return isCollection ? Role::Collection : Role::Other;
 }
@@ -62,10 +65,10 @@ Role roleOf(QByteArrayView key, Role parent)
 class PartsCheck
 {
 public:
-    /// The second value is what the document says about its layers.
-    PartsCheck(const PdfStructure &pdf, const PdfValue &layers) : m_pdf(pdf)
+    PartsCheck(const PdfStructure &pdf, const PdfValue &catalog)
+        : m_pdf(pdf), m_metadata(catalog["Metadata"]), m_encryption(pdf.trailer()["Encrypt"])
     {
-        const PdfValue about = m_pdf.resolve(layers);
+        const PdfValue about = m_pdf.resolve(catalog["OCProperties"]);
         for (const PdfValue &layer : m_pdf.resolve(about["OCGs"]).items) {
             // Some programs do not read any further.
             if (layer.kind != Kind::Reference)
@@ -86,6 +89,8 @@ public:
             const PdfValue value = m_pdf.checkedObject(reference);
             if (value.isNull())
                 throw UnreadablePdf("a reference to nothing");
+            if (m_pdf.isEncrypted() && role != Role::Metadata)
+                checkDecryption(reference, value);
             collect(value, role);
         }
     }
@@ -118,6 +123,15 @@ private:
             if (key != "AA" || isCollection)
                 collect(value.items[index], roleOf(key, role));
         }
+    }
+
+    /// These parts can do without encryption, and programs recognise them in
+    /// different ways. So nothing may be drawn from them.
+    void checkDecryption(PdfReference reference, const PdfValue &value) const
+    {
+        if (reference == m_metadata.reference || reference == m_encryption.reference
+            || m_pdf.resolve(value["Type"]).isName("Metadata"))
+            throw UnreadablePdf("something that could be encrypted or not");
     }
 
     void checkPreset(const PdfValue &value) const
@@ -180,6 +194,8 @@ private:
     }
 
     const PdfStructure &m_pdf;
+    const PdfValue m_metadata;
+    const PdfValue m_encryption;
     std::set<PdfReference> m_layers;
     std::set<std::pair<PdfReference, Role>> m_seen;
     std::vector<std::pair<PdfReference, Role>> m_open;
@@ -292,10 +308,10 @@ void checkBeginning(const PdfStructure &structure, qsizetype size, const std::ve
 
 } // namespace
 
-std::optional<std::string> findAmbiguity(const QByteArray &pdf)
+std::optional<std::string> findAmbiguity(const QByteArray &pdf, const QByteArray &password)
 {
     try {
-        const PdfStructure structure(pdf);
+        const PdfStructure structure(pdf, password);
         checkFirstLine(structure, pdf);
         structure.checkPlaces();
         const PdfValue &root = structure.trailer()["Root"];
@@ -304,7 +320,7 @@ std::optional<std::string> findAmbiguity(const QByteArray &pdf)
         const PdfValue catalog = structure.checkedObject(root.reference);
         if (catalog.kind != Kind::Dictionary)
             throw UnreadablePdf("no catalog");
-        PartsCheck parts(structure, catalog["OCProperties"]);
+        PartsCheck parts(structure, catalog);
         for (const char *key : {"Pages", "AcroForm", "OCProperties"})
             parts.checkFrom(catalog[key]);
         const PagesCheck tree(structure, catalog["Pages"]);
