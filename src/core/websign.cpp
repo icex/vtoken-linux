@@ -196,15 +196,26 @@ void WebSign::renew(QObject *context, const std::function<void(int status)> &don
     connect(this, &WebSign::renewed, context, done, Qt::SingleShotConnection);
     if (m_renewal)
         return; // already, for another call
-    qCInfo(lcCore, "Using the refresh token");
     m_renewal = std::make_unique<QObject>();
+    useRefreshToken(true);
+}
+
+/// The hour of the new access token counts from when the refresh token was made. If
+/// that is over, the answer is of no use, except for its refresh token, which is new.
+void WebSign::useRefreshToken(bool mayRepeat)
+{
+    qCInfo(lcCore, "Using the refresh token");
     const HttpRequest request =
         tokenRequest("refresh_token&refresh_token=" + m_refreshToken.bytes().toPercentEncoding());
-    m_http.send(request, m_renewal.get(), [this](HttpAnswer answer) {
-        m_renewal.reset();
+    m_http.send(request, m_renewal.get(), [this, mayRepeat](HttpAnswer answer) {
         JsonFields fields(answer.body);
         wipe(answer.body);
-        if (answer.status == 200 && takeTokens(fields).state == Decision::Approved)
+        const bool isRenewed = answer.status == 200 && takeTokens(fields).state == Decision::Approved;
+        const bool hasAnother = answer.status == 200 && fields.optional(QLatin1StringView("refresh_token")).isString();
+        if (!isRenewed && hasAnother && mayRepeat)
+            return useRefreshToken(false);
+        m_renewal.reset();
+        if (isRenewed)
             Q_EMIT renewed(200);
         else
             Q_EMIT renewed(mayPass(answer.status) ? 0 : 401);

@@ -25,7 +25,7 @@ struct CoreOptions {
     Duration issuerFetch = std::chrono::seconds(10); ///< for one issuer certificate
     /// How often the session is renewed, or webSIGN at least asked whether it still
     /// accepts it, and how soon again after there was no answer. An access token
-    /// lasts for an hour, and can only be renewed before that is over.
+    /// lasts for an hour, or less if the renewal before it was some time ago.
     Duration sessionCheck = std::chrono::minutes(20);
     Duration sessionRetry = std::chrono::minutes(1);
     Duration storeUnlock = std::chrono::seconds(30); ///< for the password store, if the user waits for a sign-in

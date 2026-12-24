@@ -75,7 +75,7 @@ class Settings:
     token_lifetime: int = 3600       # seconds, as said by the answer that brings the access token
     token_grace: int = 0             # seconds for which it is accepted after that
     refresh_tokens: bool = False     # access tokens come with a refresh token, which is good for one use
-    renewal: str = "always"          # "in time": a late one gives a token that is over at once; "useless": each does
+    renewal: str = "always"          # "real": like webSIGN, counts from the one before; "useless": for 0 seconds
     poll_interval: int = 1           # advertised only when send_interval is set
     send_interval: bool = True       # the real server leaves "interval" out
     delay_ms: dict = dataclasses.field(default_factory=dict)  # {"authorize": 500, "*": 20}
@@ -96,7 +96,7 @@ class State:
             self.counters = {}
             self.devices = {}   # device code -> dict
             self.tokens = {}    # access token -> expiry
-            self.refresh_tokens = {}  # refresh token -> when its access token is over
+            self.refresh_tokens = {}  # refresh token -> when it was made
             self.sessions = {}  # signing session id -> dict
             self.files = {}     # file id -> signature
             self.used_codes = set()
@@ -339,11 +339,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """The same for a refresh token."""
         if form.get("refresh_token") not in self.state.refresh_tokens:
             return "invalid_grant"
-        end = self.state.refresh_tokens.pop(form["refresh_token"])
+        begin = self.state.refresh_tokens.pop(form["refresh_token"])
         self.state.counters["renewals"] = self.state.counters.get("renewals", 0) + 1
         renewal = self.state.settings.renewal
-        if renewal == "useless" or renewal == "in time" and end < time.time():
+        if renewal == "useless":
             self.lifetime = 0
+        elif renewal == "real":
+            self.lifetime = max(int(begin + self.lifetime - time.time()), 0)
 
     def new_tokens(self):
         settings, now = self.state.settings, time.time()
@@ -357,7 +359,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if settings.refresh_tokens:
             # base64 has characters that mean something else in a form
             tokens["refresh_token"] = "refresh+/" + base64.b64encode(secrets.token_bytes(32)).decode()
-            self.state.refresh_tokens[tokens["refresh_token"]] = now + lifetime
+            self.state.refresh_tokens[tokens["refresh_token"]] = now
         return tokens
 
     def approval_page(self, method):

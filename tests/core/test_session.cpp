@@ -585,10 +585,9 @@ private Q_SLOTS:
         QVERIFY(canSign());
     }
 
-    /// webSIGN's answer to a late one is a token that is over at once.
     void refreshingInTime()
     {
-        m_server.configure({{u"refresh_tokens"_s, true}, {u"renewal"_s, u"in time"_s}, {u"token_lifetime"_s, 2}});
+        m_server.configure({{u"refresh_tokens"_s, true}, {u"renewal"_s, u"real"_s}, {u"token_lifetime"_s, 3}});
         CoreOptions options = TestApp::quickOptions();
         options.sessionCheck = std::chrono::milliseconds(500);
         startApp(options);
@@ -611,6 +610,34 @@ private Q_SLOTS:
         QCOMPARE(m_server.count("renewals"), 1);
         QVERIFY(m_keychain.session != before);
         QVERIFY(canSign());
+    }
+
+    /// Such as after a night. The first answer is a token that is over at once, but its
+    /// refresh token is new.
+    void refreshingTooLate()
+    {
+        m_server.configure({{u"refresh_tokens"_s, true}, {u"renewal"_s, u"real"_s}, {u"token_lifetime"_s, 2}});
+        signInAndExit();
+        QTest::qWait(2500);
+        startApp();
+        QTRY_COMPARE(m_app->loginPhase(), Phase::SignedIn);
+        QCOMPARE(m_server.count("renewals"), 2);
+        QVERIFY(m_app->openedUrls.isEmpty());
+        m_server.configure({{u"token_lifetime"_s, 3600}});
+        QVERIFY(canSign());
+    }
+
+    /// Such as right after the computer has slept, when the app has not renewed anything.
+    void refreshingTooLateForASignature()
+    {
+        m_server.configure({{u"refresh_tokens"_s, true}, {u"renewal"_s, u"real"_s}, {u"token_lifetime"_s, 2}});
+        startApp();
+        QVERIFY(m_app->signIn(m_server));
+        const qsizetype pages = m_app->openedUrls.size();
+        QTest::qWait(2500);
+        QVERIFY(canSign());
+        QCOMPARE(m_server.count("renewals"), 2);
+        QCOMPARE(m_app->openedUrls.size(), pages);
     }
 
     /// The token that is still good is not given away for one that is not.

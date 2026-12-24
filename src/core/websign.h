@@ -99,8 +99,7 @@ public:
     /// Goes back to an earlier session(). Whether webSIGN still accepts it is
     /// another question. If this is none, there is no access token afterwards.
     void setSession(const Secret &session);
-    /// Gets new tokens, if webSIGN has given us a refresh token. Has to be done while
-    /// the access token is good: later webSIGN gives only one that is over at once.
+    /// Gets new tokens, if webSIGN has given us a refresh token.
     /// Whatever comes of it, the best tokens that there are stay in use. `done` learns
     /// whether there was an answer.
     void refresh(QObject *context, const std::function<void(bool isAnswered)> &done);
@@ -157,6 +156,7 @@ private:
 
     void send(const HttpRequest &request, QObject *context, const HttpClient::Callback &done);
     void renew(QObject *context, const std::function<void(int status)> &done);
+    void useRefreshToken(bool mayRepeat);
     Decision takeTokens(JsonFields &answer);
     QString setAccessToken(QByteArrayView token);
 

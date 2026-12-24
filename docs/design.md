@@ -163,14 +163,15 @@ webSIGN refuses it.
 - **webSIGN decides how long.** Its access token is good for an hour, counted from the
   moment when the app asked for the sign-in. Like the original, the app uses the token
   until an answer is 401 or 409.
-- **Refresh token**: webSIGN gives one, but it has to be used in time. After the hour the
-  answer is an access token for 0 seconds, which webSIGN then refuses. So the app renews
-  the session every 20 minutes and whenever it starts. If the new access token is for
-  0 seconds, the app keeps the one before. If a call is answered with 401 or 409, it also
-  tries the refresh token, and repeats that call. Neither the user nor the program that
+- **Refresh token**: webSIGN gives one, which is good for new tokens. The hour of the new
+  access token counts from when the refresh token was made. If that was longer ago, the
+  access token is for 0 seconds, and webSIGN refuses it. The app then uses the refresh
+  token that came with it, which is new, once more. If that does not help either, it
+  keeps the access token from before.
+- The app renews the session every 20 minutes and whenever it starts, and if a call is
+  answered with 401 or 409, which it then repeats. Neither the user nor the program that
   waits for a signature notices.
-- Whether webSIGN lets a session go on for longer than an hour if it is renewed in time
-  is not known yet. The log says for how long each new access token is meant.
+- After how long webSIGN refuses a refresh token is not known.
 - **Exit and restart**: both tokens are kept in the password store of the desktop,
   through QtKeychain: KWallet in Plasma, elsewhere the Secret Service, such as
   GNOME Keyring. `Kept` in `vtokenrc` says whether there is something in it. If not,
