@@ -172,6 +172,23 @@ class InstanceTest(DesktopTest):
         result = self.prefix / "bin/vtoken-sign.file"
         wait_for(lambda: result.exists() and result.read_text() == f"{elsewhere}/contract nr. 5.pdf", "the PDF")
 
+    def test_other_programs_have_no_hand_in_the_popup(self):
+        """KDBusService exports the whole QApplication: its style sheet can change the text of a label, and
+        closing the popup means no."""
+        program = self.start("--background")
+        program.tell("askForCode", dbus.UInt64(1))
+        wait_for(lambda: program.windows() == ["codeWindow"], "the popup")
+        program.calls()
+        application = ("local.vtoken.vtoken", "/MainApplication")
+        for name, method, *arguments in (("QApplication", "setStyleSheet", "QLabel { qproperty-text: 'Hello' }"),
+                                         ("QApplication", "closeAllWindows"), ("QCoreApplication", "quit")):
+            with self.subTest(method):
+                with self.assertRaises(dbus.DBusException) as refusal:
+                    call(self.bus, *application, f"org.qtproject.Qt.{name}", method, *arguments)
+                self.assertEqual(refusal.exception.get_dbus_name(), "org.freedesktop.DBus.Error.UnknownObject")
+        self.assertEqual(program.windows(), ["codeWindow"])
+        self.assertEqual(program.calls(), [])
+
     def test_a_failure_to_start_is_explained(self):
         program = self.start("--background", FAKE_START_ERROR="no socket")
         message, = wait_for(program.windows, "the error message")

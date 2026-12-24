@@ -98,7 +98,9 @@ The interface between the core and the windows is `src/core/agent.h` and
 ### Start and exit
 
 - Single instance (`KDBusService::Unique`, D-Bus name `local.vtoken.vtoken`). A
-  second start hands its arguments to the first and exits.
+  second start hands its arguments to the first and exits. KDBusService also exports the
+  QApplication; the app takes that back at once, or every program on the session bus
+  could change the texts of the popup, or close it.
 - `vtoken`: tray icon plus the sign-in window, like the original. While a popup is
   open it is the popup that comes to the front, as it may have been minimized.
 - `vtoken --background`: tray icon only. Used for autostart and by `vtoken-sign`.

@@ -42,7 +42,8 @@ target_link_libraries(vtokenui
 
 if(TARGET vtokencore)
     add_executable(vtoken main.cpp)
-    target_link_libraries(vtoken PRIVATE vtokenui vtokencore KF6::DBusAddons KF6::IconThemes KF6::WidgetsAddons)
+    target_link_libraries(vtoken PRIVATE vtokenui vtokencore Qt6::DBus KF6::DBusAddons KF6::IconThemes
+        KF6::WidgetsAddons)
     install(TARGETS vtoken RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 else()
     message(STATUS "The program vtoken is left out, because it needs src/core")
