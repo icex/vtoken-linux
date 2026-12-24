@@ -558,7 +558,8 @@ and refuses what it cannot read. So:
 - If the document is encrypted, everything in it is, in one way that all programs
   understand alike, and every revision says the same about it. The end of encrypted
   data is as it should be, because programs repair that in different ways. Nothing is
-  drawn from a part that some programs do not decrypt, such as metadata.
+  drawn from a part that some programs do not decrypt, such as metadata, or a text
+  that could be taken for a signature.
 - Nothing is hidden or depends on the situation: layers that are off or have
   conditions, pictures with another version for paper, pages from other documents,
   annotations that are only printed.

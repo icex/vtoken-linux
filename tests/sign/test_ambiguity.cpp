@@ -548,8 +548,12 @@ void TestAmbiguity::protectedClear_data()
     const QByteArray text = Aes256.cipher("user").encrypted({3, 0}, "text").toHex();
     row("strings")
         << Protected{.encryption = Aes256,
-                     .page = FirstPage.chopped(2) + "/A () /B <" + text + "> /C << /Contents <00> >> >>"}
+                     .page = FirstPage.chopped(2) + "/A () /B <" + text + "> /C << /ByteRange [] /Contents <00> >> >>"}
                .build();
+    row("a note") << Protected{.encryption = Aes256,
+                               .page = FirstPage.chopped(2) + "/Annots [<< /Type /Annot /FT /Sig /Contents <" + text
+                                   + "> >> << /Contents <" + text + "> >>] >>"}
+                         .build();
 }
 
 void TestAmbiguity::protectedClear()
@@ -648,6 +652,24 @@ void TestAmbiguity::protectedAmbiguous_data()
         "encrypted data of impossible length");
     row("a string that is not encrypted", {.encryption = Aes256, .page = FirstPage.chopped(2) + "/X (text) >>"},
         "encrypted data of impossible length");
+    row("a string that is only one block",
+        {.encryption = Aes256, .page = FirstPage.chopped(2) + "/X (0123456789abcdef) >>"},
+        "an encrypted string that is too short");
+    row("a string next to something that belongs to the encryption",
+        {.page = FirstPage.chopped(2) + "/X << /CF 1 /Y (text) >> >>"}, "a string that could be encrypted or not");
+
+    // The text of a note is drawn, but that of a signature is not encrypted.
+    const auto withNote = [&](const char *name, const QByteArray &note, const char *reason) {
+        row(name, {.encryption = Aes256, .page = FirstPage.chopped(2) + "/Annots [<< " + note + " >>] >>"}, reason);
+    };
+    const QByteArray text = "/Contents <" + Aes256.cipher("user").encrypted({3, 0}, "text").toHex() + '>';
+    const char *noteOrNot = "a string that could be encrypted or not";
+    withNote("a note that is not encrypted", "/Subtype /FreeText /Contents (text)",
+             "encrypted data of impossible length");
+    withNote("a note that is also a signature", "/Subtype /FreeText /Type /Sig " + text, noteOrNot);
+    withNote("a note that covers a part of the file", "/Subtype /FreeText /Type /Annot /ByteRange [0 1 2 3] " + text,
+             noteOrNot);
+    withNote("a note in a field for signatures", "/Subtype /FreeText /FT /Sig " + text, noteOrNot);
 }
 
 void TestAmbiguity::protectedAmbiguous()

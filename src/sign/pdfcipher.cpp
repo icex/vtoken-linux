@@ -324,4 +324,11 @@ void PdfCipher::check(PdfReference object, QByteArrayView data) const
     decrypted(object, data.last(std::min(data.size(), 2 * BlockSize + more)));
 }
 
+void PdfCipher::checkString(PdfReference object, QByteArrayView data) const
+{
+    if (m_method != Method::Rc4 && data.size() == BlockSize)
+        throw UnreadablePdf("an encrypted string that is too short");
+    check(object, data);
+}
+
 } // namespace vtoken::sign

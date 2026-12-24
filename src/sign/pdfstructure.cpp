@@ -564,10 +564,14 @@ void PdfStructure::checkStream(const Object &object) const
 void PdfStructure::checkStrings(const PdfValue &value) const
 {
     if (value.kind == PdfValue::Kind::String && value.reference != PdfReference())
-        m_cipher->check(value.reference, value.toBytes());
+        m_cipher->checkString(value.reference, value.toBytes());
+    // To some programs this is a part of what describes the encryption.
+    if (value.hasKey("CF"))
+        throw UnreadablePdf("a string that could be encrypted or not");
+    // The contents of a signature are not encrypted.
+    const bool isSignature = value.hasKey("ByteRange");
     for (size_t index = 0; index < value.items.size(); ++index) {
-        // The one of a signature is not encrypted.
-        if (value.keys.empty() || value.keys[index] != "Contents")
+        if (!isSignature || value.keys[index] != "Contents")
             checkStrings(value.items[index]);
     }
 }

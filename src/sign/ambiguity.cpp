@@ -181,6 +181,14 @@ private:
 
     void checkNote(const PdfValue &note) const
     {
+        // The text is drawn, but that of a signature is not encrypted, and
+        // programs recognise signatures in different ways.
+        const PdfValue type = m_pdf.resolve(note["Type"]);
+        const bool isUsual = type.isNull() ? !note.hasKey("FT") : type.isName("Annot");
+        const PdfValue &text = note["Contents"];
+        if ((!isUsual || note.hasKey("ByteRange")) && text.kind == Kind::String && text.reference != PdfReference())
+            throw UnreadablePdf("a string that could be encrypted or not");
+
         constexpr qint64 Hidden = 1 << 1;
         constexpr qint64 NotOnScreen = 1 << 5;
         const PdfValue flags = m_pdf.resolve(note["F"]);

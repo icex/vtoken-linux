@@ -25,6 +25,9 @@ public:
     /// Throws if decrypted() would, because programs find different ends of the
     /// data then. That can be seen from the last bytes.
     void check(PdfReference object, QByteArrayView data) const;
+    /// The same for a string, which some programs only decrypt if it is longer
+    /// than one block.
+    void checkString(PdfReference object, QByteArrayView data) const;
 
 private:
     enum class Method { Rc4, Aes128, Aes256 };
