@@ -131,7 +131,11 @@ void SocketServer::acceptAll()
     while (m_callers < maxCallers) {
         const int connection = accept4(m_socket, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
         if (connection >= 0) {
-            take(connection);
+            if (!take(connection)) {
+                // The next one may be there already, again and again, and the app has other work.
+                m_arrivals->setEnabled(true);
+                return;
+            }
         } else if (errno == EAGAIN) {
             m_arrivals->setEnabled(true);
             return;
@@ -145,20 +149,20 @@ void SocketServer::acceptAll()
     m_arrivals->setEnabled(false);
 }
 
-void SocketServer::take(int connection)
+bool SocketServer::take(int connection)
 {
     ucred peer = {};
     socklen_t size = sizeof peer;
     if (getsockopt(connection, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0 || peer.uid != getuid()) {
         qCWarning(lcCore, "Turned away a program of user %u", peer.uid);
         close(connection);
-        return;
+        return false;
     }
     // Every browser from Snap finds a socket. Whether the user has connected it can change at
     // any time, and nobody tells the app.
     if (m_snap && !snaps::isConnected(*m_snap)) {
         close(connection);
-        return;
+        return false;
     }
     auto *caller = new Caller(connection, peer.pid, m_snap, m_patience, this);
     ++m_callers;
@@ -168,6 +172,7 @@ void SocketServer::take(int connection)
     });
     connect(caller, &Caller::requested, this,
             [this, caller](quint16 type, const QByteArray &payload) { Q_EMIT requested(caller, type, payload); });
+    return true;
 }
 
 } // namespace vtoken

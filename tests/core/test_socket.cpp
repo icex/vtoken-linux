@@ -9,6 +9,7 @@
 
 #include <QCryptographicHash>
 #include <QDataStream>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -24,6 +25,11 @@
 #include <openssl/x509.h>
 
 #include <memory>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <thread>
+#include <tuple>
+#include <unistd.h>
 #include <vector>
 
 using namespace vtoken;
@@ -498,6 +504,35 @@ private Q_SLOTS:
 
         ModuleClient outside(ModuleClient::frame(VTK_LIST));
         QTRY_COMPARE(outside.status(), int(VTK_OK));
+    }
+
+    /// Whoever is turned away can come again at once. The app has to get to its other work.
+    void snapThatKeepsComing()
+    {
+        QDir snaps(QDir::homePath() + u"/snap"_s);
+        const auto tidyUp = qScopeGuard([&] { snaps.removeRecursively(); });
+        QVERIFY(QDir().mkdir(snaps.path()));
+        startApp();
+        sockaddr_un address = {};
+        address.sun_family = AF_UNIX;
+        qstrncpy(address.sun_path, QFile::encodeName(Sandbox::runtime() + u"/snap.firefox/vtoken/agent.sock"_s),
+                 sizeof address.sun_path);
+        const QDeadlineTimer end(5000);
+        std::vector<std::jthread> visitors;
+        for (int i = 0; i < 4; ++i) {
+            visitors.emplace_back([&] {
+                while (!end.hasExpired()) {
+                    // Without waiting: nobody accepts anything while this thread is joined.
+                    const int visitor = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+                    std::ignore = ::connect(visitor, reinterpret_cast<const sockaddr *>(&address), sizeof address);
+                    close(visitor);
+                }
+            });
+        }
+        QTest::qWait(500);
+        ModuleClient outside(ModuleClient::frame(VTK_STATUS));
+        QTRY_COMPARE(outside.status(), int(VTK_OK));
+        QVERIFY(!end.hasExpired());
     }
 
     void withoutSnaps()
