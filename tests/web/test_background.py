@@ -21,8 +21,9 @@ class Background(PageTest):
 
     async def test_hidden_page_is_heard_of_every_minute(self):
         await self.open("contract.pdf")
-        other = await self.browser.open("about:blank")
-        await self.browser.call("Target.activateTarget", targetId=other.target)
+        # Another tab would not do: some browsers open it in a window of its own.
+        window = (await self.browser.call("Browser.getWindowForTarget", targetId=self.page.target))["windowId"]
+        await self.browser.call("Browser.setWindowBounds", windowId=window, bounds={"windowState": "minimized"})
         await self.page.until("document.hidden")
         hidden = time.monotonic()
         await self.page.run("window.seconds = 0; setInterval(() => { seconds += 1; }, 1000);")

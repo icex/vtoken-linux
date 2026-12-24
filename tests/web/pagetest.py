@@ -59,7 +59,8 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
     async def downloaded(self, name):
         """The content of a downloaded file, which is then removed: the next one gets the same name."""
         path = self.browser.downloads / name
-        await self.fake.until(path.exists)
+        # At first the browser only makes an empty file with this name.
+        await self.fake.until(lambda: path.exists() and path.stat().st_size)
         content = path.read_bytes()
         path.unlink()
         return content
