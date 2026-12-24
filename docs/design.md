@@ -758,7 +758,10 @@ Ubuntu 24.04, for a .deb and an AppImage:
   Kerberos. From the system come glibc (2.39 or later), glib, D-Bus, the graphics and
   fonts, and the certificates of the authorities that it trusts.
   `AppRun sign` and `AppRun setup` are the other two programs. Whatever has to survive
-  the end of the AppImage names the file itself (`APPIMAGE`), or is a copy.
+  the end of the AppImage names the file itself (`APPIMAGE`), or is a copy. Programs that
+  are not ours, such as the browser, get none of its variables (`environment.h`). They
+  may still run when it is no longer mounted, and then anybody on the computer can put
+  something else in its place.
 
 The .deb's `vtoken-sign.desktop` has a `MimeType`, for "Open With" in GNOME's file
 manager. Ubuntu names a default program for PDFs, which stays the default.

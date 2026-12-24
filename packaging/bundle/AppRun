@@ -7,8 +7,8 @@
 #   vTOKEN.AppImage setup …               as "vtoken-setup"
 : "${APPDIR:=$(dirname "$(readlink -f "$0")")}"
 export APPDIR
-# At the end, for modutil, if the system has none.
-export PATH="$PATH:$APPDIR/usr/bin"
+# For the icons and the notifications. Programs that are not ours do not get any of
+# this, see src/common/environment.h.
 export XDG_DATA_DIRS="$APPDIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
 program=vtoken

@@ -9,9 +9,10 @@ import signal
 import subprocess
 import time
 import unittest
+import unittest.mock
 
 import pdfs
-from signserver import MODULE, PROGRAM, Server, SignTest, wait_for
+from signserver import MODULE, PROGRAM, TESTS, Server, SignTest, wait_for
 
 
 class StartTest(SignTest):
@@ -98,6 +99,44 @@ class StartTest(SignTest):
                 result = self.run_program(*arguments)
                 self.assertEqual(result.returncode, status)
                 self.assertTrue(result.stderr if status else result.stdout)
+
+
+class AppImageTest(SignTest):
+    """The program in an AppImage, which is mounted only as long as the program runs."""
+
+    def setUp(self):
+        super().setUp()
+        mounted = self.home.path.resolve() / ".mount_vTOKEN"
+        mounted.mkdir()
+        (mounted / "usr").symlink_to(self.home.path)
+        (mounted / "usr/bin/vtoken-sign").symlink_to(PROGRAM)
+        self.mounted = str(mounted)
+        # What its runtime sets.
+        self.home.env |= {"APPDIR": self.mounted, "APPIMAGE": "/opt/vTOKEN.AppImage", "ARGV0": "vTOKEN.AppImage",
+                          "OWD": "/", "VTOKEN_PREFIX": f"{self.mounted}/usr"}
+        for name in ("vtoken", "xdg-open"):
+            program = self.home.path / "bin" / name
+            shebang, command = program.read_text().split("\n", 1)
+            program.write_text(f'{shebang}\nenv -0 > "$0.new" && mv "$0.new" "$0.env"\n{command}')
+
+    def environment_of(self, name):
+        """What a program has been given that was started."""
+        file = self.home.path / "bin" / f"{name}.env"
+        wait_for(file.exists, f"the start of {name}")
+        return dict(variable.split("=", 1) for variable in file.read_text().split("\0") if variable)
+
+    def test_the_browser_lives_longer_and_the_app_needs_all_of_it(self):
+        self.app("stop")
+        with unittest.mock.patch("signserver.PROGRAM", TESTS.parent / "packaging/bundle/AppRun"):
+            self.start("sign")
+        app, browser = self.environment_of("vtoken"), self.environment_of("xdg-open")
+        self.assertEqual(app["APPDIR"], self.mounted)
+        self.assertIn(f"{self.mounted}/usr/share", app["XDG_DATA_DIRS"].split(":"))
+        del browser["VTOKEN_PREFIX"]  # only tests have it
+        self.assertEqual([name for name, value in browser.items() if self.mounted in value], [])
+        self.assertEqual(browser.keys() & {"APPDIR", "APPIMAGE", "ARGV0", "OWD"}, set())
+        self.assertEqual((browser["PATH"], browser["XDG_DATA_DIRS"]),
+                         (self.home.env["PATH"], "/usr/local/share:/usr/share"))
 
 
 class EndTest(SignTest):

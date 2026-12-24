@@ -565,6 +565,26 @@ class SetupTest(unittest.TestCase):
         self.succeed("disconnect", "chromium")
         self.assertEqual([path.name for path in copy.parent.iterdir()], ["certificates.json"])
 
+    def test_modutil_in_an_app_image(self):
+        """It is the system's if there is one, and that has nothing to do with the AppImage."""
+        self.mount_app_image()
+        mounted, log = self.home.env["APPDIR"], self.home.path / "modutil.log"
+        script = f'#!/bin/sh\n{shutil.which("env")} >> "{log}"\nexec {shutil.which("modutil")} "$@"\n'
+        bundled = self.home.write(self.prefix / "bin/modutil", script, 0o755)
+        self.home.env |= {"PATH": "/nonexistent", "XDG_DATA_DIRS": f"{mounted}/usr/share"}
+        self.succeed("connect", "chromium")
+        self.assertIn("PATH=/nonexistent\n", log.read_text())
+
+        log.unlink()
+        self.succeed("disconnect", "chromium")
+        self.home.write(self.home.path / "system/modutil", script, 0o755)
+        self.home.write(bundled, "#!/bin/sh\nexit 1\n", 0o755)
+        self.home.env["PATH"] = str(self.home.path / "system")
+        self.succeed("connect", "chromium")
+        self.assertIn(f"HOME={self.home.path}\n", log.read_text())
+        for word in (mounted, "APPIMAGE", "XDG_DATA_DIRS"):
+            self.assertNotIn(word, log.read_text())
+
     def test_app_image_starts_at_login(self):
         image = self.mount_app_image()
         entry = self.home.config / "autostart/vtoken.desktop"

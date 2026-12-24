@@ -25,6 +25,7 @@ import argparse
 import itertools
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -67,7 +68,8 @@ class Computer:
         self.env["XDG_DATA_DIRS"] = "/usr/local/share:/usr/share"
         if "APPIMAGE_EXTRACT_AND_RUN" in os.environ:
             self.env["APPIMAGE_EXTRACT_AND_RUN"] = os.environ["APPIMAGE_EXTRACT_AND_RUN"]
-        scripts = {"xdg-open": f'echo "$1" >"{self.opened}.new" && mv "{self.opened}.new" "{self.opened}"'}
+        scripts = {"xdg-open": f'env >"{self.opened}.env"; echo "$1" >"{self.opened}.new"; '
+                               f'mv "{self.opened}.new" "{self.opened}"'}
         if app_image:
             scripts |= {"vtoken": f'exec "{app_image}" "$@"', "vtoken-sign": f'exec "{app_image}" sign "$@"',
                         "vtoken-setup": f'exec "{app_image}" setup "$@"'}
@@ -112,6 +114,13 @@ class Computer:
         address = wait_for(lambda: self.opened.exists() and self.opened.read_text().strip(), "a page in the browser")
         self.opened.unlink()
         return address
+
+    def check_browser(self):
+        """It goes on when an AppImage has ended, so nothing in it may lead to where that was mounted."""
+        environment = self.opened.with_name(f"{self.opened.name}.env").read_text()
+        assert not re.search("^(APPDIR|APPIMAGE|ARGV0|OWD)=", environment, re.MULTILINE), environment
+        for name in ("PATH", "XDG_DATA_DIRS"):
+            assert f"{name}={self.env[name]}\n" in environment, environment
 
     def screenshot(self, name):
         self.run("import", "-window", "root", self._out / f"{next(self._screenshots)}-{name}.png")
@@ -215,6 +224,7 @@ def try_everything(computer, trust):
     windows.wait_for("loginWindow", "signInButton").press()
     code = windows.wait_for("loginWindow", "userCode").text()
     assert code in computer.address_opened()
+    computer.check_browser()
     computer.screenshot("sign-in")
     websign.approve()
     windows.wait_until_gone("loginWindow")
@@ -250,6 +260,7 @@ def try_everything(computer, trust):
     contract.write_bytes(pdf.sample())
     signserver.PROGRAM = computer.program("vtoken-sign")
     server = signserver.Server(computer, contract).open_session()
+    computer.check_browser()
     try:
         picture = server.page(0)
         assert picture.status == 200 and picture.body.startswith(b"\x89PNG"), picture

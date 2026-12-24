@@ -2,6 +2,7 @@
 #include "openpage.h"
 
 #include "dialogs.h"
+#include "environment.h"
 
 #include <KLocalizedString>
 #include <KWaylandExtras>
@@ -28,11 +29,10 @@ void open(const QUrl &url, const QString &activationToken)
     process.setStandardInputFile(QProcess::nullDevice());
     process.setStandardOutputFile(QProcess::nullDevice());
     process.setStandardErrorFile(QProcess::nullDevice());
-    if (!activationToken.isEmpty()) {
-        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment environment = environmentForOthers();
+    if (!activationToken.isEmpty())
         environment.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), activationToken);
-        process.setProcessEnvironment(environment);
-    }
+    process.setProcessEnvironment(environment);
     if (!process.startDetached())
         showError(i18nc("@info", "This page could not be opened. Please open it yourself: %1", url.toDisplayString()));
 }

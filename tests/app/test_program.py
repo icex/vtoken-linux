@@ -20,6 +20,7 @@ import dbus.service
 from runningprogram import RunningProgram, call, end, install_setup, wait_for
 
 PROGRAM = sys.argv.pop(1)
+APP_RUN = pathlib.Path(__file__).resolve().parents[2] / "packaging/bundle/AppRun"
 MENU = "com.canonical.dbusmenu"
 
 # Without service directories, so that nothing of the real desktop is started.
@@ -179,6 +180,64 @@ class InstanceTest(DesktopTest):
         _, log = program.process.communicate(timeout=10)
         self.assertEqual(program.process.returncode, 1)
         self.assertIn("vTOKEN cannot start: no socket", log)
+
+
+class AppImageTest(DesktopTest):
+    """The program in an AppImage, which is mounted only as long as the program runs."""
+
+    def setUp(self):
+        super().setUp()
+        self.mounted = self.directory.resolve() / ".mount_vTOKEN"
+        self.mounted.mkdir()
+        self.prefix = self.prefix.rename(self.mounted / "usr")
+        self.env["VTOKEN_PREFIX"] = str(self.prefix)
+        (self.prefix / "bin/vtoken").symlink_to(PROGRAM)
+        self.browser = self.directory / "programs/xdg-open"
+        self.browser.parent.mkdir()
+        for program in (self.browser, self.prefix / "bin/vtoken-sign"):
+            program.write_text('#!/bin/sh\nenv -0 >"$0.new" && mv "$0.new" "$0.env"\n')
+            program.chmod(0o755)
+        self.env["PATH"] = f"{self.browser.parent}:{self.env['PATH']}"
+
+    def start_app_image(self, **extra_env):
+        """With the variables that its runtime sets."""
+        image = str(self.directory / "vTOKEN.AppImage")
+        runtime = {"APPDIR": str(self.mounted), "APPIMAGE": image, "ARGV0": image, "OWD": str(self.directory)}
+        self.program = RunningProgram([APP_RUN, "--background"], self.env | runtime | extra_env, self.bus)
+        self.addCleanup(end, self.program.process)
+        return self.program
+
+    def environment_of(self, program):
+        """What a program has been given that was started just now."""
+        file = program.with_name(f"{program.name}.env")
+        wait_for(file.exists, f"the start of {program.name}")
+        variables = file.read_text().split("\0")
+        file.unlink()
+        return dict(variable.split("=", 1) for variable in variables if variable)
+
+    def test_the_browser_lives_longer(self):
+        linked = self.directory / "link" / self.mounted.name
+        linked.parent.symlink_to(self.mounted.parent)
+        usual = "/usr/local/share:/usr/share"
+        for extra_env, data_dirs in (
+                ({}, usual), ({"XDG_DATA_DIRS": "/opt/share"}, "/opt/share"),
+                ({"APPDIR": str(linked), "PATH": f"{self.env['PATH']}:{linked}/usr/bin"}, usual)):
+            with self.subTest(extra_env):
+                program = self.start_app_image(**extra_env)
+                program.tell("openUrl", "https://example.org/")
+                environment = self.environment_of(self.browser)
+                del environment["VTOKEN_PREFIX"]  # only tests have it
+                self.assertEqual([name for name, value in environment.items() if self.mounted.name in value], [])
+                self.assertEqual(environment.keys() & {"APPDIR", "APPIMAGE", "ARGV0", "OWD"}, set())
+                self.assertEqual((environment["PATH"], environment["XDG_DATA_DIRS"]), (self.env["PATH"], data_dirs))
+                end(program.process)
+
+    def test_its_own_programs_need_all_of_it(self):
+        self.start_app_image()
+        self.assertEqual(self.run_once("--sign-pdf", "contract.pdf").returncode, 0)
+        environment = self.environment_of(self.prefix / "bin/vtoken-sign")
+        self.assertEqual(environment["APPDIR"], str(self.mounted))
+        self.assertIn(f"{self.mounted}/usr/share", environment["XDG_DATA_DIRS"].split(":"))
 
 
 class TrayTest(DesktopTest):

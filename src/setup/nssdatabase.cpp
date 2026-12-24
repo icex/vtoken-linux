@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "nssdatabase.h"
 
+#include "environment.h"
 #include "files.h"
 #include "paths.h"
 #include "snapfolder.h"
@@ -75,15 +76,24 @@ QString libraryOf(const QByteArray &block)
     return {};
 }
 
+/// The system's or, if it has none, the one that an AppImage brings along.
+QString findModutil()
+{
+    const QString name = QStringLiteral("modutil");
+    const QString installed = QStandardPaths::findExecutable(name);
+    return installed.isEmpty() ? QStandardPaths::findExecutable(paths::program(name)) : installed;
+}
+
 void runModutil(const QString &directory, const QStringList &arguments)
 {
-    const QString modutil = QStandardPaths::findExecutable(QStringLiteral("modutil"));
+    const QString modutil = findModutil();
     if (modutil.isEmpty()) {
         throw Failure(QStringLiteral("The program modutil is needed but not installed. It is in the package "
                                      "nss (Arch), libnss3-tools (Debian, Ubuntu), nss-tools (Fedora) or "
                                      "mozilla-nss-tools (openSUSE)."));
     }
     QProcess process;
+    process.setProcessEnvironment(environmentForOthers());
     process.setProcessChannelMode(QProcess::MergedChannels);
     process.setStandardInputFile(QProcess::nullDevice());
     process.start(modutil,

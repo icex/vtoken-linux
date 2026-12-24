@@ -267,6 +267,27 @@ class PackageTest(Packaging):
             self.assertNotEqual(package.extractfile("usr/lib/vtoken/libvtoken-pkcs11.so").read(), b"old")
 
 
+class AppImageTest(Packaging):
+    def test_programs_in_it_learn_where_it_is_and_nothing_else(self):
+        app_dir = self.home.path / "AppDir"
+        program = self.home.write(app_dir / "usr/bin/vtoken", "#!/bin/sh\nenv -0\n", mode=0o755)
+        shutil.copy(PACKAGING / "bundle/AppRun", app_dir)
+
+        def environment(command):
+            variables = self.home.run(command).stdout.split("\0")
+            return dict(variable.split("=", 1) for variable in variables if variable)
+
+        for data_dirs in (None, "/opt/share:/usr/share"):
+            with self.subTest(data_dirs=data_dirs):
+                if data_dirs:
+                    self.home.env["XDG_DATA_DIRS"] = data_dirs
+                before, now = environment(program), environment(app_dir / "AppRun")
+                self.assertEqual({name: value for name, value in now.items()
+                                  if before.get(name) != value and name not in ("_", "SHLVL")},  # the shell's own
+                                 {"APPDIR": str(app_dir),
+                                  "XDG_DATA_DIRS": f"{app_dir}/usr/share:{data_dirs or '/usr/local/share:/usr/share'}"})
+
+
 class DesktopFilesTest(Packaging):
     def setUp(self):
         super().setUp()
