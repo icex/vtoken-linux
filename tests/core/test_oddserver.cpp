@@ -757,7 +757,7 @@ private Q_SLOTS:
 
     // --- the refresh token --------------------------------------------------------------
 
-    /// Nobody has seen one from webSIGN yet. This is how OAuth wants it.
+    /// This is how OAuth wants it.
     void refreshToken()
     {
         QJsonObject tokens = m_server->usual(u"token"_s);

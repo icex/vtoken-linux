@@ -87,8 +87,8 @@ void SignIn::checkVersion()
         // in trouble, the next calls will fail, so it does not matter here.
         if (reply)
             m_state.update = reply.value;
-        if (m_isResuming)
-            loadCertificates();
+        if (m_isResuming) // nobody knows how soon that session is over
+            m_webSign.refresh(m_attempt.get(), [this](bool) { loadCertificates(); });
         else
             invite(m_settings.clientId());
     });
@@ -183,19 +183,25 @@ void SignIn::loadCertificates()
     });
 }
 
-/// Without this we would find out only when a program needs a signature. It also
-/// uses the refresh token, if there is one, before that gets too old.
+/// Renews the session before it is over. If that is not possible, we would otherwise
+/// find out that it is over only when a program needs a signature.
 void SignIn::askAgain()
 {
     m_attempt = std::make_unique<QObject>();
-    m_webSign.loadCertificates(m_attempt.get(), [this](const auto &reply) {
+    m_webSign.refresh(m_attempt.get(), [this](bool isAnswered) { askWhetherAccepted(isAnswered); });
+}
+
+void SignIn::askWhetherAccepted(bool isRefreshed)
+{
+    m_webSign.loadCertificates(m_attempt.get(), [this, isRefreshed](const auto &reply) {
         m_attempt.reset();
         if (reply.isUnauthorized()) {
             qCInfo(lcCore, "webSIGN does not accept the session any more");
             Q_EMIT refused();
             return;
         }
-        m_nextQuestion.start(mayPass(reply.status) ? m_options.sessionRetry : m_options.sessionCheck);
+        const bool isDone = isRefreshed && !mayPass(reply.status);
+        m_nextQuestion.start(isDone ? m_options.sessionCheck : m_options.sessionRetry);
     });
 }
 

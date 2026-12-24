@@ -75,6 +75,7 @@ class Settings:
     token_lifetime: int = 3600       # seconds, as said by the answer that brings the access token
     token_grace: int = 0             # seconds for which it is accepted after that
     refresh_tokens: bool = False     # access tokens come with a refresh token, which is good for one use
+    renewal: str = "always"          # "in time": a late one gives a token that is over at once; "useless": each does
     poll_interval: int = 1           # advertised only when send_interval is set
     send_interval: bool = True       # the real server leaves "interval" out
     delay_ms: dict = dataclasses.field(default_factory=dict)  # {"authorize": 500, "*": 20}
@@ -95,7 +96,7 @@ class State:
             self.counters = {}
             self.devices = {}   # device code -> dict
             self.tokens = {}    # access token -> expiry
-            self.refresh_tokens = set()
+            self.refresh_tokens = {}  # refresh token -> when its access token is over
             self.sessions = {}  # signing session id -> dict
             self.files = {}     # file id -> signature
             self.used_codes = set()
@@ -313,6 +314,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         require(redeem, "wrong grant_type")
         self.behave("token")
         with self.state.lock:
+            self.lifetime = self.state.settings.token_lifetime
             if error := redeem(form):
                 raise Reply(400, {"error": error}, headers=no_cache)
             raise Reply(200, self.new_tokens(), headers=no_cache)
@@ -337,21 +339,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """The same for a refresh token."""
         if form.get("refresh_token") not in self.state.refresh_tokens:
             return "invalid_grant"
-        self.state.refresh_tokens.remove(form["refresh_token"])
+        end = self.state.refresh_tokens.pop(form["refresh_token"])
         self.state.counters["renewals"] = self.state.counters.get("renewals", 0) + 1
+        renewal = self.state.settings.renewal
+        if renewal == "useless" or renewal == "in time" and end < time.time():
+            self.lifetime = 0
 
     def new_tokens(self):
         settings, now = self.state.settings, time.time()
+        lifetime = self.lifetime
         claims = {"base_uri": self.root, "issued_for": self.state.client_id,
-                  "exp": int(now + settings.token_lifetime), "jti": secrets.token_hex(8)}
+                  "exp": int(now + lifetime), "jti": secrets.token_hex(8)}
         access_token = ".".join((b64url(b'{"alg":"RS256","typ":"JWT"}'),
                                  b64url(json.dumps(claims).encode()), b64url(secrets.token_bytes(64))))
-        self.state.tokens[access_token] = now + settings.token_lifetime + settings.token_grace
-        tokens = {"access_token": access_token, "token_type": "Bearer", "expires_in": settings.token_lifetime}
+        self.state.tokens[access_token] = now + lifetime + (settings.token_grace if lifetime else 0)
+        tokens = {"access_token": access_token, "token_type": "Bearer", "expires_in": lifetime}
         if settings.refresh_tokens:
             # base64 has characters that mean something else in a form
             tokens["refresh_token"] = "refresh+/" + base64.b64encode(secrets.token_bytes(32)).decode()
-            self.state.refresh_tokens.add(tokens["refresh_token"])
+            self.state.refresh_tokens[tokens["refresh_token"]] = now + lifetime
         return tokens
 
     def approval_page(self, method):

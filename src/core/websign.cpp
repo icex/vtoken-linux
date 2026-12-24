@@ -181,6 +181,13 @@ void WebSign::send(const HttpRequest &request, QObject *context, const HttpClien
     });
 }
 
+void WebSign::refresh(QObject *context, const std::function<void(bool isAnswered)> &done)
+{
+    if (m_refreshToken.isEmpty())
+        return done(true);
+    renew(context, [done](int status) { done(status != 0); });
+}
+
 /// Exchanges the refresh token for a new access token. The status that comes back
 /// is what to make of the call that needed it: 200 says to try again, 401 that
 /// this is of no use, and 0 that there was no answer.
@@ -352,7 +359,11 @@ WebSign::Decision WebSign::takeTokens(JsonFields &answer)
     if (accessToken.isEmpty())
         return {};
     m_deviceCode = {};
-    const QString clientId = setAccessToken(Secret(accessToken.toUtf8()).bytes());
+    // Not every answer says it, and then it is up to webSIGN.
+    const bool saysLifetime = !answer.optional(QLatin1StringView("expires_in")).isNull();
+    const qint64 lifetime = saysLifetime ? answer.number(QLatin1StringView("expires_in")) : 0;
+    const bool isUseless = saysLifetime && lifetime <= 0 && hasAccessToken(); // the one before may still be good
+    const QString clientId = isUseless ? QString() : setAccessToken(Secret(accessToken.toUtf8()).bytes());
     wipe(accessToken);
     // If there is no new one, the old one stays valid.
     QString refreshToken = answer.optional(QLatin1StringView("refresh_token")).toString();
@@ -360,10 +371,12 @@ WebSign::Decision WebSign::takeTokens(JsonFields &answer)
         m_refreshToken = Secret(refreshToken.toUtf8());
     wipe(refreshToken);
 
-    // Only for the log: webSIGN has to know how long it accepts what it has made.
-    qCInfo(lcCore, "The access token is meant for %lld seconds, and there is %s refresh token",
-           answer.number(QLatin1StringView("expires_in")), m_refreshToken.isEmpty() ? "no" : "a");
+    const QByteArray meant = saysLifetime ? QByteArray::number(lifetime) : QByteArray("an unknown number of");
+    qCInfo(lcCore, "The access token is meant for %s seconds, and there is %s refresh token", meant.constData(),
+           m_refreshToken.isEmpty() ? "no" : "a");
     Q_EMIT sessionChanged();
+    if (isUseless)
+        return {};
     return {Decision::Approved, clientId};
 }
 

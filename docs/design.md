@@ -160,12 +160,17 @@ OAuth device flow, so the app never sees the password.
 The user signs in once. After that the session goes on until the user signs out or
 webSIGN refuses it.
 
-- **webSIGN decides how long.** Its access token says that it is meant for an hour.
-  That goes to the log and nowhere else: like the original, the app uses the token
-  until an answer is 401 or 409. How long webSIGN really accepts it is not known.
-- **Refresh token**: nobody has seen one from webSIGN yet. If there is one, the app
-  uses it when a call is answered with 401 or 409, and repeats that call. Neither
-  the user nor the program that waits for a signature notices.
+- **webSIGN decides how long.** Its access token is good for an hour, counted from the
+  moment when the app asked for the sign-in. Like the original, the app uses the token
+  until an answer is 401 or 409.
+- **Refresh token**: webSIGN gives one, but it has to be used in time. After the hour the
+  answer is an access token for 0 seconds, which webSIGN then refuses. So the app renews
+  the session every 20 minutes and whenever it starts. If the new access token is for
+  0 seconds, the app keeps the one before. If a call is answered with 401 or 409, it also
+  tries the refresh token, and repeats that call. Neither the user nor the program that
+  waits for a signature notices.
+- Whether webSIGN lets a session go on for longer than an hour if it is renewed in time
+  is not known yet. The log says for how long each new access token is meant.
 - **Exit and restart**: both tokens are kept in the password store of the desktop,
   through QtKeychain: KWallet in Plasma, elsewhere the Secret Service, such as
   GNOME Keyring. `Kept` in `vtokenrc` says whether there is something in it. If not,
@@ -189,9 +194,8 @@ webSIGN refuses it.
   wait, also Firefox, and nobody is told to sign in before it is clear.
 - **No old session keeps the user from signing in.** If they press "Sign in" and
   webSIGN does not give the certificates, for whatever reason, the browser is next.
-- Once an hour the signed-in app asks for the certificates, only to learn whether
-  webSIGN still accepts the session. So the tray icon tells the truth, and a
-  refresh token does not grow old.
+- After each renewal the signed-in app asks for the certificates, only to learn whether
+  webSIGN still accepts the session. So the tray icon tells the truth.
 
 ### Signing
 

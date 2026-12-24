@@ -585,6 +585,50 @@ private Q_SLOTS:
         QVERIFY(canSign());
     }
 
+    /// webSIGN's answer to a late one is a token that is over at once.
+    void refreshingInTime()
+    {
+        m_server.configure({{u"refresh_tokens"_s, true}, {u"renewal"_s, u"in time"_s}, {u"token_lifetime"_s, 2}});
+        CoreOptions options = TestApp::quickOptions();
+        options.sessionCheck = std::chrono::milliseconds(500);
+        startApp(options);
+        QVERIFY(m_app->signIn(m_server));
+        const qsizetype pages = m_app->openedUrls.size();
+        QTest::qWait(5000);
+        QCOMPARE(m_app->loginPhase(), Phase::SignedIn);
+        QVERIFY(canSign());
+        QCOMPARE(m_app->openedUrls.size(), pages);
+    }
+
+    /// The new session begins with the app, however old the earlier one is.
+    void refreshingAtTheStart()
+    {
+        m_server.configure({{u"refresh_tokens"_s, true}});
+        signInAndExit();
+        const QByteArray before = m_keychain.session;
+        startApp();
+        QTRY_COMPARE(m_app->loginPhase(), Phase::SignedIn);
+        QCOMPARE(m_server.count("renewals"), 1);
+        QVERIFY(m_keychain.session != before);
+        QVERIFY(canSign());
+    }
+
+    /// The token that is still good is not given away for one that is not.
+    void refreshingThatGivesNothing()
+    {
+        m_server.configure({{u"refresh_tokens"_s, true}, {u"renewal"_s, u"useless"_s}});
+        CoreOptions options = TestApp::quickOptions();
+        options.sessionCheck = std::chrono::milliseconds(50);
+        startApp(options);
+        QVERIFY(m_app->signIn(m_server));
+        QTRY_VERIFY(m_server.count("renewals") >= 3);
+        QCOMPARE(m_app->loginPhase(), Phase::SignedIn);
+        QVERIFY(canSign());
+        m_server.command("expire");
+        QTRY_COMPARE(m_app->loginPhase(), Phase::Idle);
+        QVERIFY(m_keychain.session.isEmpty());
+    }
+
     void refreshingRefused()
     {
         m_server.configure({{u"refresh_tokens"_s, true}});

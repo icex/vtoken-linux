@@ -65,6 +65,7 @@ private:
     void finish(const WebSign::Decision &decision);
     void loadCertificates();
     void askAgain();
+    void askWhetherAccepted(bool isRefreshed);
     template<typename T>
     void fail(const Reply<T> &reply);
     void fail(Problem problem, const QString &explanation = {}, int status = 200);
