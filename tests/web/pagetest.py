@@ -2,6 +2,7 @@
 """What the tests of the page have in common."""
 
 import pathlib
+import re
 import tempfile
 import unittest
 
@@ -32,6 +33,8 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         complaints = [text for page in self.browser.sessions.values() for text in page.complaints]
         if self.requests_may_fail:
             complaints = [text for text in complaints if "Failed to load resource" not in text]
+        # The page may still have asked for pictures of a document that the test has replaced.
+        complaints = [text for text in complaints if not re.search(r"status of 409 .*/api/pages/", text)]
         self.assertEqual(complaints, [])
         self.assertEqual(self.fake.violations, [])
 

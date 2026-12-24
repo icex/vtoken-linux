@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds everything on Arch Linux, which has the newest KDE and browsers, and runs
+# all tests, those with real browsers included. Packages are the matter of
+# packages.yml.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:base-devel
+      # The end-to-end tests make a container of their own. The rest is for the step
+      # that changes the computer around this one.
+      options: --privileged --pid=host
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: all tests
+            options: -DVTOKEN_WERROR=ON
+          - name: sanitizers
+            options: -DVTOKEN_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug
+            exclude: -LE e2e
+    defaults:
+      run:
+        shell: bash
+    env:
+      BRAVE_VERSION: '1.101.68'
+      BRAVE_SHA256: '16025d66821f88489aea93993f71c5d8136b779d2cce02b4dad3e63694fc9947'
+    steps:
+      - name: Install what the build and the tests need
+        run: >
+          pacman -Syu --noconfirm --needed --quiet
+          cmake gettext git kcoreaddons libp11-kit ninja
+          kcolorscheme kconfig kdbusaddons kguiaddons ki18n kiconthemes knotifications kstatusnotifieritem
+          kwidgetsaddons kwindowsystem libmicrohttpd nspr nss openssl poppler-qt6 qt6-base qtkeychain-qt6 xdg-utils zlib
+          python-aiohttp python-cryptography python-dbus python-gobject python-pillow
+          at-spi2-core bubblewrap dbus desktop-file-utils firefox gnome-keyring gnutls gtk-update-icon-cache iproute2
+          kdialog kwallet kwin noto-fonts p11-kit plasma-integration ttf-dejavu unzip
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Brave, which Arch Linux does not have
+        run: |
+          curl -fsSL --retry 3 -o /tmp/brave.zip "https://github.com/brave/brave-browser/releases/download/v$BRAVE_VERSION/brave-browser-$BRAVE_VERSION-linux-amd64.zip"
+          sha256sum -c <<<"$BRAVE_SHA256  /tmp/brave.zip"
+          mkdir -p /opt/brave-bin
+          unzip -q /tmp/brave.zip -d /opt/brave-bin
+          rm /tmp/brave.zip
+      - name: Make this container like a computer with a user
+        run: |
+          # Ubuntu, which it runs on, keeps users from making containers. The end-to-end
+          # tests do that, and so does Brave.
+          sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # KWin wants a graphics card, even if it draws into memory only. Not every kernel of
+          # Ubuntu comes with this one.
+          nsenter --target 1 --mount --net sh -euc '
+              modprobe vgem || {
+                  apt-get update -qq
+                  apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null
+                  modprobe vgem
+              }'
+          mkdir -p /dev/dri
+          for card in /sys/class/drm/*/dev; do
+              node=/dev/dri/$(basename "$(dirname "$card")")
+              [[ -e $node ]] || mknod -m 666 "$node" c $(tr : ' ' <"$card")
+          done
+          # Nothing can be laid over /etc while Docker has files of its own mounted there.
+          for file in hostname hosts resolv.conf; do
+              cp "/etc/$file" /tmp/mounted
+              umount "/etc/$file"
+              cp /tmp/mounted "/etc/$file"
+          done
+          systemd-machine-id-setup
+          sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen && locale-gen >/dev/null
+          useradd --create-home --add-subids-for-system tester
+          chown -R tester .
+      - name: Build
+        run: |
+          runuser -u tester -- cmake -G Ninja -S . -B build ${{ matrix.options }}
+          runuser -u tester -- cmake --build build
+      - name: Test
+        run: runuser -u tester -- ctest --test-dir build --output-on-failure -j "$(nproc)" ${{ matrix.exclude }}
+      - name: Keep logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ strategy.job-index }}
+          path: |
+            build/Testing/Temporary/LastTest.log
+            build/tests/e2e/out/

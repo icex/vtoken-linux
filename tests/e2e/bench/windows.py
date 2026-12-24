@@ -3,7 +3,7 @@
 
 from gi.repository import Gio, GLib
 
-from .home import wait_for
+from .home import PATIENCE, wait_for
 
 ATSPI = "org.a11y.atspi."
 REGISTRY = (ATSPI + "Registry", "/org/a11y/atspi/accessible/root")
@@ -49,13 +49,13 @@ class Windows:
         Brave's. Brave may add a line, such as "Wants access to this site"."""
         return self._first(lambda widget: widget.text().partition("\n")[0] == text)
 
-    def wait_for(self, window, name=None, timeout=20):
+    def wait_for(self, window, name=None, timeout=PATIENCE):
         return wait_for(lambda: self.find(window, name), f"{name or 'the window'} in {window}", timeout)
 
-    def wait_for_text(self, text, timeout=20):
+    def wait_for_text(self, text, timeout=PATIENCE):
         return wait_for(lambda: self.find_text(text), f'"{text}" on the screen', timeout)
 
-    def wait_until_gone(self, window, timeout=20):
+    def wait_until_gone(self, window, timeout=PATIENCE):
         wait_for(lambda: not self.find(window), f"{window} closing", timeout)
 
 
@@ -89,6 +89,9 @@ class Widget:
     def content(self):
         """What was typed into a field."""
         return self._call(ATSPI + "Text", "GetText", GLib.Variant("(ii)", (0, -1)))[0]
+
+    def fill_in(self, content):
+        self._call(ATSPI + "EditableText", "SetTextContents", GLib.Variant("(s)", (content,)))
 
     def press(self):
         self._call(ATSPI + "Action", "DoAction", GLib.Variant("(i)", (0,)))

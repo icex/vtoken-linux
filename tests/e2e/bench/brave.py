@@ -4,7 +4,7 @@
 import json
 import pathlib
 
-from .home import wait_for
+from .home import PATIENCE, wait_for
 from .nss import Database
 from .remote import PageError, Remote, RemoteError
 
@@ -22,14 +22,14 @@ class Tab:
     def _call(self, method, parameters=None, **options):
         return self._remote.call(method, parameters, sessionId=self._session, **options)
 
-    def open(self, url, timeout=30):
+    def open(self, url, timeout=PATIENCE):
         """Opens a page and waits until it is there, which includes logging in to it."""
         error = self._call("Page.navigate", {"url": url}, timeout=timeout).get("errorText")
         if error:
             raise PageError(error)
         self.wait_until_loaded(timeout)
 
-    def wait_until_loaded(self, timeout=30):
+    def wait_until_loaded(self, timeout=PATIENCE):
         wait_for(lambda: self.run("document.readyState") == "complete", "the page to finish loading", timeout)
 
     def run(self, script):
@@ -84,7 +84,7 @@ class Brave:
     def new_tab(self):
         return Tab(self._remote, self._remote.call("Target.createTarget", {"url": "about:blank"})["targetId"])
 
-    def wait_for_tab(self, part_of_address, timeout=20, but_not=()):
+    def wait_for_tab(self, part_of_address, timeout=PATIENCE, but_not=()):
         """Finds a tab that somebody else has opened, such as the app. but_not
         are the tabs that it is not."""
         others = {tab.target for tab in but_not}

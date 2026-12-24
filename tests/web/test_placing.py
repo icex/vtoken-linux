@@ -89,9 +89,10 @@ class Placing(PageTest):
                 x, y = corner(await self.page.box("#signature"), "se")
                 await self.page.drag((x, y), (x + size[0], y + size[1]))
                 self.assertTrue(await self.page.run(inside), (reason, size))
+        appearance = (await self.sign())["appearance"]
+        # The box now shows what was signed; before, it may have been another minute.
         size = float(await self.page.run("document.querySelector('#signature text').getAttribute('font-size')")) / 10
         lines = await self.page.run("[...document.querySelectorAll('#signature text')].map(line => line.textContent)")
-        appearance = (await self.sign())["appearance"]
         self.assertEqual(lines[:2], ["Digitally signed by", "Ștefan Țăranu-Test"])
         self.assertGreater(len(lines), 5)
         self.assertEqual(appearance["text"].split("\n"), lines)

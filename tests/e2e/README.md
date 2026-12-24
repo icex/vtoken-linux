@@ -25,6 +25,9 @@ it missed. If all are skipped, the exit status is 77 and ctest says "Skipped".
 A browser cannot load a module that was built with `VTOKEN_SANITIZE=ON`. In such
 a build the logins with the module are skipped, the other tests run.
 
+The .deb and the AppImage have a test of their own in `../package`, which uses the
+servers and the windows of this bench.
+
 ## What is in the files
 
 | File | Shows | Needs |
@@ -64,8 +67,8 @@ given with `--out`. Each run of a test replaces those of the run before.
 `bench/` has a module for each thing that a test uses: `home` starts programs in
 a throwaway home, `servers` the two servers, `app` the app, `brave` and `firefox`
 the browsers, `desktop` a screen with a keyboard, `wallet` opens KWallet,
-`windows` finds and presses what is on the screen, `pdf` judges signed PDFs. Derive from `BenchTest`; it cleans up,
-and gives each test its own home and log directory.
+`windows` finds and presses what is on the screen, `pdf` judges signed PDFs. Derive
+from `BenchTest`; it cleans up, and gives each test its own home and log directory.
 
 ## What the browsers do by themselves
 

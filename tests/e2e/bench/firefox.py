@@ -4,6 +4,7 @@
 import json
 import pathlib
 
+from .home import PATIENCE
 from .nss import Database
 from .remote import PageError, Remote, RemoteError
 
@@ -18,7 +19,7 @@ class Tab:
         self._remote = remote
         self._context = remote.call("browsingContext.create", {"type": "tab"})["context"]
 
-    def open(self, url, timeout=30):
+    def open(self, url, timeout=PATIENCE):
         """Opens a page and waits until it is there, which includes logging in to it."""
         try:
             self._remote.call("browsingContext.navigate",

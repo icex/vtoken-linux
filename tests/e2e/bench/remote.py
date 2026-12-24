@@ -14,6 +14,8 @@ import threading
 
 import aiohttp
 
+from .home import PATIENCE
+
 
 class PageError(Exception):
     """The browser could not open a page; says why in the browser's words."""
@@ -33,7 +35,7 @@ class Remote:
         threading.Thread(target=self._loop.run_forever, daemon=True).start()
         self._socket = self._run(self._connect(url))
 
-    def _run(self, coroutine, timeout=20):
+    def _run(self, coroutine, timeout=PATIENCE):
         return asyncio.run_coroutine_threadsafe(coroutine, self._loop).result(timeout)
 
     async def _connect(self, url):
@@ -55,7 +57,7 @@ class Remote:
         self._answers[message["id"]] = future
         await self._socket.send_str(json.dumps(message))
 
-    def call(self, method, parameters=None, *, timeout=30, **more):
+    def call(self, method, parameters=None, *, timeout=PATIENCE, **more):
         """Sends a request and returns the result."""
         message = {"id": next(self._ids), "method": method, "params": parameters or {}, **more}
         future = concurrent.futures.Future()

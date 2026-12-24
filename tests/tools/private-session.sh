@@ -74,7 +74,8 @@ env -i \
         --exit-with-session "$runner" 2> "$state/run/kwin.log" || true
 
 if [ ! -e "$status" ]; then
-    echo "private-session.sh: the session ended before the command did; see $state/run/kwin.log" >&2
+    echo "private-session.sh: the session ended before the command did. The end of $state/run/kwin.log:" >&2
+    tail -n 20 "$state/run/kwin.log" >&2
     exit 125
 fi
 exit "$(cat "$status")"

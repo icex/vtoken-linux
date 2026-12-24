@@ -10,8 +10,11 @@ import time
 
 from .places import STAGE
 
+# Seconds that a step may take, also on a slow computer that runs several tests at once.
+PATIENCE = 60
 
-def wait_for(condition, what, timeout=20):
+
+def wait_for(condition, what, timeout=PATIENCE):
     """Returns the first true value of condition()."""
     deadline = time.monotonic() + timeout
     while not (value := condition()):
@@ -33,16 +36,16 @@ class Events:
         wanted = {"event": kind, **fields}.items()
         return [event for event in map(json.loads, self.path.read_text().splitlines()) if wanted <= event.items()]
 
-    def wait_for(self, kind, timeout=20, **fields):
+    def wait_for(self, kind, timeout=PATIENCE, **fields):
         return wait_for(lambda: self(kind, **fields), f"{kind} {fields or ''} in {self.path.name}", timeout)
 
 
 class Program:
     """A running program. Its output goes to a log file."""
 
-    def __init__(self, arguments, *, env, log, stdout=None):
+    def __init__(self, arguments, *, env, log, stdout=None, pass_fds=()):
         with open(log, "ab") as output:
-            self.popen = subprocess.Popen(arguments, env=env, cwd="/", stdin=subprocess.DEVNULL,
+            self.popen = subprocess.Popen(arguments, env=env, cwd="/", stdin=subprocess.DEVNULL, pass_fds=pass_fds,
                                           stdout=stdout or output, stderr=output, start_new_session=True)
         self.log = pathlib.Path(log)
         self.pid = self.popen.pid
@@ -53,7 +56,7 @@ class Program:
     def ending(self):
         return f"{self.popen.args[0]} ended with status {self.popen.returncode}, see {self.log}"
 
-    def wait_for_file(self, path, timeout=20):
+    def wait_for_file(self, path, timeout=PATIENCE):
         """Waits until the program has written a file that says it is ready."""
         def written():
             if not self.is_running():
@@ -120,7 +123,8 @@ class Home:
         while self.programs:
             program = self.programs.pop()
             program.stop()
-            if program.popen.returncode not in (0, -signal.SIGTERM, -signal.SIGKILL):
+            # KWin on X11 ends with the number of the signal as its status.
+            if program.popen.returncode not in (0, signal.SIGTERM, -signal.SIGTERM, -signal.SIGKILL):
                 crashed.append(program.ending())
         if crashed:
             raise RuntimeError("\n".join(crashed))

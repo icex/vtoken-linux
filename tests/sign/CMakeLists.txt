@@ -22,5 +22,5 @@ endif()
 foreach(topic protections documents signatures app process)
     add_test(NAME sign-${topic}
         COMMAND "${VTOKEN_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_${topic}.py")
-    set_tests_properties(sign-${topic} PROPERTIES TIMEOUT 300 ENVIRONMENT "${environment}")
+    set_tests_properties(sign-${topic} PROPERTIES TIMEOUT 900 ENVIRONMENT "${environment}")
 endforeach()

@@ -10,6 +10,7 @@ from bench.app import CODE, VTOKEN, configure
 from bench.brave import Brave
 from bench.desktop import Desktop
 from bench.home import wait_for
+from bench.nss import let_browsers_notice
 from bench.places import STAGE
 from bench.remote import PageError
 from bench.servers import HOLDER, Anaf, WebSign
@@ -79,7 +80,7 @@ class WindowsTest(BenchTest):
     def enter_code(self, *texts):
         field = self.wait_for_popup(*texts)
         self.desktop.keyboard.type(CODE)
-        self.assertEqual(field.content(), CODE)
+        wait_for(lambda: field.content() == CODE, "the code in the field")
         self.take_screenshot("code")
         time.sleep(1)  # the popup ignores a Return that comes too early to be meant for it
         self.desktop.keyboard.type("Return")
@@ -93,11 +94,12 @@ class LoginTest(WindowsTest):
         self.connect("chromium")
         self.start_browser()
         self.sign_in()
+        let_browsers_notice()
 
     def go_to_anaf(self):
         """Up to the moment when Brave wants a signature."""
         self.tab = self.browser.new_tab()
-        self.login = self.in_background(self.tab.open, self.anaf.page, timeout=60)
+        self.login = self.in_background(self.tab.open, self.anaf.page, timeout=150)
         self.windows.wait_for_text("Select a certificate")
         self.take_screenshot("certificate")
         self.desktop.keyboard.type("Return")

@@ -33,6 +33,10 @@ class WebSign:
         """See Settings in the mock."""
         self._control("config", settings)
 
+    def approve(self):
+        """What a click on "Permite" does."""
+        self._control("approve", {})
+
     def expire_sign_in(self):
         self._control("expire", {})
 

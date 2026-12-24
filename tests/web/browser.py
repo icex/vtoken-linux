@@ -148,7 +148,8 @@ class Page:
             details = params["exceptionDetails"]
             self.complaints.append(details.get("exception", {}).get("description", details["text"]))
         elif method == "Log.entryAdded":  # includes violations of the Content-Security-Policy
-            self.complaints.append(f"{params['entry']['source']}: {params['entry']['text']}")
+            entry = params["entry"]
+            self.complaints.append(f"{entry['source']}: {entry['text']} {entry.get('url', '')}".rstrip())
         for waiting in self._events.pop(method, []):
             waiting.set_result(params)
 

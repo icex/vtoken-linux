@@ -272,18 +272,30 @@ class Signing(PageTest):
 
     async def test_only_what_is_on_display_is_signed(self):
         self.requests_may_fail = True
-        await self.open("contract.pdf")
+        await self.open("contract.pdf", samples.contract(pages=1))
+        # Asking for a picture would also tell the page, before the button does.
+        await self.page.appears(".page img")
         # As if another tab had done this.
-        self.fake.load("other.pdf", samples.contract())
+        self.fake.load("other.pdf", samples.contract(pages=1))
         await self.page.click("#next-step")
         await self.assert_next_step("A different document was opened in the meantime.", "Sign")
         self.assertEqual(await self.page.text("#name"), "other.pdf")
+        await self.page.appears(".page img")
         self.fake.document = None
         await self.page.click("#next-step")
         await self.page.until_text("#start-problem", "The document was closed in the meantime.")
         self.assertEqual(self.fake.signing["state"], "idle")
         await self.page.drop_files(self.file("third.pdf", samples.contract()))
         await self.page.appears("#review")
+
+    async def test_document_is_replaced_while_it_is_read(self):
+        self.requests_may_fail = True
+        await self.open("contract.pdf", samples.contract(pages=12))
+        await self.page.appears(".page img")
+        self.fake.load("other.pdf", samples.contract())
+        await self.page.run("document.querySelector('.page:last-child').scrollIntoView()")
+        await self.assert_next_step("A different document was opened in the meantime.", "Sign")
+        self.assertEqual(await self.page.text("#name"), "other.pdf")
 
     async def test_result_cannot_be_fetched_or_saved(self):
         self.requests_may_fail = True

@@ -12,7 +12,8 @@ import time
 from bench.app import CODE, HeadlessApp
 from bench.brave import Brave
 from bench.firefox import Firefox
-from bench.home import wait_for
+from bench.home import PATIENCE, wait_for
+from bench.nss import let_browsers_notice
 from bench.places import MODULE
 from bench.remote import PageError
 from bench.servers import HOLDER, Anaf, WebSign
@@ -43,7 +44,7 @@ class Logins:
         self.addCleanup(self.browser.close)
         self.tab = self.browser.new_tab()
 
-    def log_in(self, timeout=30):
+    def log_in(self, timeout=PATIENCE):
         """Opens ANAF's page. It is there when the user has typed the code."""
         self.tab.open(self.anaf.page, timeout)
 
@@ -82,7 +83,7 @@ class Logins:
     def test_user_who_takes_a_minute(self):
         self.start_app("--code", CODE, "--delay", 60_000)
         self.start_browser()
-        self.log_in(timeout=90)
+        self.log_in(timeout=60 + PATIENCE)
         self.assert_logged_in()
 
     def test_user_who_is_slower_than_anaf(self):
@@ -110,6 +111,7 @@ class Logins:
         self.assert_went_without_certificate(self.anaf)
 
         self.start_app("--code", CODE)
+        let_browsers_notice()
         # Other sites, because Brave remembers that this one got no certificate:
         # see test_software_certificate.py.
         self.anaf = Anaf(self.home, self.websign.pki, name="second-anaf")
@@ -117,7 +119,7 @@ class Logins:
         self.assert_logged_in()
 
         self.app.program.stop()
-        time.sleep(2)  # NSS looks at most once a second whether the token is still there
+        let_browsers_notice()
         self.anaf = Anaf(self.home, self.websign.pki, name="third-anaf")
         self.log_in()
         self.assert_went_without_certificate(self.anaf)

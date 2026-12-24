@@ -2,12 +2,19 @@
 """NSS databases, where Brave and Firefox look for certificates and modules."""
 
 import subprocess
+import time
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import pkcs12
 
 MODULE_NAME = "Paperless vToken (Linux)"  # as vtoken-setup calls it
+
+
+def let_browsers_notice():
+    """For when the token has come or gone: NSS looks at most once a second. Users are
+    never that fast, but tests are."""
+    time.sleep(1.5)
 
 
 class Database:

@@ -52,9 +52,9 @@ class DesktopTest(BenchTest):
         dialog = self.home.start("kdialog", "kdialog", "--inputbox", "Code:")
         # It has no objectNames of its own; Qt uses the class names then.
         field = windows.wait_for("QInputDialog", "QLineEdit")
-        self.assertTrue(field.has_state(FOCUSED))
+        wait_for(lambda: field.has_state(FOCUSED), "the focus in the field")
         desktop.keyboard.type("1234567890")
-        self.assertEqual(field.content(), "1234567890")
+        wait_for(lambda: field.content() == "1234567890", "the digits in the field")
         self.assertTrue(windows.find_text("OK").has_state(ENABLED))
         desktop.screenshot("dialog")
         desktop.keyboard.type("Return")

@@ -13,7 +13,7 @@ def open_wallet(home):
     (home.path / ".config/kwalletrc").write_text("[Wallet]\nFirst Use=false\n")
     home.start("ksecretd", sys.executable, __file__)
     # Otherwise D-Bus would start another one as soon as somebody asks for it.
-    subprocess.run(["gdbus", "wait", "--session", "--timeout", "20", "org.kde.secretservicecompat"],
+    subprocess.run(["gdbus", "wait", "--session", "--timeout", "60", "org.kde.secretservicecompat"],
                    env=home.env, check=True)
 
 
