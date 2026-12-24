@@ -19,6 +19,18 @@ well, in English, Romanian, French and Albanian.
 
 **Step by step: [English](docs/guide.md) · [română](docs/ghid.md)**
 
+![A contract open for signing in the browser, and in front of it the window of vTOKEN that asks for the code](docs/images/signing.png)
+
+| Signing in | Logging in to a website | In the system tray |
+|:---:|:---:|:---:|
+| ![The window with the button Sign in](docs/images/sign-in.png) | ![Firefox asks for the certificate, and vTOKEN asks for the code](docs/images/code-login.png) | ![The menu: Sign out, Sign a PDF, Connect browsers, Start at login, User manual, About, Exit](docs/images/menu.png) |
+
+The same in GNOME, with the dark style:
+
+![The signing page and the window that asks for the code, both dark, on Ubuntu with GNOME](docs/images/gnome.png)
+
+The person, the companies and the contract in these pictures are invented.
+
 ## Installing
 
 ### Ubuntu 24.04 and 26.04
