@@ -4,6 +4,7 @@
 #include "pdfstructure.h"
 
 #include <algorithm>
+#include <cstring>
 #include <set>
 
 namespace vtoken::sign {
@@ -12,21 +13,11 @@ namespace {
 
 using Kind = PdfValue::Kind;
 
-/// What pages, fields and drawings have besides what is drawn. Much is wrong
-/// there in real documents, but nobody sees it, or only after a click. Some of
-/// these keys lead back to a page or on to the whole document.
-constexpr QByteArrayView NotDrawn[] = {
-    "A",          "AA",          "AF",            "Alt",       "B",            "DPart",           "Data",
-    "Dest",       "IRT",         "JS",            "Lang",      "LastModified", "Measure",         "Metadata",
-    "OPI",        "OutputIntents", "P",           "PA",        "PieceInfo",    "Popup",           "PresSteps",
-    "Prop_Build", "PtData",      "SeparationInfo", "StructParent", "StructParents", "StructTreeRoot", "Thumb",
-    "ToUnicode",  "Trans",       "VP",
+/// Behind these keys, others can have any name.
+constexpr QByteArrayView Collections[] = {
+    "CharProcs", "Colorants", "ColorSpace", "D", "ExtGState", "Font",
+    "N",         "Pattern",   "Properties", "R", "Shading",   "XObject",
 };
-
-bool isDrawn(QByteArrayView key)
-{
-    return std::ranges::find(NotDrawn, key) == std::end(NotDrawn);
-}
 
 /// Throws if a key has two values that are not the same.
 void checkKeys(const PdfValue &dictionary)
@@ -50,30 +41,36 @@ public:
 
     void checkFrom(const PdfValue &value)
     {
-        collect(value);
+        collect(value, false);
         while (!m_open.empty()) {
-            const PdfReference next = m_open.back();
+            const auto [reference, isCollection] = m_open.back();
             m_open.pop_back();
-            collect(m_pdf.checkedObject(next));
+            collect(m_pdf.checkedObject(reference), isCollection);
         }
     }
 
 private:
-    void collect(const PdfValue &value)
+    void collect(const PdfValue &value, bool isCollection)
     {
-        if (value.kind == Kind::Reference && m_seen.insert(value.reference).second)
-            m_open.push_back(value.reference);
-        if (value.kind == Kind::Dictionary)
-            checkKeys(value);
+        if (value.kind == Kind::Reference && m_seen.emplace(value.reference, isCollection).second)
+            m_open.emplace_back(value.reference, isCollection);
+        if (value.kind != Kind::Dictionary) {
+            for (const PdfValue &item : value.items)
+                collect(item, false);
+            return;
+        }
+        checkKeys(value);
         for (size_t index = 0; index < value.items.size(); ++index) {
-            if (value.kind != Kind::Dictionary || isDrawn(value.keys[index]))
-                collect(value.items[index]);
+            // Scripts are not drawn, and in many real forms they are damaged.
+            const QByteArray &key = value.keys[index];
+            if (key != "AA" || isCollection)
+                collect(value.items[index], std::ranges::find(Collections, key) != std::end(Collections));
         }
     }
 
     const PdfStructure &m_pdf;
-    std::set<PdfReference> m_seen;
-    std::vector<PdfReference> m_open;
+    std::set<std::pair<PdfReference, bool>> m_seen;
+    std::vector<std::pair<PdfReference, bool>> m_open;
 };
 
 /// Some programs count the pages, others go by the numbers in the tree, and
@@ -81,12 +78,13 @@ private:
 class PagesCheck
 {
 public:
-    explicit PagesCheck(const PdfStructure &pdf) : m_pdf(pdf) {}
+    PagesCheck(const PdfStructure &pdf, const PdfValue &root) : m_pdf(pdf) { collect(root, {}, 0); }
 
-    void checkFrom(const PdfValue &root) { countPages(root, {}, 0); }
+    /// The pages in their order.
+    const std::vector<PdfReference> &pages() const { return m_pages; }
 
 private:
-    qint64 countPages(const PdfValue &place, const PdfValue &parent, int depth)
+    void collect(const PdfValue &place, const PdfValue &parent, int depth)
     {
         constexpr int DeepestTree = 100;
         if (depth > DeepestTree)
@@ -106,19 +104,58 @@ private:
         const bool hasKids = kids.kind == Kind::Array;
         if (type.isName(hasKids ? "Page" : "Pages"))
             throw UnreadablePdf("a page that could also be a list of pages");
-        if (!hasKids)
-            return 1;
-        qint64 count = 0;
+        if (!hasKids) {
+            m_pages.push_back(place.reference);
+            return;
+        }
+        const size_t before = m_pages.size();
         for (const PdfValue &kid : kids.items)
-            count += countPages(kid, place, depth + 1);
-        if (m_pdf.resolve(node["Count"]).toInteger() != count)
+            collect(kid, place, depth + 1);
+        if (m_pdf.resolve(node["Count"]).toInteger() != qint64(m_pages.size() - before))
             throw UnreadablePdf("a wrong number of pages");
-        return count;
     }
 
     const PdfStructure &m_pdf;
     std::set<PdfReference> m_seen;
+    std::vector<PdfReference> m_pages;
 };
+
+/// Files for the web begin with an index for the first page. Programs go by it
+/// as long as the file has the size that is said there, and later by the end of
+/// the file. Both have to lead to the same document.
+void checkBeginning(const PdfStructure &structure, qsizetype size, const std::vector<PdfReference> &pages)
+{
+    PdfScanner beginning = structure.scannerAt(0);
+    beginning.skipSpaceAndComments();
+    // Some programs write other things first, but no program takes these for an object.
+    if (const char first = PdfScanner(beginning).take(1).front(); !isPdfDigit(first) && !std::strchr("+-.", first))
+        return;
+    beginning.readDigits();
+    beginning.readDigits();
+    beginning.expect("obj");
+    const PdfValue about = beginning.readValue();
+    if (about["Linearized"].isNull() || about["L"].toInteger() != size)
+        return;
+    beginning.expect("endobj");
+
+    const auto pointsTo = [&](qint64 position, PdfScanner &expected) {
+        PdfScanner scanner = structure.scannerAt(position);
+        scanner.skipSpace();
+        expected.skipSpace();
+        return scanner.position() == expected.position();
+    };
+    // The rest of the index is a stream, or a table, of which the first row counts.
+    PdfScanner rest = structure.scannerAt(structure.trailer()["Prev"].toInteger());
+    if (rest.accept("xref")) {
+        rest.readDigits();
+        rest.readDigits();
+    }
+    const qint64 page = about["P"].isNull() ? 0 : about["P"].toInteger();
+    if (!pointsTo(structure.lastSection(), beginning) || !pointsTo(about["T"].toInteger(), rest)
+        || about["N"].toInteger() != qint64(pages.size()) || page < 0 || page >= qint64(pages.size())
+        || about["O"].toInteger() != pages[size_t(page)].number)
+        throw UnreadablePdf("another index at the beginning");
+}
 
 } // namespace
 
@@ -133,14 +170,13 @@ std::optional<std::string> findAmbiguity(const QByteArray &pdf)
         if (root.kind != Kind::Reference)
             throw UnreadablePdf("a catalog that is no object of its own");
         const PdfValue catalog = structure.checkedObject(root.reference);
-        const bool hasSealedObjects = structure.hasSealedObjects();
-        if (catalog.kind != Kind::Dictionary && !(hasSealedObjects && catalog.isNull()))
+        if (catalog.kind != Kind::Dictionary)
             throw UnreadablePdf("no catalog");
         PartsCheck parts(structure);
         for (const char *key : {"Pages", "AcroForm", "OCProperties"})
             parts.checkFrom(catalog[key]);
-        if (!hasSealedObjects)
-            PagesCheck(structure).checkFrom(catalog["Pages"]);
+        const PagesCheck tree(structure, catalog["Pages"]);
+        checkBeginning(structure, pdf.size(), tree.pages());
         return {};
     } catch (const UnreadablePdf &problem) {
         return problem.what();

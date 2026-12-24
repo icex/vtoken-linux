@@ -110,12 +110,14 @@ class DocumentTest(SignTest):
         self.assertEqual(document["obstacle"], "ambiguous")
 
     def test_documents_with_two_indexes(self):
-        """Poppler would go by the first one until something is added to the file, such as a signature."""
+        """Programs go by the first one until something is added to the file, such as a signature. The page always
+        shows what would be signed."""
         ordinary, other = pdfs.document(), pdfs.document([Page(rotate=180)])
         server = self.open()
         looks = []
-        for pdf in (ordinary, pdfs.linearized(ordinary), pdfs.linearized(ordinary, other)):
-            self.assertIsNone(server.put_document(pdf).json["obstacle"])
+        for pdf, obstacle in ((ordinary, None), (pdfs.linearized(ordinary), None),
+                              (pdfs.linearized(ordinary, other), "ambiguous")):
+            self.assertEqual(server.put_document(pdf).json["obstacle"], obstacle)
             looks.append(server.page(0).body)
         self.assertEqual(looks, looks[:1] * 3)
 

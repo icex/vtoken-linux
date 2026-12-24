@@ -108,22 +108,27 @@ def linearized(pdf, at_start=None):
     """The document with an index at the beginning, too, for browsers that want
     to show a page before they have the rest. Programs go by it as long as the
     file has the size that it says. It can lead to another document."""
-    at_start = at_start or pdf
     head = pdf.index(b"1 0 obj")
-    bodies = [one[head:one.index(b"xref\n")] for one in dict.fromkeys((at_start, pdf))]
+    first = at_start or pdf
+    bodies = [one[head:one.index(b"xref\n")] for one in dict.fromkeys((first, pdf))]
+    page = int(re.search(rb"(\d+) 0 obj\n<< /Type /Page /", first)[1])
+    title = re.search(rb"xref\n0 \d+", pdf)[0]
 
-    def index(document, shift, start):
+    def index(document, shift, more, start):
         rows = document[document.index(b"xref\n"):document.index(b"startxref")]
-        return (re.sub(rb"\d{10}(?= \d{5} n)", lambda row: b"%010d" % (int(row[0]) + shift), rows)
-                + b"startxref\n%d\n%%%%EOF\n" % start)
+        rows = re.sub(rb"\d{10}(?= \d{5} n)", lambda row: b"%010d" % (int(row[0]) + shift), rows)
+        return rows.replace(b"/Root", more + b"/Root") + b"startxref\n%010d\n%%%%EOF\n" % start
 
-    def about(size):
-        return b"999 0 obj\n<< /Linearized 1 /L %010d /H [0 0] /O 3 /E 0 /N 1 /T 0 >>\nendobj\n" % size
+    def build(size, front, main, shifts):
+        about = (b"999 0 obj\n<< /Linearized 1 /L %010d /H [0 0] /O %d /E 0 /N %d /T %010d >>\nendobj\n"
+                 % (size, page, first.count(b"/Type /Page /"), main + len(title)))
+        parts = [pdf[:head], about, index(first, shifts[0], b"/Prev %010d " % main, front), *bodies,
+                 index(pdf, shifts[-1], b"", main if at_start else front)]
+        starts = [sum(map(len, parts[:number])) for number in range(len(parts))]
+        return b"".join(parts), starts[2], starts[-1], [start - head for start in starts[3:-1]]
 
-    first = len(about(0)) + len(index(at_start, 0, 0))
-    last = first + sum(map(len, bodies[:-1]))
-    rest = b"".join([index(at_start, first, 0), *bodies, index(pdf, last, head + first + sum(map(len, bodies)))])
-    return pdf[:head] + about(head + len(about(0)) + len(rest)) + rest
+    pdf_so_far, *places = build(0, 0, 0, [0])  # Only to see where everything will be.
+    return build(len(pdf_so_far), *places)[0]
 
 
 # In a field: room for the signature that signed() makes.

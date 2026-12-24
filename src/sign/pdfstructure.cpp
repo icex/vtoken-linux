@@ -19,6 +19,15 @@ namespace {
 constexpr qint64 HighestObjectNumber = 8'388'607; // the limit in the PDF standard
 constexpr int MostOpenStreams = 100;
 
+/// The short names are for pictures in the contents of a page, but programs also
+/// know them elsewhere.
+constexpr const char *UsualFilters[] = {
+    "ASCII85Decode", "ASCIIHexDecode", "CCITTFaxDecode", "DCTDecode",   "FlateDecode",
+    "JBIG2Decode",   "JPXDecode",      "LZWDecode",      "RunLengthDecode",
+    "A85",           "AHx",            "CCF",            "DCT",         "Fl",
+    "LZW",           "RL",
+};
+
 int toObjectNumber(qint64 number)
 {
     if (number < 0 || number > HighestObjectNumber)
@@ -210,14 +219,11 @@ PdfValue PdfStructure::readTable(PdfScanner &scanner)
     const PdfValue trailer = scanner.readValue();
     if (trailer.kind != PdfValue::Kind::Dictionary)
         throw UnreadablePdf("no trailer");
-    // Programs that do not know streams find the objects here marked as free
-    // that others find with the help of this one.
+    // What is free here can be in this stream.
     if (const PdfValue &stream = trailer["XRefStm"]; !stream.isNull()) {
-        std::erase_if(freeNumbers, [this](int number) { return m_entries[size_t(number)].kind != Entry::Unknown; });
+        const QScopedValueRollback audience(m_isForNewPrograms, true);
         ++m_sections;
         readTableStream(toPosition(stream));
-        for (const int number : freeNumbers)
-            m_entries[size_t(number)].isHidden = isUsed(number);
     }
     for (const int number : freeNumbers)
         add(number, {.kind = Entry::Free});
@@ -298,23 +304,23 @@ void PdfStructure::mention(int number)
 void PdfStructure::add(int number, const Entry &entry)
 {
     Entry &known = m_entries[size_t(number)];
-    if (known.kind != Entry::Unknown)
-        return;
-    const int section = known.section;
-    known = entry;
-    known.section = section;
+    if (known.kind == Entry::Unknown) {
+        const int section = known.section;
+        known = entry;
+        known.section = section;
+        known.audience = m_isForNewPrograms ? Entry::Undecided : Entry::Everybody;
+    } else if (known.audience == Entry::Undecided && !m_isForNewPrograms) {
+        // This is what old programs go by.
+        const bool isSame =
+            known.kind == entry.kind && known.position == entry.position && known.detail == entry.detail;
+        known.audience = isSame ? Entry::Everybody : Entry::NewPrograms;
+    }
 }
 
 bool PdfStructure::isUsed(int number) const
 {
     const Entry::Kind kind = m_entries[size_t(number)].kind;
     return kind == Entry::InFile || kind == Entry::InStream;
-}
-
-bool PdfStructure::hasSealedObjects() const
-{
-    return isEncrypted()
-        && std::ranges::any_of(m_entries, [](const Entry &entry) { return entry.kind == Entry::InStream; });
 }
 
 std::vector<PdfReference> PdfStructure::unpackedObjects() const
@@ -351,7 +357,7 @@ void PdfStructure::checkPlaces() const
 {
     for (size_t number = 0; number < m_entries.size(); ++number) {
         const Entry &entry = m_entries[number];
-        if (entry.kind == Entry::InStream && !isEncrypted())
+        if (entry.kind == Entry::InStream)
             packedObject(int(number), entry);
         if (entry.kind != Entry::InFile)
             continue;
@@ -364,19 +370,13 @@ void PdfStructure::checkPlaces() const
 
 PdfValue PdfStructure::checkedObject(PdfReference wanted) const
 {
-    const bool isKnown = size_t(wanted.number) < m_entries.size() && isUsed(wanted.number);
-    if (!isKnown || m_entries[size_t(wanted.number)].isHidden)
-        throw UnreadablePdf("a reference to an object that not all programs find");
-    if (isEncrypted() && m_entries[size_t(wanted.number)].kind == Entry::InStream)
-        return {};
     const std::optional<Object> found = find(wanted.number);
+    if (!found || m_entries[size_t(wanted.number)].audience != Entry::Everybody)
+        throw UnreadablePdf("a reference to an object that not all programs find");
     if (found->id != wanted)
         throw UnreadablePdf("a reference to another generation of an object");
-    if (found->data >= 0) {
-        streamData(*found);
-        if (!found->value["F"].isNull())
-            throw UnreadablePdf("a stream with its data in another file");
-    }
+    if (found->data >= 0)
+        checkStream(*found);
     return found->value;
 }
 
@@ -428,6 +428,25 @@ QByteArrayView PdfStructure::streamData(const Object &object) const
     scanner.expect("endstream");
     scanner.expect("endobj");
     return QByteArrayView(m_pdf).sliced(object.data, length);
+}
+
+/// Throws unless all programs find the same data in the stream.
+void PdfStructure::checkStream(const Object &object) const
+{
+    const auto isUsual = [this](const PdfValue &value) {
+        const PdfValue filter = resolve(value);
+        return std::ranges::any_of(UsualFilters, [&](const char *name) { return filter.isName(name); });
+    };
+
+    streamData(object);
+    const PdfValue filter = resolve(object.value["Filter"]);
+    const bool areUsual = filter.kind == PdfValue::Kind::Array ? std::ranges::all_of(filter.items, isUsual)
+                                                               : filter.isNull() || isUsual(filter);
+    if (!areUsual)
+        throw UnreadablePdf("a stream that not all programs can unpack");
+    // The data can be in another file. And these are short names, too.
+    if (!object.value["F"].isNull() || !object.value["DP"].isNull())
+        throw UnreadablePdf("a stream with keys that programs understand in different ways");
 }
 
 QByteArray PdfStructure::readStream(const Object &object) const

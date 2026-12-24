@@ -82,13 +82,13 @@ public:
     QByteArrayView take(qsizetype count);
     /// The end of this line, with nothing but blanks before it.
     void skipLineEnd();
+    void skipSpace();
+    void skipSpaceAndComments();
     PdfValue readValue();
 
 private:
     QByteArrayView rest() const { return m_text.sliced(m_position); }
     void moveTo(qsizetype position);
-    void skipSpace();
-    void skipSpaceAndComments();
     QByteArrayView readWord();
 
     PdfValue readValue(int depth);

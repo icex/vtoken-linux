@@ -27,9 +27,11 @@ public:
     const PdfValue &trailer() const { return m_trailer; }
     /// Where the last cross-reference section begins.
     qint64 lastSection() const { return m_lastSection; }
+
     bool isEncrypted() const { return !m_trailer["Encrypt"].isNull(); }
-    /// Whether there are objects in encrypted streams, which cannot be read here.
-    bool hasSealedObjects() const;
+
+    /// Reads the file from this position on. Throws if there is no such one.
+    PdfScanner scannerAt(qint64 position) const;
 
     /// The objects that are not packed into streams.
     std::vector<PdfReference> unpackedObjects() const;
@@ -43,7 +45,7 @@ public:
     /// some programs would look for the objects themselves, and find others.
     void checkPlaces() const;
     /// An object, or the dictionary of a stream. Throws unless all programs find
-    /// it, and find the same data in the stream. Null if the object is sealed.
+    /// it, and find the same data in the stream.
     PdfValue checkedObject(PdfReference wanted) const;
 
     /// The document with one more revision, in which the object is this value.
@@ -52,7 +54,8 @@ public:
 private:
     struct Entry {
         enum Kind : quint8 { Unknown, Free, InFile, InStream } kind = Unknown;
-        bool isHidden = false; ///< programs that do not know cross-reference streams take it for deleted
+        /// Only new programs read the streams of cross-reference tables.
+        enum Audience : quint8 { Everybody, Undecided, NewPrograms } audience = Everybody;
         int section = 0;       ///< the last one that mentions the object
         int detail = 0;        ///< the generation, or the index in the stream
         qint64 position = 0;   ///< in the file, or the number of the stream
@@ -74,10 +77,10 @@ private:
     void add(int number, const Entry &entry);
     bool isUsed(int number) const;
 
-    PdfScanner scannerAt(qint64 position) const;
     Object readObject(qint64 position) const;
     std::optional<Object> find(int number) const;
     QByteArrayView streamData(const Object &object) const;
+    void checkStream(const Object &object) const;
     QByteArray readStream(const Object &object) const;
     const ObjectStream &objectStream(int number) const;
     ObjectStream readObjectStream(int number) const;
@@ -87,6 +90,7 @@ private:
     qint64 m_lastSection = 0;
     int m_sections = 0; ///< how many have been read
     bool m_usesTableStreams = false;
+    bool m_isForNewPrograms = false; ///< what is being read right now
     PdfValue m_trailer;
     std::vector<Entry> m_entries; ///< the index is the object's number
 

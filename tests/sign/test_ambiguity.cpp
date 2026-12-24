@@ -153,6 +153,78 @@ QByteArray hybrid(std::set<int> hidden)
     return builder.pdf;
 }
 
+/// A document for the web, with an index at the beginning, too, so that the
+/// first page can be shown before the rest is there.
+QByteArray linearized()
+{
+    std::map<int, qsizetype> positions;
+    qsizetype front = 0;
+    qsizetype main = 0;
+    qsizetype size = 0;
+    const auto build = [&] {
+        Builder builder;
+        const auto addTable = [&](const QByteArray &trailer) {
+            builder.pdf += "xref\n0 9\n0000000000 65535 f \n";
+            for (int id = 1; id < 9; ++id)
+                builder.pdf += entry(positions[id]);
+            builder.pdf += "trailer\n<< /Size 9 /Root 1 0 R " + trailer + " >>\nstartxref\n" + number(front, 6)
+                + "\n%%EOF\n";
+        };
+        builder.pdf += "%\xe2\xe3\n";
+        builder.add(8, "<< /Linearized 1 /L " + number(size, 6) + " /H [0 0] /O 3 /E 0 /N 1 /T " + number(main + 8, 6) + " >>");
+        front = builder.pdf.size();
+        addTable("/Prev " + number(main, 6));
+        builder.add(1, Catalog);
+        builder.add(2, Pages);
+        builder.add(3, FirstPage);
+        builder.add(4, streamOf("0 0 9 9 re f"));
+        builder.add(5, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>");
+        builder.add(6, "<< >>");
+        builder.add(7, "<< >>");
+        main = builder.pdf.size();
+        addTable({});
+        positions = builder.positions;
+        size = builder.pdf.size();
+        return builder.pdf;
+    };
+    build(); // The first time only shows where everything will be.
+    return build();
+}
+
+/// An update for new programs: the older index stays as it is, and only a
+/// stream says that these objects are here.
+QByteArray updatedForNewPrograms(const std::map<int, QByteArray> &objects, const QByteArray &pdf = document())
+{
+    Builder builder;
+    const qsizetype before = pdf.lastIndexOf("\nxref\n") + 1;
+    builder.pdf = pdf;
+    for (const auto &[id, body] : objects)
+        builder.add(id, body);
+    const qsizetype stream = builder.pdf.size();
+    QList<std::array<qsizetype, 3>> entries;
+    for (int id = 1; id < 7; ++id) {
+        const qsizetype old = pdf.indexOf('\n' + number(id) + " 0 obj\n") + 1;
+        entries.append({1, objects.contains(id) ? builder.positions[id] : old, 0});
+    }
+    builder.pdf += "20 0 obj\n" + Builder::tableStream(1, entries, {}) + "\nendobj\n";
+    const qsizetype start = builder.pdf.size();
+    builder.pdf += "xref\n0 0\ntrailer\n<< /Size 21 /Root 1 0 R /Prev " + number(before) + " /XRefStm " + number(stream)
+        + " >>\nstartxref\n" + number(start) + "\n%%EOF\n";
+    return builder.pdf;
+}
+
+/// The page with something more in it.
+QByteArray withPart(const QByteArray &part)
+{
+    return updated(3, FirstPage.chopped(2) + part + " >>");
+}
+
+/// The page, with these keys in the dictionary of its contents.
+QByteArray withContents(const QByteArray &more)
+{
+    return updated(4, streamOf("0 0 9 9 re f", more));
+}
+
 } // namespace
 
 class TestAmbiguity : public QObject
@@ -247,19 +319,44 @@ void TestAmbiguity::ambiguous_data()
     row("an older object that comes back")
         << changed("/Size 7 /Prev", "/Size 4 /Prev", updated(3, FirstPage + ' ' + QByteArray(9, ' ')));
 
+    // Another index at the beginning, which some programs go by.
+    const QByteArray web = linearized();
+    const qsizetype front = web.indexOf("xref\n0 9");
+    const qsizetype rest = web.lastIndexOf("xref\n0 9");
+    row("an index at the beginning that the end does not know")
+        << web.chopped(QByteArrayView("000000\n%%EOF\n").size()) + number(rest, 6) + "\n%%EOF\n";
+    row("the rest of the index is elsewhere") << changed("/T " + number(rest + 8, 6), "/T " + number(front + 8, 6), web);
+    row("another first page at the beginning") << changed("/O 3", "/O 5", web);
+    row("another number of pages at the beginning") << changed("/N 1", "/N 2", web);
+
     // What the page consists of.
     row("contents that do not exist") << changed("/Contents 4 0 R /Rotate", "/Contents 9 0 R /Rotate");
     row("contents that were deleted") << changed(entry(good.indexOf("4 0 obj")), "0000000000 00001 f \n");
     row("contents without a position") << changed(entry(good.indexOf("4 0 obj")), entry(0));
     row("contents with another generation") << changed("/Contents 4 0 R /Rotate", "/Contents 4 1 R /Rotate");
     row("contents for new programs only") << hybrid({4});
+    row("other contents for new programs") << updatedForNewPrograms({{4, streamOf("0 0 1 1 re f")}});
     row("two different contents") << changed("/MediaBox [0 0 99 99]", "/Contents 5 0 R      ");
     row("a font with two names") << changed("/MediaBox [0 0 99 99]", "/X << /B 1 /#42 2 >> ");
     row("contents that are too short") << changed("/Length 12", "/Length 11");
     row("contents that are too long") << changed("/Length 12", "/Length 14");
-    row("contents in another file") << updated(4, streamOf("f", "/F (other.txt)"));
+    row("contents in another file") << withContents("/F (other.txt)");
+    row("contents that few programs can unpack") << withContents("/Filter /BrotliDecode");
+    row("contents that few programs can unpack twice") << withContents("/Filter [/FlateDecode /BrotliDecode]");
+    row("contents with a filter that is none") << withContents("/Filter (FlateDecode)");
+    row("contents that are explained twice") << withContents("/Filter /FlateDecode /DP << /Predictor 2 >>");
     row("contents without a line of their own") << changed("stream\n0 0 9 9 re f\n", "stream 0 0 9 9 re f\n");
     row("a page without end") << changed("/Rotate 0 >>\nendobj", "/Rotate 0 >>\n%ndobj");
+
+    // Nobody sees the scripts behind "AA", but that can also be a name.
+    const auto hasDamaged = [&](const char *name, const QByteArray &part) { row(name) << withPart(part); };
+    hasDamaged("a picture", "/Resources << /XObject << /AA 9 0 R >> >>");
+    hasDamaged("a font", "/Resources << /Font << /AA 9 0 R >> >>");
+    hasDamaged("a letter", "/Resources << /Font << /F << /CharProcs << /AA 9 0 R >> >> >> >>");
+    hasDamaged("an ink", "/Resources << /ColorSpace << /C [/DeviceN [/AA] 0 0 << /Colorants << /AA 9 0 R >> >>] >> >>");
+    hasDamaged("a state of a field", "/Annots [<< /AP << /N << /AA 9 0 R >> >> >>]");
+    row("a picture in a list that was seen before")
+        << updated(3, FirstPage.chopped(2) + "/X 7 0 R /Resources << /XObject 7 0 R >> >>", updated(7, "<< /AA 9 0 R >>"));
 
     // The pages.
     row("a catalog that is none") << changed(Catalog, "7" + QByteArray(Catalog.size() - 1, ' '));
@@ -297,6 +394,12 @@ void TestAmbiguity::clear_data()
     row("an update") << updated(3, FirstPage);
     row("several updates") << updated(3, FirstPage, updated(4, streamOf("f"), updated(8, "<< >>")));
     row("an update of streams") << updated(3, FirstPage, packed("2 0 3 42 "));
+    const QByteArray web = linearized();
+    row("an index at the beginning") << web;
+    row("an index at the beginning that is out of date") << updated(3, FirstPage, changed("/N 1", "/N 2", web));
+    row("filters") << withContents("/Filter [/A85 /ASCIIHexDecode /LZWDecode /Fl] /DecodeParms [null null null null]");
+    row("a filter that is somewhere else") << updated(7, "/DCTDecode", withContents("/Filter 7 0 R"));
+    row("a filter that is no filter") << updated(3, FirstPage.chopped(2) + "/V << /Filter /Adobe.PPKLite >> >>");
 
     // What programs write, although they should not.
     row("something behind the end") << good + QByteArray(5000, '\0') + "<html>";
@@ -318,6 +421,8 @@ void TestAmbiguity::clear_data()
 
     // What is wrong where nobody sees it.
     row("something old for new programs only") << hybrid({6});
+    row("something else for new programs") << updatedForNewPrograms({{6, "<< >>"}});
+    row("scripts that are damaged") << withPart("/Annots [<< /AA 9 0 R >>]");
     row("outlines that are damaged") << changed("<< /Type /Outlines /First 9 0 R", "<< /Type /Outlines (First 9 0 R");
 }
 
@@ -328,12 +433,13 @@ void TestAmbiguity::clear()
     QVERIFY2(!reason, reason.value_or("").c_str());
 }
 
-/// What is in encrypted streams cannot be examined, but the rest can.
+/// What is in encrypted streams cannot be examined, so nobody can say.
 void TestAmbiguity::encrypted()
 {
-    const QByteArray unreadable = changed("/Index [1 7]", "/Encrypt << >> /Index [1 7]", packed("7 7 7 7 7 7 "));
+    const QByteArray unreadable = packed("2 0 3 42 ");
     QVERIFY(!findAmbiguity(unreadable));
-    QVERIFY(findAmbiguity(changed("startxref\n", "startxref\n%\n", unreadable)));
+    QVERIFY(findAmbiguity(changed("/Index [1 7]", "/Encrypt << >> /Index [1 7]", unreadable)));
+    QVERIFY(findAmbiguity(changed("/Index [1 7]", "/Encrypt 9 0 R /Index [1 7]", unreadable)));
 
     const QByteArray readable = changed("/Root 1 0 R", "/Root 1 0 R /Encrypt << >>");
     QVERIFY(!findAmbiguity(readable));
