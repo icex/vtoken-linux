@@ -16,12 +16,17 @@ class Program
 {
 public:
     Program(const QString &name, const QByteArray &request)
+        : m_file(m_dir.filePath(name))
     {
-        const QString file = m_dir.filePath(name);
-        if (!QFile::copy(QStringLiteral(TEST_FAKE_PROGRAM), file))
-            qFatal("%s cannot be created", qPrintable(file));
-        m_process.start(file, {paths::socketPath()});
-        ask(request);
+        if (!QFile::copy(QStringLiteral(TEST_FAKE_PROGRAM), m_file))
+            qFatal("%s cannot be created", qPrintable(m_file));
+        start(request);
+    }
+    /// One more process of the same program.
+    Program(const Program &other, const QByteArray &request)
+        : m_file(other.m_file)
+    {
+        start(request);
     }
     ~Program()
     {
@@ -36,6 +41,8 @@ public:
         m_process.write(request);
     }
 
+    void hangUp() { m_process.kill(); }
+
     /// Of the answer to the last request, or -1 while there is none.
     int status()
     {
@@ -47,7 +54,14 @@ public:
     }
 
 private:
-    QTemporaryDir m_dir;
+    void start(const QByteArray &request)
+    {
+        m_process.start(m_file, {paths::socketPath()});
+        ask(request);
+    }
+
+    const QTemporaryDir m_dir;
+    const QString m_file;
     QProcess m_process;
     QByteArray m_answer;
 };

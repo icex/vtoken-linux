@@ -173,6 +173,23 @@ class InstanceTest(DesktopTest):
         result = self.prefix / "bin/vtoken-sign.file"
         wait_for(lambda: result.exists() and result.read_text() == f"{elsewhere}/contract nr. 5.pdf", "the PDF")
 
+    def test_other_programs_have_no_hand_in_the_popup(self):
+        """KDBusService exports the whole QApplication: its style sheet can change the text of a label, and
+        closing the popup means no."""
+        program = self.start("--background")
+        program.tell("askForCode", dbus.UInt64(1))
+        wait_for(lambda: program.windows() == ["codeWindow"], "the popup")
+        program.calls()
+        application = ("local.vtoken.vtoken", "/MainApplication")
+        for name, method, *arguments in (("QApplication", "setStyleSheet", "QLabel { qproperty-text: 'Hello' }"),
+                                         ("QApplication", "closeAllWindows"), ("QCoreApplication", "quit")):
+            with self.subTest(method):
+                with self.assertRaises(dbus.DBusException) as refusal:
+                    call(self.bus, *application, f"org.qtproject.Qt.{name}", method, *arguments)
+                self.assertEqual(refusal.exception.get_dbus_name(), "org.freedesktop.DBus.Error.UnknownObject")
+        self.assertEqual(program.windows(), ["codeWindow"])
+        self.assertEqual(program.calls(), [])
+
     def test_a_failure_to_start_is_explained(self):
         program = self.start("--background", FAKE_START_ERROR="no socket")
         message, = wait_for(program.windows, "the error message")
@@ -261,6 +278,11 @@ class NotificationTest(DesktopTest):
         self.assertEqual(self.newest(), "Token connected: The virtual token was connected automatically.")
         self.assertEqual(program.windows(), [])
 
+    def test_an_unknown_program_needs_a_sign_in(self):
+        program = self.start("--background")
+        program.tell("needSignIn", "some-signer", False, True)
+        self.assertIn("Sign-in needed: “some-signer” needs your certificate", self.newest())
+
     def test_the_program_gives_up_waiting(self):
         program = self.start("--background")
         program.tell("setPhase", "Idle", "Brave")
@@ -293,6 +315,11 @@ class NotificationTest(DesktopTest):
         program = self.start("--background")
         program.tell("setPhase", "Failed", "")
         self.assertIn("Problem with the sign-in: webSIGN cannot be reached", self.newest())
+
+    def test_the_password_store_keeps_the_session(self):
+        program = self.start("--background")
+        program.tell("keepSession")
+        self.assertIn("Problem with the sign-out: The password store", self.newest())
 
 
 if __name__ == "__main__":

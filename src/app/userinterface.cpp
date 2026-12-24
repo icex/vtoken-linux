@@ -11,6 +11,7 @@
 #include "loginwindow.h"
 #include "openpage.h"
 #include "paths.h"
+#include "programname.h"
 #include "straykeyguard.h"
 #include "tofront.h"
 #include "trayicon.h"
@@ -42,6 +43,11 @@ UserInterface::UserInterface(Agent &agent, const QString &logFile, QObject *pare
     connect(&m_agent, &Agent::loginChanged, this, &UserInterface::followLogin);
     connect(&m_agent, &Agent::signInNeeded, this, &UserInterface::callForSignIn);
     connect(&m_agent, &Agent::openUrlRequested, this, &openPage);
+    connect(&m_agent, &Agent::sessionNotRemoved, this, [this] {
+        notify(QStringLiteral("problem"), i18nc("@title of a notification", "Problem with the sign-out"),
+               i18nc("@info notification", "The password store of your desktop has not deleted your sign-in. vTOKEN "
+                                           "tries again when it starts the next time."));
+    });
 
     connect(m_loginWindow.get(), &LoginWindow::connectBrowsersRequested, this, &UserInterface::showBrowsers);
 
@@ -191,10 +197,11 @@ void UserInterface::followLogin()
     }
 }
 
-void UserInterface::callForSignIn(const QString &requester, bool mustRetry)
+void UserInterface::callForSignIn(const QString &requester, bool mustRetry, bool isFileName)
 {
+    const QString program = programName(requester, isFileName);
     if (mustRetry)
-        m_loginWindow->setTurnedAway(requester);
+        m_loginWindow->setTurnedAway(program);
     // Nothing may cover the browser in which the user is signing in just now.
     const bool isBusy = BusyOverlay::isBusy(m_agent.login().phase);
     if (isBusy && m_loginWindow->isVisible())
@@ -208,7 +215,7 @@ void UserInterface::callForSignIn(const QString &requester, bool mustRetry)
         m_signInCall->close();
     m_signInCall = notify(QStringLiteral("signInNeeded"), i18nc("@title of a notification", "Sign-in needed"),
                           i18nc("@info notification, %1 is a program",
-                                "%1 needs your certificate. Please sign in to webSIGN.", requester));
+                                "%1 needs your certificate. Please sign in to webSIGN.", program));
     KNotificationAction *open = m_signInCall->addDefaultAction(i18nc("@action:button", "Sign in"));
     connect(open, &KNotificationAction::activated, this, &UserInterface::showLoginWindow);
 }

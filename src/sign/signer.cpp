@@ -222,7 +222,7 @@ SigningProblem explain(const PopplerFailure &failure, int nssError)
     case SEC_ERROR_LIBRARY_FAILURE: // CKR_FUNCTION_CANCELED
         return SigningProblem::Cancelled;
     case SEC_ERROR_PKCS11_FUNCTION_FAILED:
-    case SEC_ERROR_UNKNOWN_PKCS11_ERROR: // CKR_TOKEN_RESOURCE_EXCEEDED: too many requests are waiting
+    case SEC_ERROR_UNKNOWN_PKCS11_ERROR: // CKR_TOKEN_RESOURCE_EXCEEDED: too many requests
         return SigningProblem::Refused;
     default:
         return SigningProblem::Internal;

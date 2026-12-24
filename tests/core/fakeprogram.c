@@ -3,9 +3,11 @@
  * A program that uses the module: sends a request from stdin to the app's socket,
  * prints what comes back, and goes on with the next request. The app tells
  * programs apart by the name of their file, so tests copy this one to "firefox"
- * or "brave". */
+ * or "brave". With one more argument it hides where its file is, as programs do that
+ * protect themselves. */
 #include <stdio.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -13,10 +15,12 @@
 int main(int argc, char *argv[])
 {
     static char buffer[1 << 16];
-    if (argc != 2) {
-        fprintf(stderr, "usage: %s SOCKET < REQUESTS > ANSWERS\n", argv[0]);
+    if (argc < 2) {
+        fprintf(stderr, "usage: %s SOCKET [hidden] < REQUESTS > ANSWERS\n", argv[0]);
         return 2;
     }
+    if (argc > 2)
+        prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
     struct sockaddr_un address = { .sun_family = AF_UNIX };
     strncpy(address.sun_path, argv[1], sizeof address.sun_path - 1);
 

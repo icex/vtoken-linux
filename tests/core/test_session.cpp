@@ -6,6 +6,8 @@
 #include "sandbox.h"
 #include "testapp.h"
 
+#include <QSignalSpy>
+
 #include <algorithm>
 #include <memory>
 #include <utility>
@@ -404,6 +406,24 @@ private Q_SLOTS:
         QTest::qWait(100);
         QCOMPARE(m_app->loginPhase(), Phase::Idle);
         QVERIFY(m_app->agent().certificates().isEmpty());
+    }
+
+    /// Only the user can do something about that, and only a sign-out promises it.
+    void theStoreKeepsTheSession()
+    {
+        startApp();
+        const QSignalSpy news(&m_app->agent(), &Agent::sessionNotRemoved);
+        QVERIFY(m_app->signIn(m_server));
+        m_keychain.isStubborn = true;
+        m_server.command("expire");
+        const ModuleClient client(request());
+        QTRY_COMPARE(m_app->loginPhase(), Phase::Idle);
+        QTest::qWait(50);
+        QCOMPARE(news.size(), 0);
+
+        QVERIFY(m_app->signIn(m_server));
+        m_app->agent().signOut();
+        QTRY_COMPARE(news.size(), 1);
     }
 
     void signOutWhileResuming()

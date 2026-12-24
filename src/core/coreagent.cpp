@@ -17,6 +17,7 @@ CoreAgent::CoreAgent(std::unique_ptr<SessionStore> store, const CoreOptions &opt
     , m_signIn(m_settings, m_webSign, m_wallet, *m_store, options)
     , m_socket(options)
     , m_queue(m_webSign, m_wallet, options)
+    , m_visitors(options)
 {
     serve(m_socket);
     connect(&m_webSign, &WebSign::sessionChanged, this, &CoreAgent::keepSession);
@@ -70,7 +71,9 @@ void CoreAgent::listenForSnaps()
 LoginState CoreAgent::login() const
 {
     LoginState state = m_signIn.state();
-    state.requester = m_queue.waitingForSignIn();
+    const Requester requester = m_queue.waitingForSignIn();
+    state.requester = requester.name;
+    state.requesterIsFileName = requester.isFileName;
     return state;
 }
 
@@ -111,7 +114,7 @@ void CoreAgent::signOut()
     m_queue.clear();
     m_signIn.end();
     m_webSign.forgetSession();
-    m_store->remove(); // even if we have not been able to look into it
+    m_store->remove([this] { Q_EMIT sessionNotRemoved(); }); // even if we have not been able to look into it
     m_settings.setClientId({});
     m_wallet.clear();
 
@@ -149,7 +152,7 @@ void CoreAgent::keepSession()
     if (m_webSign.hasAccessToken())
         m_store->save(m_webSign.session());
     else
-        m_store->remove();
+        m_store->remove({});
 }
 
 void CoreAgent::endSession()
@@ -163,18 +166,19 @@ void CoreAgent::handle(Caller *caller, quint16 type, const QByteArray &payload)
 {
     const Token &token = m_wallet.token();
     if (type == VTK_STATUS && payload.isEmpty()) {
-        m_visitors.hasAsked(ProcessId::of(caller->pid()));
+        m_visitors.hasAsked(ProcessId::of(caller->pid()), caller->snap());
         caller->answer(VTK_OK, wire::Writer().number(!token.isEmpty()).number(token.generation()).payload());
     } else if (type == VTK_LIST && payload.isEmpty()) {
-        m_visitors.hasRead(ProcessId::of(caller->pid()), token);
+        m_visitors.hasRead(ProcessId::of(caller->pid()), token, caller->snap());
         caller->answer(token.isEmpty() ? VTK_ERR_NO_TOKEN : VTK_OK, token.listing());
     } else if (const auto request = wire::parseSignRequest(payload); request && type == VTK_SIGN) {
+        if (m_queue.asksTooOften(*caller))
+            return caller->answer(VTK_ERR_BUSY);
         m_signIn.resume(); // if there was no connection the last time
         m_queue.add(caller, *request);
     } else {
-        qCWarning(lcCore, "Refused a request of process %d: type %d with %lld bytes does not make sense",
-                  int(caller->pid()), type, qlonglong(payload.size()));
-        caller->answer(VTK_ERR_PROTOCOL);
+        const QString what = QStringLiteral("type %1 with %2 bytes does not make sense").arg(type).arg(payload.size());
+        caller->refuse(qUtf8Printable(what));
     }
 }
 

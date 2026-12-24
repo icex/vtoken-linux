@@ -233,7 +233,9 @@ private Q_SLOTS:
     void noise()
     {
         rememberCertificates();
-        startApp();
+        CoreOptions options;
+        options.rateLimit = 300;
+        startApp(options);
         QRandomGenerator random(20260101);
         const QByteArray good = ModuleClient::frame(pkcs1Request(id("user"), "document.pdf"));
         for (int round = 0; round < 300; ++round) {

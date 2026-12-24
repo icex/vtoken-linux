@@ -84,6 +84,7 @@ Language=            ; en, ro, fr, sq; empty follows the desktop
 [Session]
 ClientId=            ; account GUID remembered by webSIGN's sign-in
 Kept=false           ; whether the password store has a session of ours
+Leftover=false       ; whether it may have one that has to go
 [Server]
 RootUrl=https://websign.ro
 CompatVersion=1.0.9581.20968   ; version of the original app we speak like
@@ -98,7 +99,9 @@ The interface between the core and the windows is `src/core/agent.h` and
 ### Start and exit
 
 - Single instance (`KDBusService::Unique`, D-Bus name `local.vtoken.vtoken`). A
-  second start hands its arguments to the first and exits.
+  second start hands its arguments to the first and exits. KDBusService also exports the
+  QApplication; the app takes that back at once, or every program on the session bus
+  could change the texts of the popup, or close it.
 - `vtoken`: tray icon plus the sign-in window, like the original. While a popup is
   open it is the popup that comes to the front, as it may have been minimized.
 - `vtoken --background`: tray icon only. Used for autostart and by `vtoken-sign`.
@@ -134,7 +137,11 @@ the session is over, with no hint why.
 - Issuers: follow the AIA `caIssuers` URL (http or https, at most 3 redirects,
   64 KiB, 10 s), up to 4 levels, stop before the self-signed root. Accept a
   certificate only if it verifies the signature of the one below it. Failing to
-  get an issuer is not an error.
+  get an issuer is not an error. The address, usually with plain http, comes from the
+  certificate, so somebody in the network can answer with a forged issuer that has the
+  name and the public key of the real one: nobody trusts it because it is on the token,
+  but logins may fail until the user signs out and in again. A check against the roots
+  that the system trusts would lock people out if theirs is missing there.
 
 ### Sign-in
 
@@ -164,6 +171,11 @@ webSIGN refuses it.
   the store is left alone, because opening it may ask the user for a password. It
   is also left alone until the next start if it says no. Nothing takes its place:
   without a password store the session ends with the app.
+- **Nothing stays behind.** Signing out removes the session from the password store. If
+  the store is not there just then, or does not take the next session and still has the
+  one before, `Leftover` says so. Such a session is never used again. The next start
+  removes it, before anything else happens with the store, and after a sign-out a
+  notification tells the user.
 - KWallet 6.24, which Kubuntu 26.04 has, sometimes hands out nothing and calls that a
   success, because its two halves have not agreed on a key (3 of 400 starts of
   `kwalletd6`; not in 6.33). The app writes that to the log, and the user has to
@@ -182,7 +194,12 @@ webSIGN refuses it.
 
 ### Signing
 
-One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
+One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`). A program that has
+asked 12 times within a minute and got no signature gets `VTK_ERR_BUSY` as well until the
+minute is over, before anything is shown or sent to webSIGN: each request may cost the
+user an SMS, and brings a window to the front. The log says so once. A signature or a
+sign-in ends that at once, because Firefox may have asked eleven times by itself while
+nobody was signed in.
 
 1. Validate: known key id; for PKCS#1 v1.5 a well-formed DigestInfo for SHA-1,
    256, 384 or 512; for PSS a hash of the right length, and mgf hash equal to
@@ -223,17 +240,19 @@ One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
 - The popup gives up 5 minutes after the code prompt appeared; "Resend" starts
   the 5 minutes again. The program gets `VTK_ERR_FAILED`.
 - If the program hangs up, the popup closes.
-- After the user refuses a request, all other requests of the same process that
-  wait are refused too. Those of a browser are also refused for the next 3
-  seconds, because it tries again by itself, and that would bring the popup
-  straight back. The signing page asks only when the user presses the button.
+- After the user refuses a request, all other requests of the same program that
+  wait are refused too, whichever of its processes they come from. Those of a
+  browser are also refused for the next 3 seconds, because it tries again by
+  itself, and that would bring the popup straight back. The signing page asks
+  only when the user presses the button. All that comes from a browser from Snap
+  counts as one program.
 - On failure the program is told immediately; the popup stays in phase `Failed`
   with the reason until dismissed or replaced by the next request.
 
 **Firefox** runs C_Sign on the thread that does all its networking. If the
 sign-in page then opens in that same Firefox, neither can finish. So when a
-Firefox-family process (`firefox*`, `librewolf`, `waterfox`, `zen*`,
-`floorp`, `thunderbird*`) needs a sign-in first, it is answered
+Firefox-family process (`firefox`, `librewolf`, `waterfox`, `zen`,
+`floorp`, `thunderbird`) needs a sign-in first, it is answered
 `VTK_ERR_LOGIN_REQUIRED` at once and `signInNeeded(…, mustRetry = true)` is
 emitted.
 
@@ -263,8 +282,11 @@ What browsers do when there is no signature (measured with the simulator in
 
 From `SO_PEERCRED`: pid → `/proc/<pid>/exe` → a friendly name and icon (Brave,
 Chromium, Google Chrome, Firefox, Vivaldi, Microsoft Edge, Opera, Thunderbird,
-LibreOffice, Okular), else the file name. `vtoken-sign` sends the document's name. Names
-are for display: control and bidirectional characters are removed and long names
+LibreOffice, Okular), also if the name of the file goes on after a `-` or `.`, as in
+`firefox-esr` or `soffice.bin`. Of any other program the user sees the name of its file, in
+quotation marks, or it could read like a sentence of the app. `vtoken-sign` sends the
+document's name; from any other program that is ignored, because it could say anything.
+Names are for display: control and bidirectional characters are removed and long names
 shortened. This informs the user; it is not an access check.
 
 Only for browsers from Snap it is certain. Each has a socket of its own, which nobody
@@ -288,7 +310,9 @@ far the browser has come:
 These lines come with the first `VTK_STATUS` and the first `VTK_LIST` of a
 process, and with the next `VTK_LIST` when the generation has changed. The others
 get no line, because browsers ask all the time. A process is a pid and a start
-time, since Linux uses pids again; the app forgets those that have ended.
+time, since Linux uses pids again; the app forgets those that have ended. And no program
+gets more than about a dozen lines a minute, or by starting again and again it could push
+everything else out of the log. The same goes for requests that make no sense.
 
 ## User interface
 
@@ -761,12 +785,15 @@ over, those must not become their way out:
 
 ## Security rules
 
-- Tokens, device code and 2FA codes: never logged, never on a command line, wiped
-  from memory when no longer needed. The access token and the refresh token are also
-  in the password store of the desktop, encrypted, and nowhere else. Whoever gets
-  hold of them counts as signed in, but every signature still takes a code. Core
-  dumps are disabled: `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump`
-  from getting one.
+- Tokens, device code and 2FA codes: never logged, never on a command line. The copies
+  that the app keeps, and the body of a request that has been sent, are overwritten when
+  they are no longer needed. What Qt and OpenSSL copy on the way stays in memory for a
+  while: the text of the input field, the JSON around a code, the buffers of a connection.
+  A 2FA code is worthless once it has been used. The access token and the refresh token
+  are also in the password store of the desktop, encrypted, and nowhere else. Whoever gets
+  hold of them counts as signed in, but every signature still takes a code. Core dumps are
+  disabled: `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump` from getting
+  one.
 - The log has methods, paths, status codes, timing, error texts from the server,
   the programs that use the module and our decisions. Tokens, codes, account ids
   and certificate contents are left out; personal names appear in the UI, not in
@@ -835,7 +862,7 @@ their `objectName`:
 | Window | Names |
 |---|---|
 | sign-in, `loginWindow` | `languageBox`, `signInButton`, `signInProblem`, `userCode`, `openPageAgainButton`, `cancelSignInButton`, `signOutButton`, `manualLink`, `panelText`, `panelButton` |
-| popup, `codeWindow` | `requesterText`, `certificateText`, `waitingText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `refuseButton`, `standstillText`, `lateText`; in phase `Failed` `failureText`, `closeButton` |
+| popup, `codeWindow` | `requesterIcon`, `requesterText`, `certificateText`, `waitingText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `refuseButton`, `standstillText`, `lateText`; in phase `Failed` `failureText`, `closeButton` |
 | `browsersDialog` | `connect:<target id>`, `disconnect:<target id>`, `sandboxedText`, `browsersProblem`, `closeButton` |
 | `aboutWindow` | `unofficialText`, `licenseText`, `logLink` |
 | question at exit | `exitQuestion` |

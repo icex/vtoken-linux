@@ -5,10 +5,12 @@
 
 namespace vtoken {
 
-Caller::Caller(int descriptor, pid_t pid, const snaps::Snap *snap, CoreOptions::Duration patience, QObject *parent)
+Caller::Caller(int descriptor, pid_t pid, const snaps::Snap *snap, CoreOptions::Duration patience,
+               RateLimit &complaints, QObject *parent)
     : QObject(parent)
     , m_pid(pid)
     , m_snap(snap)
+    , m_complaints(complaints)
 {
     m_patience.setSingleShot(true);
     m_patience.setInterval(patience);
@@ -24,11 +26,6 @@ Caller::Caller(int descriptor, pid_t pid, const snaps::Snap *snap, CoreOptions::
     connect(&m_socket, &QLocalSocket::disconnected, this, &Caller::leave);
     m_socket.setReadBufferSize(VTK_HEADER_SIZE + VTK_MAX_PAYLOAD + 1); // enough to notice that it is too much
     m_socket.setSocketDescriptor(descriptor);
-}
-
-Requester Caller::requester() const
-{
-    return m_snap ? describeProgram(QLatin1StringView(m_snap->package)) : identifyRequester(m_pid);
 }
 
 void Caller::read()
@@ -55,10 +52,14 @@ void Caller::read()
     Q_EMIT requested(m_header->type, payload);
 }
 
-/// Answers what is not even a request.
 void Caller::refuse(const char *reason)
 {
-    qCWarning(lcCore, "Refused a request of process %d: %s", int(m_pid), reason);
+    // A browser that still has the module of another version asks like this all the time.
+    const int excess = m_complaints.excess(program());
+    if (excess <= 1) {
+        qCWarning(lcCore, "Refused a request of process %d: %s", int(m_pid),
+                  excess == 0 ? reason : "one of too many, so the next ones get no line for up to a minute");
+    }
     if (m_phase == Phase::Waiting)
         Q_EMIT hungUp();
     answer(VTK_ERR_PROTOCOL);

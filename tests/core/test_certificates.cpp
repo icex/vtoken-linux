@@ -13,6 +13,7 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
+#include <openssl/ui.h>
 #include <openssl/x509v3.h>
 
 #include <algorithm>
@@ -80,10 +81,16 @@ public:
     QByteArrayList requested;
 };
 
-QByteArray toPem(const X509Certificate &certificate)
+/// With a cipher it takes a password to read it.
+QByteArray toPem(const X509Certificate &certificate, const EVP_CIPHER *cipher = nullptr)
 {
     const std::unique_ptr<BIO, decltype(&BIO_free)> output(BIO_new(BIO_s_mem()), BIO_free);
-    PEM_write_bio_X509(output.get(), certificate.x509.get());
+    const auto encode = [](const void *x509, unsigned char **der) {
+        return i2d_X509(static_cast<const X509 *>(x509), der);
+    };
+    const auto *password = reinterpret_cast<const unsigned char *>("password");
+    PEM_ASN1_write_bio(encode, PEM_STRING_X509, output.get(), certificate.x509.get(), cipher, password, 8, nullptr,
+                       nullptr);
     char *text = nullptr;
     const long size = BIO_get_mem_data(output.get(), &text);
     return QByteArray(text, size);
@@ -293,6 +300,26 @@ private Q_SLOTS:
         QVERIFY(!issuedBy(m_key.get()).isIssuedBy(authority("Test CA"))); // the right name with the wrong key
         QVERIFY(!issuedBy(m_otherKey.get()).isIssuedBy(authority("Another CA")));
         QVERIFY(authority("Test CA").isSelfIssued());
+    }
+
+    /// OpenSSL would ask for the password on the terminal, and the app would stand still until
+    /// somebody answers. Here something else takes the place of the terminal.
+    void encryptedPem()
+    {
+        static bool isAsked = false;
+        const std::unique_ptr<UI_METHOD, decltype(&UI_destroy_method)> terminal(UI_create_method("terminal"),
+                                                                               UI_destroy_method);
+        UI_method_set_opener(terminal.get(), [](UI *) {
+            isAsked = true;
+            return 0;
+        });
+        const UI_METHOD *usual = UI_get_default_method();
+        UI_set_default_method(terminal.get());
+        const X509Certificate x509 = certificate({});
+        QVERIFY(X509Certificate::parse(toPem(x509)));
+        QVERIFY(!X509Certificate::parse(toPem(x509, EVP_aes_128_cbc())));
+        UI_set_default_method(usual);
+        QVERIFY(!isAsked);
     }
 
     // --- asking the CA ---------------------------------------------------------

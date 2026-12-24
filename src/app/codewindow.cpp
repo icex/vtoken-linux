@@ -5,6 +5,7 @@
 #include "codefield.h"
 #include "contentsize.h"
 #include "countdown.h"
+#include "programname.h"
 #include "straykeyguard.h"
 #include "tofront.h"
 #include "widgets.h"
@@ -57,11 +58,16 @@ QString breakable(const QString &text)
     return words.join(QLatin1Char(' '));
 }
 
+QString requesterName(const CodePrompt &prompt)
+{
+    return prompt.requester.isEmpty()
+        ? i18nc("@info stands for the name of a program that could not be found out", "A program")
+        : programName(prompt.requester, prompt.requesterIsFileName);
+}
+
 QString requestText(const CodePrompt &prompt)
 {
-    const QString program = prompt.requester.isEmpty()
-        ? i18nc("@info stands for the name of a program that could not be found out", "A program")
-        : prompt.requester;
+    const QString program = requesterName(prompt);
     if (!prompt.document.isEmpty())
         return i18nc("@info %1 is a program, %2 a file name", "%1 asks you to sign “%2”.", program, prompt.document);
     if (prompt.requesterIsBrowser)
@@ -100,7 +106,7 @@ QString standstillText(const CodePrompt &prompt)
     if (!prompt.requesterStandsStill)
         return {};
     const QString text = i18nc("@info %1 is a browser", "%1 stands still until you enter the code or refuse.",
-                               prompt.requester);
+                               requesterName(prompt));
     if (prompt.method != CodePrompt::Method::Email)
         return text;
     return text + QLatin1Char(' ') + i18nc("@info", "Read the e-mail on your phone or in another program.");
@@ -152,7 +158,8 @@ QString retryText(const CodePrompt &prompt)
     if (prompt.problem == Problem::NoCertificate || prompt.problem == Problem::UpdateRequired)
         return {};
     if (prompt.requesterIsBrowser && prompt.document.isEmpty())
-        return i18nc("@info %1 is a browser", "To try again, go back to %1 and reload the page.", prompt.requester);
+        return i18nc("@info %1 is a browser", "To try again, go back to %1 and reload the page.",
+                     requesterName(prompt));
     return i18nc("@info", "To try again, repeat the last step in the program that asked.");
 }
 
@@ -220,6 +227,7 @@ CodeWindow::CodeWindow(Agent &agent, QWidget *parent)
 QWidget *CodeWindow::createHeader()
 {
     m_requesterIcon = new IconView(32);
+    m_requesterIcon->setObjectName(QStringLiteral("requesterIcon"));
     m_requesterText = new QLabel;
     m_requesterText->setObjectName(QStringLiteral("requesterText"));
     setTextSize(m_requesterText, 15, QFont::Medium);
@@ -413,7 +421,7 @@ void CodeWindow::updateTexts()
 
     m_requesterIcon->setIcon(QIcon::fromTheme(m_prompt.requesterIcon,
                                               QIcon::fromTheme(QStringLiteral("application-x-executable"))));
-    m_requesterIcon->setAccessibleName(m_prompt.requester);
+    m_requesterIcon->setAccessibleName(requesterName(m_prompt));
     m_requesterText->setText(breakable(requestText(m_prompt)));
     m_certificateText->setText(breakable(i18nc("@info %1 is the name of a certificate, usually that of a person",
                                                "Certificate: %1", m_prompt.certificate)));

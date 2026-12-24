@@ -22,6 +22,7 @@ SigningQueue::SigningQueue(WebSign &webSign, const Wallet &wallet, const CoreOpt
     : m_webSign(webSign)
     , m_wallet(wallet)
     , m_options(options)
+    , m_rateLimit(options)
 {
     m_signInPatience.setSingleShot(true);
     m_signInPatience.setInterval(options.signInWait);
@@ -36,12 +37,24 @@ SigningQueue::~SigningQueue()
     answerAll(VTK_ERR_CANCELLED, "vTOKEN exits");
 }
 
+bool SigningQueue::asksTooOften(const Caller &caller)
+{
+    // Whether the user refuses or the program hangs up: webSIGN may have sent a code by
+    // SMS, and a window has come to the front.
+    const int excess = m_rateLimit.excess(caller.program());
+    if (excess == 1) // and not each time, or the log would soon have nothing else
+        qCWarning(lcCore, "%s, process %d: asks too often, so its requests are refused for up to a minute",
+                  qUtf8Printable(caller.requester().name), int(caller.pid()));
+    return excess > 0;
+}
+
 void SigningQueue::add(Caller *caller, const wire::SignRequest &content)
 {
     const Request request = {.number = ++m_lastNumber,
                              .caller = caller,
                              .content = content,
                              .requester = caller->requester(),
+                             .program = caller->program(),
                              .arrivedAt = QDateTime::currentDateTimeUtc()};
     qCInfo(lcCore,
            "Request %llu by %s, process %d: certificate %s, mechanism %u, hash %u, MGF hash %u, salt %u, %lld bytes",
@@ -56,7 +69,7 @@ void SigningQueue::add(Caller *caller, const wire::SignRequest &content)
         return answer(request, VTK_ERR_UNKNOWN_KEY, "there is no such certificate");
     if (!isSignable(content, key->certificate))
         return answer(request, VTK_ERR_BAD_DATA, "this cannot be signed");
-    if (!m_refused.value(caller->pid()).hasExpired())
+    if (!m_refused.value(request.program).hasExpired())
         return answer(request, VTK_ERR_CANCELLED, "the user has just refused this program");
     if (m_requests.size() > maxWaiting)
         return answer(request, VTK_ERR_BUSY, "too many are waiting");
@@ -78,9 +91,9 @@ std::optional<CodePrompt> SigningQueue::prompt() const
     return prompt;
 }
 
-QString SigningQueue::waitingForSignIn() const
+Requester SigningQueue::waitingForSignIn() const
 {
-    return m_session != Session::None || m_requests.isEmpty() ? QString() : m_requests.first().requester.name;
+    return m_session != Session::None || m_requests.isEmpty() ? Requester() : m_requests.first().requester;
 }
 
 // --- the popup --------------------------------------------------------------
@@ -115,11 +128,11 @@ void SigningQueue::cancelPrompt(quint64 promptId)
 /// user tells them to.
 void SigningQueue::refuseProgram(const Request &request)
 {
-    const pid_t pid = request.caller->pid();
+    const QString program = request.program;
     m_refused.removeIf([](const auto &entry) { return entry.value().hasExpired(); });
     if (request.requester.isBrowser)
-        m_refused.insert(pid, QDeadlineTimer(m_options.refusalEcho));
-    answerIf([pid](const Request &other) { return other.caller->pid() == pid; }, VTK_ERR_CANCELLED,
+        m_refused.insert(program, QDeadlineTimer(m_options.refusalEcho));
+    answerIf([&program](const Request &other) { return other.program == program; }, VTK_ERR_CANCELLED,
              "refused by the user");
 }
 
@@ -145,10 +158,12 @@ void SigningQueue::startJob(const Request &request, const Token::Entry &key)
     CodePrompt prompt;
     prompt.id = ++m_lastPromptId;
     prompt.requester = request.requester.name;
+    prompt.requesterIsFileName = request.requester.isFileName;
     prompt.requesterIcon = request.requester.icon;
     prompt.requesterIsBrowser = request.requester.isBrowser;
     prompt.requesterStandsStill = request.requester.isFirefoxFamily;
-    prompt.document = displayText(request.content.document);
+    if (request.requester.isSigningPage)
+        prompt.document = displayText(request.content.document);
     prompt.certificate = key.label;
     prompt.startedAt = request.arrivedAt;
 
@@ -172,6 +187,7 @@ void SigningQueue::deliver(const QByteArray &signature)
 {
     const std::unique_ptr<SignatureJob> job = std::move(m_job);
     const Request request = m_requests.takeFirst();
+    m_rateLimit.reset(request.program);
     answer(request, VTK_OK, "signed", wire::Writer().blob(signature).payload());
     Q_EMIT delivered(job->prompt().requester, job->prompt().document);
     Q_EMIT promptChanged();
@@ -216,6 +232,7 @@ void SigningQueue::beginSession()
 {
     m_session = Session::Open;
     m_sessionWorked = false;
+    m_rateLimit.resetAll(); // Firefox has probably tried ten times before the user was done
     m_signInPatience.stop();
     Q_EMIT waitingForSignInChanged();
     serveNext();
@@ -248,14 +265,14 @@ void SigningQueue::waitForSignIn(const Request &request)
     if (request.requester.isFirefoxFamily) {
         // While it waits it cannot show the page on which the user signs in.
         answer(request, VTK_ERR_LOGIN_REQUIRED, "the user has to sign in first");
-        Q_EMIT signInNeeded(request.requester.name, true);
+        Q_EMIT signInNeeded(request.requester.name, true, request.requester.isFileName);
         return;
     }
     qCInfo(lcCore, "Request %llu: waits for a sign-in", request.number);
     m_requests.append(request);
     m_signInPatience.start();
     Q_EMIT waitingForSignInChanged();
-    Q_EMIT signInNeeded(request.requester.name, false);
+    Q_EMIT signInNeeded(request.requester.name, false, request.requester.isFileName);
 }
 
 void SigningQueue::refuseSignIn()

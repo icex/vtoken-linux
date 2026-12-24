@@ -21,6 +21,12 @@ Job *createJob()
 
 } // namespace
 
+KeychainStore::KeychainStore()
+{
+    if (m_settings.isSessionLeftOver())
+        KeychainStore::remove({});
+}
+
 bool KeychainStore::isEmpty() const
 {
     return m_isUnreadable || !m_settings.isSessionKept();
@@ -48,29 +54,44 @@ void KeychainStore::save(const Secret &session)
 {
     if (m_isUnwritable)
         return;
+    const bool mayHaveOne = m_settings.isSessionKept() || m_settings.isSessionLeftOver();
     m_settings.setSessionKept(true);
+    const int number = ++m_lastJob;
     auto *job = createJob<QKeychain::WritePasswordJob>();
     job->setBinaryData(detached(session.bytes())); // the job takes longer than a Secret lives
-    QObject::connect(job, &QKeychain::Job::finished, &m_context, [this, job] {
-        if (job->error() == QKeychain::NoError)
+    QObject::connect(job, &QKeychain::Job::finished, &m_context, [this, job, number, mayHaveOne] {
+        const bool isKept = job->error() == QKeychain::NoError;
+        if (!isKept) {
+            qCWarning(lcCore, "The session will end with vTOKEN, because the password store does not keep it: %s",
+                      qUtf8Printable(job->errorString()));
+            m_isUnwritable = true;
+        }
+        if (number != m_lastJob)
             return;
-        qCWarning(lcCore, "The session will end with vTOKEN, because the password store does not keep it: %s",
-                  qUtf8Printable(job->errorString()));
-        m_isUnwritable = true;
-        m_settings.setSessionKept(false);
+        m_settings.setSessionLeftOver(!isKept && mayHaveOne);
+        m_settings.setSessionKept(isKept);
     });
     job->start();
 }
 
-void KeychainStore::remove()
+void KeychainStore::remove(const std::function<void()> &failed)
 {
-    if (!m_settings.isSessionKept())
+    if (!m_settings.isSessionKept() && !m_settings.isSessionLeftOver())
         return;
+    // Now, because the app may be about to exit, or the store may not be there.
+    m_settings.setSessionLeftOver(true);
     m_settings.setSessionKept(false);
+    const int number = ++m_lastJob;
     auto *job = createJob<QKeychain::DeletePasswordJob>();
-    QObject::connect(job, &QKeychain::Job::finished, &m_context, [this, job] {
-        if (job->error() != QKeychain::NoError && job->error() != QKeychain::EntryNotFound)
-            qCWarning(lcCore, "The password store still has the old session: %s", qUtf8Printable(job->errorString()));
+    QObject::connect(job, &QKeychain::Job::finished, &m_context, [this, job, number, failed] {
+        if (job->error() != QKeychain::NoError && job->error() != QKeychain::EntryNotFound) {
+            qCWarning(lcCore, "The password store still has the old session, so the next start has to remove it: %s",
+                      qUtf8Printable(job->errorString()));
+            if (failed)
+                failed();
+        } else if (number == m_lastJob) {
+            m_settings.setSessionLeftOver(false);
+        }
     });
     job->start();
 }

@@ -16,6 +16,7 @@
 #include <KMessageBox>
 
 #include <QApplication>
+#include <QDBusConnection>
 #include <QStyleHints>
 
 #include <memory>
@@ -50,6 +51,9 @@ int main(int argc, char *argv[])
 
     const vtoken::Command command = vtoken::readOwnCommandLine();
     const KDBusService service(KDBusService::Unique); // a second start hands over its arguments and ends here
+    // It exports the QApplication as well, with all its slots. Through its style sheet every
+    // program on the bus could change what the popup says, or close the popup.
+    QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/MainApplication"));
 
     const std::unique_ptr<vtoken::Agent> agent(vtoken::createAgent());
     QString reason;

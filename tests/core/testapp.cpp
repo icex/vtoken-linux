@@ -33,13 +33,20 @@ public:
         ++m_keychain.saves;
     }
 
-    void remove() override { m_keychain.session.clear(); }
+    void remove(const std::function<void()> &failed) override
+    {
+        if (!m_keychain.isStubborn)
+            m_keychain.session.clear();
+        else if (failed)
+            QTimer::singleShot(1, &m_context, failed);
+    }
 
 private:
     /// A Secret overwrites what it was made of.
     static Secret copy(const QByteArray &bytes) { return Secret(QByteArray(bytes.constData(), bytes.size())); }
 
     FakeKeychain &m_keychain;
+    QObject m_context;
 };
 
 } // namespace

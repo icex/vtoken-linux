@@ -9,7 +9,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
-#include <QScopeGuard>
+#include <QSignalSpy>
 
 #include <memory>
 #include <utility>
@@ -29,24 +29,40 @@ private:
     QByteArray m_key;
 
     /// With certificates from an earlier sign-in, but without a session.
-    void startApp(const CoreOptions &options = TestApp::quickOptions())
+    void startApp(const CoreOptions &options = TestApp::quickOptions(), FakeKeychain *keychain = nullptr)
     {
+        m_app.reset();
         const QByteArray certificate = Sandbox::read(m_server.pki("user.der")).toBase64();
         Sandbox::write(Sandbox::data() + u"/vtoken/certificates.json"_s,
                        R"({"certificates":[")" + certificate + R"("]})");
-        m_app = std::make_unique<TestApp>(options);
+        m_app = std::make_unique<TestApp>(options, keychain);
         QString error;
         QVERIFY2(m_app->agent().start(&error), qPrintable(error));
         QCOMPARE(m_app->agent().certificates().size(), 1);
     }
 
-    void startAndSignIn(const CoreOptions &options = TestApp::quickOptions())
+    void startAndSignIn(const CoreOptions &options = TestApp::quickOptions(), FakeKeychain *keychain = nullptr)
     {
-        startApp(options);
+        startApp(options, keychain);
         QVERIFY(m_app->signIn(m_server));
     }
 
     ModuleClient::SignRequest request(const char *document = "") const { return pkcs1Request(m_key, document); }
+
+    bool isWaitedForASignIn() const { return !m_app->agent().login().requester.isEmpty(); }
+
+    static QString snapFolder() { return QDir::homePath() + u"/snap"_s; }
+    /// As if there were browsers from Snap on this computer. For before the start of the app.
+    static void useSnap() { QVERIFY(QDir().mkdir(snapFolder())); }
+    /// A program that a browser from Snap has started. It finds the app through the socket of that browser.
+    std::unique_ptr<Program> programInSnap(const char *snap, const QString &name) const
+    {
+        const QByteArray runtime = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime + "/snap." + snap);
+        auto program = std::make_unique<Program>(name, ModuleClient::frame(request("contract.pdf")));
+        qputenv("XDG_RUNTIME_DIR", runtime);
+        return program;
+    }
 
 private Q_SLOTS:
     void init()
@@ -61,6 +77,7 @@ private Q_SLOTS:
     void cleanup()
     {
         m_app.reset();
+        QDir().rmdir(snapFolder());
         QCOMPARE(m_server.violations(), QStringList());
     }
 
@@ -69,17 +86,18 @@ private Q_SLOTS:
     void oneAfterTheOther()
     {
         startAndSignIn();
-        const char *documents[] = {"first", "second", "third"};
-        std::vector<std::unique_ptr<ModuleClient>> clients;
-        for (const char *document : documents)
-            clients.push_back(std::make_unique<ModuleClient>(request(document)));
-        QTRY_COMPARE(m_app->prompt().waiting, 2);
+        const QStringList names = {u"first"_s, u"second"_s, u"third"_s};
+        std::vector<std::unique_ptr<Program>> programs;
         for (int i = 0; i < 3; ++i) {
-            QTRY_VERIFY(m_app->asksForCode() && m_app->prompt().document == QLatin1StringView(documents[i]));
+            programs.push_back(std::make_unique<Program>(names.at(i), ModuleClient::frame(request())));
+            QTRY_VERIFY(m_app->agent().prompt() && m_app->prompt().waiting == i);
+        }
+        for (int i = 0; i < 3; ++i) {
+            QTRY_VERIFY(m_app->asksForCode() && m_app->prompt().requester == names.at(i));
             QCOMPARE(m_app->prompt().waiting, 2 - i);
-            QCOMPARE(clients.at(size_t(i))->status(), -1);
+            QCOMPARE(programs.at(size_t(i))->status(), -1);
             m_app->enter("123456");
-            QTRY_COMPARE(clients.at(size_t(i))->status(), int(VTK_OK));
+            QTRY_COMPARE(programs.at(size_t(i))->status(), int(VTK_OK));
         }
         QVERIFY(!m_app->agent().prompt());
         QCOMPARE(m_server.count("signatures"), 3);
@@ -108,25 +126,26 @@ private Q_SLOTS:
     {
         startAndSignIn();
         m_server.configure({{u"fail_once"_s, QJsonObject{{u"sign"_s, 500}}}});
-        ModuleClient first(request("first"));
+        Program first(u"first"_s, ModuleClient::frame(request()));
         QTRY_COMPARE(first.status(), int(VTK_ERR_FAILED));
         QCOMPARE(m_app->prompt().phase, Phase::Failed);
-        QCOMPARE(m_app->prompt().document, u"first"_s);
+        QCOMPARE(m_app->prompt().requester, u"first"_s);
 
-        ModuleClient second(request("second"));
+        Program second(u"second"_s, ModuleClient::frame(request()));
         QTRY_VERIFY(m_app->asksForCode());
-        QCOMPARE(m_app->prompt().document, u"second"_s);
+        QCOMPARE(m_app->prompt().requester, u"second"_s);
     }
 
     void failureDoesNotStopTheOthers()
     {
         startAndSignIn();
         m_server.configure({{u"fail_once"_s, QJsonObject{{u"CreateSession"_s, 500}}}});
-        ModuleClient first(request("first"));
-        ModuleClient second(request("second"));
+        ModuleClient first(request());
+        ModuleClient second(request());
         QTRY_COMPARE(first.status(), int(VTK_ERR_FAILED));
         QTRY_VERIFY(m_app->asksForCode());
-        QCOMPARE(m_app->prompt().document, u"second"_s);
+        m_app->enter("123456");
+        QTRY_COMPARE(second.status(), int(VTK_OK));
     }
 
     // --- hanging up ----------------------------------------------------------
@@ -148,8 +167,8 @@ private Q_SLOTS:
         QFETCH(const Phase, phase);
         startAndSignIn();
         m_server.configure({{u"delay_ms"_s, QJsonObject{{slowCall, 300}}}});
-        ModuleClient client(request("first"));
-        ModuleClient next(request("second"));
+        ModuleClient client(request());
+        ModuleClient next(request());
         if (phase == Phase::Checking) {
             QTRY_VERIFY(m_app->asksForCode());
             m_app->enter("123456");
@@ -157,8 +176,7 @@ private Q_SLOTS:
         QTRY_VERIFY(m_app->prompt().phase == phase && m_server.count(begun) > 0);
         const quint64 id = m_app->prompt().id;
         client.hangUp();
-        QTRY_VERIFY(m_app->prompt().id != id);
-        QCOMPARE(m_app->prompt().document, u"second"_s);
+        QTRY_COMPARE(m_app->prompt().id, id + 1);
         QVERIFY(m_app->deliveries.isEmpty());
         QTRY_VERIFY(m_app->asksForCode());
         m_app->enter("123456");
@@ -168,16 +186,18 @@ private Q_SLOTS:
     void hangingUpInTheQueue()
     {
         startAndSignIn();
-        ModuleClient first(request("first"));
-        ModuleClient second(request("second"));
-        ModuleClient third(request("third"));
+        ModuleClient first(request());
+        ModuleClient second(request());
+        ModuleClient third(request());
         QTRY_VERIFY(m_app->asksForCode() && m_app->prompt().waiting == 2);
         second.hangUp();
         QTRY_COMPARE(m_app->prompt().waiting, 1);
-        QCOMPARE(m_app->prompt().document, u"first"_s);
-        m_app->enter("123456");
-        QTRY_VERIFY(m_app->asksForCode());
-        QCOMPARE(m_app->prompt().document, u"third"_s);
+        for (ModuleClient *client : {&first, &third}) {
+            QTRY_VERIFY(m_app->asksForCode());
+            QCOMPARE(client->status(), -1);
+            m_app->enter("123456");
+            QTRY_COMPARE(client->status(), int(VTK_OK));
+        }
     }
 
     void hangingUpWhileWaitingForASignIn()
@@ -213,14 +233,14 @@ private Q_SLOTS:
         ModuleClient client(request());
         ModuleClient queued(request());
         QTRY_COMPARE(m_app->prompt().waiting, 1);
-        Program other(u"brave"_s, ModuleClient::frame(request("other")));
+        Program other(u"brave"_s, ModuleClient::frame(request()));
         QTRY_COMPARE(m_app->prompt().waiting, 2);
         m_app->agent().cancelPrompt(m_app->prompt().id);
         QTRY_COMPARE(client.status(), int(VTK_ERR_CANCELLED));
         QTRY_COMPARE(queued.status(), int(VTK_ERR_CANCELLED));
 
         // Another program is another matter.
-        QCOMPARE(m_app->prompt().document, u"other"_s);
+        QCOMPARE(m_app->prompt().requester, u"Brave"_s);
         QTRY_VERIFY(m_app->asksForCode());
         m_app->enter("123456");
         QTRY_COMPARE(other.status(), int(VTK_OK));
@@ -246,6 +266,50 @@ private Q_SLOTS:
         brave.ask(ModuleClient::frame(request()));
         QTRY_VERIFY(m_app->asksForCode());
         QCOMPARE(brave.status(), -1);
+    }
+
+    /// "Refuse" is meant for the program, so it does not get around that with a new process.
+    void refusalOfAllProcesses()
+    {
+        CoreOptions options = TestApp::quickOptions();
+        options.refusalEcho = std::chrono::milliseconds(1500);
+        startAndSignIn(options);
+        const QByteArray sign = ModuleClient::frame(request());
+        Program brave(u"brave"_s, sign);
+        QTRY_VERIFY(m_app->agent().prompt());
+        Program queued(brave, sign);
+        QTRY_COMPARE(m_app->prompt().waiting, 1);
+        m_app->agent().cancelPrompt(m_app->prompt().id);
+        QTRY_COMPARE(brave.status(), int(VTK_ERR_CANCELLED));
+        QTRY_COMPARE(queued.status(), int(VTK_ERR_CANCELLED));
+
+        Program again(brave, sign);
+        QTRY_COMPARE(again.status(), int(VTK_ERR_CANCELLED));
+        QVERIFY(!m_app->agent().prompt());
+    }
+
+    /// Nor with another file, which a browser from Snap can have as many of as it likes.
+    void refusalOfASnap()
+    {
+        CoreOptions options = TestApp::quickOptions();
+        options.refusalEcho = std::chrono::milliseconds(1500);
+        useSnap();
+        startAndSignIn(options);
+        const auto first = programInSnap("firefox", u"firefox"_s);
+        QTRY_VERIFY(m_app->agent().prompt());
+        const auto second = programInSnap("firefox", u"okular"_s);
+        QTRY_COMPARE(m_app->prompt().waiting, 1);
+        const auto other = programInSnap("brave", u"brave"_s);
+        QTRY_COMPARE(m_app->prompt().waiting, 2);
+        m_app->agent().cancelPrompt(m_app->prompt().id);
+        QTRY_COMPARE(first->status(), int(VTK_ERR_CANCELLED));
+        QTRY_COMPARE(second->status(), int(VTK_ERR_CANCELLED));
+        QCOMPARE(m_app->prompt().requester, u"Brave"_s); // which is another browser
+
+        const auto third = programInSnap("firefox", u"some-signer"_s);
+        QTRY_COMPARE(third->status(), int(VTK_ERR_CANCELLED));
+        QCOMPARE(m_app->prompt().waiting, 0);
+        QCOMPARE(other->status(), -1);
     }
 
     /// Only the user makes the signing page ask again, by pressing its button.
@@ -297,6 +361,141 @@ private Q_SLOTS:
         QTest::qWait(400); // nothing comes back
         QVERIFY(!m_app->agent().prompt());
         QVERIFY(m_app->deliveries.isEmpty());
+    }
+
+    void nameOfAFile_data()
+    {
+        QTest::addColumn<bool>("isFileName");
+        QTest::newRow("okular") << false;
+        QTest::newRow("some-signer") << true;
+    }
+    /// Wherever the user sees the name of a program, it has to be clear whether we know it.
+    void nameOfAFile()
+    {
+        QFETCH(const bool, isFileName);
+        startApp();
+        const QSignalSpy calls(&m_app->agent(), &Agent::signInNeeded);
+        const Program program(QString::fromUtf8(QTest::currentDataTag()), ModuleClient::frame(request()));
+        QTRY_COMPARE(calls.size(), 1);
+        QCOMPARE(calls.first().at(2).toBool(), isFileName);
+        QCOMPARE(m_app->agent().login().requesterIsFileName, isFileName);
+        QVERIFY(m_app->signIn(m_server));
+        QTRY_VERIFY(m_app->asksForCode());
+        QCOMPARE(m_app->prompt().requesterIsFileName, isFileName);
+    }
+
+    // --- asking too often ----------------------------------------------------------
+
+    /// For each request webSIGN may send a code, and the popup comes to the front.
+    void tooOften_data()
+    {
+        QTest::addColumn<bool>("isRefused");
+        QTest::newRow("the user refuses") << true;
+        QTest::newRow("the program hangs up") << false;
+    }
+    void tooOften()
+    {
+        QFETCH(const bool, isRefused);
+        CoreOptions options = TestApp::quickOptions();
+        options.rateLimit = 3;
+        options.ratePeriod = std::chrono::milliseconds(2000);
+        startAndSignIn(options);
+        for (int i = 0; i < 3; ++i) {
+            ModuleClient client(request());
+            QTRY_VERIFY(m_app->asksForCode());
+            if (isRefused)
+                m_app->agent().cancelPrompt(m_app->prompt().id);
+            else
+                client.hangUp();
+            QTRY_VERIFY(!m_app->agent().prompt());
+        }
+        m_app->prompts.clear();
+        ModuleClient oneMore(request());
+        QTRY_COMPARE(oneMore.status(), int(VTK_ERR_BUSY));
+        QVERIFY(m_app->prompts.isEmpty());
+        QCOMPARE(m_server.count("CreateSession"), 3);
+
+        // Another program is another matter.
+        Program other(u"okular"_s, ModuleClient::frame(request()));
+        QTRY_VERIFY(m_app->asksForCode());
+        QCOMPARE(m_app->prompt().requester, u"Okular"_s);
+
+        // After a while it may try again.
+        QTest::qWait(2000);
+        ModuleClient later(request());
+        QTRY_COMPARE(m_app->prompt().waiting, 1);
+    }
+
+    /// Each call for a sign-in brings the window to the front, for which KWin runs a script,
+    /// and shows a notification.
+    void tooOftenWithoutASession()
+    {
+        useSnap();
+        startApp();
+        const QStringList files = {u"brave"_s, u"vtoken-sign"_s, u"some-signer"_s};
+        for (int i = 0; i < 30; ++i) {
+            const auto program = programInSnap("brave", files.at(i % 3));
+            QTRY_VERIFY(program->status() == VTK_ERR_BUSY || isWaitedForASignIn());
+            program->hangUp();
+            QTRY_VERIFY(!isWaitedForASignIn());
+        }
+        QCOMPARE(m_app->signInCalls.size(), 12);
+    }
+
+    /// The password store has a session, but webSIGN cannot be reached. Each request is a reason to try again.
+    void tooOftenWithoutAConnection()
+    {
+        FakeKeychain keychain;
+        startAndSignIn(TestApp::quickOptions(), &keychain);
+        m_server.configure({{u"fail"_s, QJsonObject{{u"appConfig"_s, 503}}}});
+        startApp(TestApp::quickOptions(), &keychain);
+        QTRY_VERIFY(m_app->logins.size() >= 2 && m_app->loginPhase() == LoginState::Phase::Idle);
+        const int before = m_server.count("appConfig.json");
+        for (int i = 0; i < 20; ++i) {
+            ModuleClient client(request());
+            QTRY_VERIFY(client.isOver() || isWaitedForASignIn());
+            client.hangUp();
+            QTRY_VERIFY(!isWaitedForASignIn());
+        }
+        QCOMPARE(m_server.count("appConfig.json"), before + 12);
+    }
+
+    /// Firefox tries ten times more by itself. That must not count once the user has signed in.
+    void whatWasBeforeTheSignInDoesNotCount()
+    {
+        CoreOptions options = TestApp::quickOptions();
+        options.refusalEcho = {};
+        startApp(options);
+        const QByteArray sign = ModuleClient::frame(request());
+        Program firefox(u"firefox"_s, sign);
+        for (int i = 0; i < 10; ++i) {
+            QTRY_COMPARE(firefox.status(), int(VTK_ERR_LOGIN_REQUIRED));
+            firefox.ask(sign);
+        }
+        QTRY_COMPARE(firefox.status(), int(VTK_ERR_LOGIN_REQUIRED));
+        QVERIFY(m_app->signIn(m_server));
+        for (int i = 0; i < 5; ++i) {
+            firefox.ask(sign);
+            QTRY_VERIFY(m_app->asksForCode());
+            m_app->agent().cancelPrompt(m_app->prompt().id);
+            QTRY_COMPARE(firefox.status(), int(VTK_ERR_CANCELLED));
+        }
+    }
+
+    /// A browser opens several connections for one login, and Okular asks twice for one document.
+    void whatIsSignedDoesNotCount()
+    {
+        startAndSignIn();
+        for (int login = 0; login < 5; ++login) {
+            std::vector<std::unique_ptr<ModuleClient>> connections;
+            for (int i = 0; i < 6; ++i)
+                connections.push_back(std::make_unique<ModuleClient>(request()));
+            for (const auto &connection : connections) {
+                QTRY_VERIFY(m_app->asksForCode());
+                m_app->enter("123456");
+                QTRY_COMPARE(connection->status(), int(VTK_OK));
+            }
+        }
     }
 
     // --- without a session -------------------------------------------------------
@@ -464,18 +663,13 @@ private Q_SLOTS:
     void nameInsideOfASnap()
     {
         QFETCH(const QString, file);
-        const QByteArray runtime = qgetenv("XDG_RUNTIME_DIR");
-        const QString snaps = QDir::homePath() + u"/snap"_s;
-        const auto tidyUp = qScopeGuard([&] { QDir().rmdir(snaps); });
-        QVERIFY(QDir().mkdir(snaps));
+        useSnap();
         startAndSignIn();
-
-        qputenv("XDG_RUNTIME_DIR", runtime + "/snap.firefox");
-        Program program(file, ModuleClient::frame(request()));
-        qputenv("XDG_RUNTIME_DIR", runtime);
+        const auto program = programInSnap("firefox", file);
         QTRY_VERIFY(m_app->agent().prompt());
         QCOMPARE(m_app->prompt().requester, u"Firefox"_s);
         QVERIFY(m_app->prompt().requesterIsBrowser);
+        QCOMPARE(m_app->prompt().document, QString());
     }
 
     void updatedProgram()

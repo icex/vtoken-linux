@@ -30,6 +30,7 @@ private Q_SLOTS:
     void appearsWithARequestAndLeavesWithIt();
     void saysWhoAsksForWhat_data();
     void saysWhoAsksForWhat();
+    void putsFileNamesInQuotationMarks();
     void showsNamesAsPlainText();
     void sendsTheCodeOnReturnOnce();
     void acceptsPastedCodeWithSpaces();
@@ -128,6 +129,23 @@ void TestCodeWindow::saysWhoAsksForWhat_data()
     QTest::newRow("document") << "vTOKEN" << false << "a.pdf" << "vTOKEN asks you to sign “a.pdf”.";
     QTest::newRow("program") << "LibreOffice" << false << "" << "LibreOffice asks for a signature with your certificate.";
     QTest::newRow("unknown") << "" << false << "" << "A program asks for a signature with your certificate.";
+}
+
+/// Its name is all that we know, and anybody can choose that.
+void TestCodeWindow::putsFileNamesInQuotationMarks()
+{
+    CodePrompt prompt = examplePrompt();
+    prompt.requesterIsBrowser = false;
+    prompt.requesterIsFileName = true;
+    prompt.requester = QStringLiteral("some-signer");
+    show(prompt);
+    QCOMPARE(text("requesterText"), QStringLiteral("“some-signer” asks for a signature with your certificate."));
+    QCOMPARE(find<QWidget>("requesterIcon")->accessibleName(), QStringLiteral("“some-signer”"));
+
+    prompt.requester = QStringLiteral("vTOKEN” needs a new code. «The \"program‟");
+    show(prompt);
+    QCOMPARE(text("requesterText"),
+             QStringLiteral("“vTOKEN' needs a new code. 'The 'program'” asks for a signature with your certificate."));
 }
 
 void TestCodeWindow::saysWhoAsksForWhat()

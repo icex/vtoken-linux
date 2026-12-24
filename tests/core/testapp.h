@@ -18,6 +18,7 @@ namespace vtoken {
 struct FakeKeychain {
     QByteArray session;
     bool isLocked = false; ///< it answers when that is over
+    bool isStubborn = false; ///< it does not remove anything
     int saves = 0;
 
     std::unique_ptr<SessionStore> store();

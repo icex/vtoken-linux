@@ -30,7 +30,9 @@ X509 *readDer(const QByteArray &bytes)
 X509 *readPem(const QByteArray &bytes)
 {
     const OpenSslPtr<BIO, BIO_free> input(BIO_new_mem_buf(bytes.constData(), int(bytes.size())));
-    return input ? PEM_read_bio_X509(input.get(), nullptr, nullptr, nullptr) : nullptr;
+    // PEM can be encrypted, and by default OpenSSL asks for the password on the terminal.
+    const auto noPassword = [](char *, int, int, void *) { return -1; };
+    return input ? PEM_read_bio_X509(input.get(), nullptr, noPassword, nullptr) : nullptr;
 }
 
 /// Calls one of OpenSSL's i2d functions, which write DER.

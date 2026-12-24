@@ -45,7 +45,7 @@ private:
     void exitAfterSignOut();
 
     void followLogin();
-    void callForSignIn(const QString &requester, bool mustRetry);
+    void callForSignIn(const QString &requester, bool mustRetry, bool isFileName);
     KNotification *notify(const QString &event, const QString &title, const QString &text);
 
     Agent &m_agent;

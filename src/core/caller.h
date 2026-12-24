@@ -2,6 +2,7 @@
 #pragma once
 
 #include "coreoptions.h"
+#include "ratelimit.h"
 #include "requester.h"
 #include "snaps.h"
 #include "wire.h"
@@ -25,16 +26,21 @@ class Caller : public QObject
 public:
     /// Takes over the descriptor of a connection. The program has to send its
     /// request, and later to fetch the answer, within `patience`. `snap` is the
-    /// browser whose socket this is, or null.
-    Caller(int descriptor, pid_t pid, const snaps::Snap *snap, CoreOptions::Duration patience, QObject *parent);
+    /// browser whose socket this is, or null. `complaints` limits what the log says
+    /// about requests that are none.
+    Caller(int descriptor, pid_t pid, const snaps::Snap *snap, CoreOptions::Duration patience, RateLimit &complaints,
+           QObject *parent);
 
     pid_t pid() const { return m_pid; }
-    /// A program from Snap is always the browser that has this socket, whatever its
-    /// file is called: that browser may have been taken over.
-    Requester requester() const;
+    const snaps::Snap *snap() const { return m_snap; }
+    Requester requester() const { return identifyRequester(m_pid, m_snap); }
+    /// Whom a refusal or a limit is meant for.
+    QString program() const { return programOf(m_pid, m_snap); }
 
     /// To be called once, after requested(). Do not use the caller afterwards.
     void answer(vtk_status status, QByteArrayView payload = {});
+    /// The same for what is not even a request.
+    void refuse(const char *reason);
 
 Q_SIGNALS:
     void requested(quint16 type, const QByteArray &payload);
@@ -43,7 +49,6 @@ Q_SIGNALS:
 
 private:
     void read();
-    void refuse(const char *reason);
     void leave();
 
     enum class Phase {
@@ -54,6 +59,7 @@ private:
 
     const pid_t m_pid;
     const snaps::Snap *const m_snap;
+    RateLimit &m_complaints;
     Phase m_phase = Phase::Reading;
     std::optional<wire::RequestHeader> m_header;
     QLocalSocket m_socket;

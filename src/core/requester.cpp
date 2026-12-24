@@ -12,10 +12,10 @@ namespace vtoken {
 
 namespace {
 
-enum Kind { Program, Browser, FirefoxFamily, FirefoxFamilyMail };
+enum Kind { Program, SigningPage, Browser, FirefoxFamily, FirefoxFamilyMail };
 
 struct KnownProgram {
-    const char *fileName;    // how it starts; for browsers from Snap also the name of the snap
+    const char *fileName;    // or its beginning; for browsers from Snap also the name of the snap
     const char *name;
     const char *desktopFile; // tells which icon it has
     Kind kind;
@@ -36,25 +36,32 @@ constexpr KnownProgram knownPrograms[] = {
     {"thunderbird", "Thunderbird", "thunderbird", FirefoxFamilyMail},
     {"soffice", "LibreOffice", "libreoffice-startcenter", Program},
     {"okular", "Okular", "org.kde.okular", Program},
-    {"vtoken-sign", "vTOKEN", "vtoken", Program},
+    {"vtoken-sign", "vTOKEN", "vtoken", SigningPage},
 };
 
-/// Its path, or only its name if the path is hidden.
-QString executableOf(pid_t pid)
+/// Empty if it is hidden, for example because the program protects itself.
+QString pathOf(pid_t pid)
 {
-    const QString process = QStringLiteral("/proc/%1/").arg(pid);
-    QString path = QFile::symLinkTarget(process + QStringLiteral("exe"));
-    if (path.isEmpty()) {
-        // Hidden, for example if the program protects itself. The name of the
-        // process is not.
-        QFile comm(process + QStringLiteral("comm"));
-        return comm.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(comm.readAll()) : QString();
-    }
+    QString path = QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid));
     // The program was updated while it runs.
     const QLatin1StringView deleted(" (deleted)");
     if (path.endsWith(deleted))
         path.chop(deleted.size());
     return path;
+}
+
+/// Never hidden, but the process can change it.
+QString processName(pid_t pid)
+{
+    QFile comm(QStringLiteral("/proc/%1/comm").arg(pid));
+    return comm.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(comm.readAll().trimmed()) : QString();
+}
+
+/// There is "firefox-esr" and "soffice.bin", but "zenity" is not Zen Browser.
+bool isFileOf(const KnownProgram &program, const QString &file)
+{
+    const QLatin1StringView name(program.fileName);
+    return file == name || file.startsWith(name + u'-') || file.startsWith(name + u'.');
 }
 
 /// The file name or, for a program from Snap, the name of the snap: Chromium's file
@@ -83,11 +90,14 @@ QString iconOf(const KnownProgram &program)
 
 } // namespace
 
-Requester identifyRequester(pid_t pid)
+Requester identifyRequester(pid_t pid, const snaps::Snap *snap)
 {
-    Requester requester = describeProgram(executableOf(pid));
+    if (snap)
+        return describeProgram(QLatin1StringView(snap->package));
+    const QString path = pathOf(pid);
+    Requester requester = describeProgram(path.isEmpty() ? processName(pid) : path);
     if (requester.name.isEmpty())
-        requester.name = QStringLiteral("PID %1").arg(pid);
+        return {.name = QStringLiteral("PID %1").arg(pid)};
     return requester;
 }
 
@@ -95,16 +105,25 @@ Requester describeProgram(const QString &executable)
 {
     const QString file = identifyingName(executable);
     for (const KnownProgram &program : knownPrograms) {
-        if (!file.startsWith(QLatin1StringView(program.fileName)))
+        if (!isFileOf(program, file))
             continue;
         return {
             .name = QLatin1StringView(program.name),
             .icon = iconOf(program),
             .isBrowser = program.kind == Browser || program.kind == FirefoxFamily,
             .isFirefoxFamily = program.kind == FirefoxFamily || program.kind == FirefoxFamilyMail,
+            .isSigningPage = program.kind == SigningPage,
         };
     }
-    return {.name = displayText(file)};
+    return {.name = displayText(file), .isFileName = true};
+}
+
+QString programOf(pid_t pid, const snaps::Snap *snap)
+{
+    if (snap)
+        return QLatin1StringView(snap->package);
+    const QString path = pathOf(pid);
+    return path.isEmpty() ? QString::number(pid) : path;
 }
 
 } // namespace vtoken

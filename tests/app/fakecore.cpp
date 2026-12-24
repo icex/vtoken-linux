@@ -46,7 +46,10 @@ public Q_SLOTS:
         m_agent->setLogin(state);
     }
 
-    void needSignIn(const QString &requester, bool mustRetry) { Q_EMIT m_agent->signInNeeded(requester, mustRetry); }
+    void needSignIn(const QString &requester, bool mustRetry, bool isFileName = false)
+    {
+        Q_EMIT m_agent->signInNeeded(requester, mustRetry, isFileName);
+    }
 
     void askForCode(qulonglong id)
     {
@@ -60,6 +63,8 @@ public Q_SLOTS:
     void quit() { QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection); }
 
     void openUrl(const QString &url) { Q_EMIT m_agent->openUrlRequested(QUrl(url)); }
+
+    void keepSession() { Q_EMIT m_agent->sessionNotRemoved(); }
 
     /// The objectNames of the windows on the screen.
     QStringList windows() const
