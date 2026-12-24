@@ -26,7 +26,7 @@ from runningprogram import RunningProgram, call, end, install_setup, wait_for
 
 OTHER = "Other program"
 POPUP = "vTOKEN: code"
-SIGN_IN = "Paperless vToken"
+SIGN_IN = "vTOKEN for Linux"
 
 
 class KWin(dbus.service.Object):

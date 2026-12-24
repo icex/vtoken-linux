@@ -285,7 +285,7 @@ class TrayTest(DesktopTest):
         self.assertTrue(self.item("ItemIsMenu"))  # a left click opens the menu, too
         self.assertEqual(self.item("IconName"), "vtoken-off-symbolic")
         self.assertEqual(self.item("Status"), "Active")
-        self.assertEqual(self.item("ToolTip")[2:], ("Paperless vToken", "Not signed in"))
+        self.assertEqual(self.item("ToolTip")[2:], ("vTOKEN for Linux", "Not signed in"))
 
         program.tell("setPhase", "SignedIn", "")
         self.assertEqual(self.item("IconName"), "vtoken-symbolic")

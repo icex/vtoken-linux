@@ -3,7 +3,6 @@
 
 #include "agent.h"
 #include "setuptool.h"
-#include "vtoken_ipc.h"
 
 #include <KLocalizedString>
 #include <KStatusNotifierItem>
@@ -49,8 +48,8 @@ TrayIcon::TrayIcon(const Agent &agent, const SetupTool &setup, QObject *parent)
     m_exit = add("exit", "application-exit", &TrayIcon::exitRequested);
 
     m_item->setCategory(KStatusNotifierItem::ApplicationStatus);
-    m_item->setTitle(QStringLiteral(VTK_TOKEN_LABEL));
-    m_item->setToolTipTitle(QStringLiteral(VTK_TOKEN_LABEL));
+    m_item->setTitle(QStringLiteral("vTOKEN for Linux"));
+    m_item->setToolTipTitle(QStringLiteral("vTOKEN for Linux"));
     m_item->setToolTipIconByName(QStringLiteral("vtoken"));
     m_item->setAttentionIconByName(QStringLiteral("vtoken-attention-symbolic"));
     m_item->setStandardActionsEnabled(false); // its "Quit" would not ask about signing out

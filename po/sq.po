@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vtoken\n"
 "Report-Msgid-Bugs-To: https://github.com/icex/vtoken-linux/issues\n"
-"POT-Creation-Date: 2026-12-24 14:56+0200\n"
+"POT-Creation-Date: 2026-12-24 15:03+0200\n"
 "PO-Revision-Date: 2026-12-23 18:00+0200\n"
 "Last-Translator: The vtoken-linux authors\n"
 "Language-Team: Albanian\n"
@@ -572,22 +572,22 @@ msgstr "Ende nuk është lidhur asnjë shfletues me vTOKEN, prandaj sajtet nuk m
 #: src/app/loginwindow.cpp:322
 #, kde-format
 msgctxt "@info"
-msgid "webSIGN requires a newer version of the app. Signing in may fail until you update vTOKEN."
-msgstr "webSIGN kërkon një version më të ri të aplikacionit. Identifikimi mund të dështojë derisa ta përditësoni vTOKEN."
+msgid "certSIGN requires a newer version of its original app, so signing in may fail. Look for a new version of vTOKEN for Linux."
+msgstr "certSIGN kërkon një version më të ri të aplikacionit të vet origjinal, ndaj identifikimi mund të dështojë. Kërkoni një version të ri të vTOKEN për Linux."
 
 #: src/app/loginwindow.cpp:325
 #, kde-format
 msgctxt "@info %1 is a date"
-msgid "A new version of the app is available. Please update vTOKEN before %1."
-msgstr "Ka një version të ri të aplikacionit. Përditësojeni vTOKEN para datës %1."
+msgid "certSIGN wants its original app updated before %1. After that, vTOKEN for Linux may need a new version as well."
+msgstr "certSIGN kërkon që aplikacioni i vet origjinal të përditësohet para datës %1. Pas kësaj edhe vTOKEN për Linux mund të ketë nevojë për një version të ri."
 
 #: src/app/loginwindow.cpp:328
 #, kde-format
 msgctxt "@info"
-msgid "A new version of the app is available. Please update vTOKEN."
-msgstr "Ka një version të ri të aplikacionit. Përditësojeni vTOKEN."
+msgid "certSIGN has a new version of its original app. vTOKEN for Linux may need one later as well."
+msgstr "certSIGN ka një version të ri të aplikacionit të vet origjinal. Më vonë edhe vTOKEN për Linux mund të ketë nevojë për një të ri."
 
-#: src/app/loginwindow.cpp:330
+#: src/app/loginwindow.cpp:331
 #, kde-format
 msgctxt "@action:button opens the window for connecting browsers"
 msgid "Connect…"

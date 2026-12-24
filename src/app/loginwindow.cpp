@@ -9,7 +9,6 @@
 #include "openpage.h"
 #include "programname.h"
 #include "setuptool.h"
-#include "vtoken_ipc.h"
 #include "widgets.h"
 
 #include <KLocalizedString>
@@ -55,7 +54,7 @@ LoginWindow::LoginWindow(Agent &agent, const SetupTool &setup, QWidget *parent)
     , m_setup(setup)
 {
     setObjectName(QStringLiteral("loginWindow"));
-    setWindowTitle(QStringLiteral(VTK_TOKEN_LABEL));
+    setWindowTitle(QStringLiteral("vTOKEN for Linux"));
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins({});
@@ -319,13 +318,14 @@ void LoginWindow::updatePanel(const UpdateNotice &update)
         m_panelText->setText(i18nc("@info", "No browser is connected to vTOKEN yet, so websites cannot ask for your "
                                             "certificate."));
     } else if (update.need == UpdateNotice::Need::Required) {
-        m_panelText->setText(i18nc("@info", "webSIGN requires a newer version of the app. Signing in may fail until "
-                                            "you update vTOKEN."));
+        m_panelText->setText(i18nc("@info", "certSIGN requires a newer version of its original app, so signing in "
+                                            "may fail. Look for a new version of vTOKEN for Linux."));
     } else if (update.need == UpdateNotice::Need::Optional && update.deadline.isValid()) {
-        m_panelText->setText(i18nc("@info %1 is a date", "A new version of the app is available. Please update vTOKEN "
-                                                         "before %1.", language::dayText(update.deadline)));
+        m_panelText->setText(i18nc("@info %1 is a date", "certSIGN wants its original app updated before %1. After that, "
+                                                         "vTOKEN for Linux may need a new version as well.", language::dayText(update.deadline)));
     } else if (update.need == UpdateNotice::Need::Optional) {
-        m_panelText->setText(i18nc("@info", "A new version of the app is available. Please update vTOKEN."));
+        m_panelText->setText(i18nc("@info", "certSIGN has a new version of its original app. vTOKEN for Linux may "
+                                            "need one later as well."));
     }
     m_panelButton->setText(i18nc("@action:button opens the window for connecting browsers", "Connect…"));
     m_panelButton->setVisible(offersBrowsers);

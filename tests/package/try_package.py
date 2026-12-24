@@ -220,7 +220,7 @@ def try_everything(computer, trust):
     windows.wait_until_gone("browsersDialog")
     step("Firefox is connected")
 
-    computer.click_into("Paperless vToken")
+    computer.click_into("vTOKEN for Linux")
     windows.wait_for("loginWindow", "signInButton").press()
     code = windows.wait_for("loginWindow", "userCode").text()
     assert code in computer.address_opened()

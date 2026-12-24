@@ -294,11 +294,11 @@ void TestLoginWindow::showsTheMostImportantMessage_data()
     QTest::addColumn<bool>("hasButton");
     QTest::newRow("nothing") << Need::None << someConnected() << "" << false;
     QTest::newRow("browsers") << Need::None << nothingConnected() << "No browser is connected" << true;
-    QTest::newRow("optional update") << Need::Optional << someConnected() << "Please update vTOKEN before 1 March 2031"
+    QTest::newRow("optional update") << Need::Optional << someConnected() << "its original app updated before 1 March 2031"
                                      << false;
     QTest::newRow("browsers, optional update") << Need::Optional << nothingConnected() << "No browser is connected"
                                                << true;
-    QTest::newRow("browsers, required update") << Need::Required << nothingConnected() << "requires a newer version"
+    QTest::newRow("browsers, required update") << Need::Required << nothingConnected() << "requires a newer version of its original app"
                                                << false;
 }
 
