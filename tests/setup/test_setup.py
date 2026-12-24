@@ -776,6 +776,19 @@ class SetupTest(unittest.TestCase):
                 file.write_bytes(content)
         self.assertState("firefox-snap", connected=True)
 
+    def test_many_large_files_in_the_folder_of_a_snap(self):
+        """Reading each of them would take minutes, and they need not even take space on the disk."""
+        folder = self.make_firefox_snap("a1.default") / ".mozilla/firefox"
+        large = folder / "a1.default/pkcs11.txt"
+        os.truncate(large, 16 * 1024 * 1024)
+        for number in range(9):
+            profile = folder / f"b{number}"
+            self.home.write(profile / "cert9.db", "")
+            os.link(large, profile / "pkcs11.txt")
+        self.assertRegex(self.setup("status").stderr,
+                         r"\AFirefox \(Snap\): Cannot read .*: there is too much in the folder of this browser\n\Z")
+        self.succeed("connect", "chromium")
+
     def test_countless_profiles_of_a_snap(self):
         """Looking for millions of them would take minutes."""
         ini = self.make_firefox_snap("a1.default") / ".mozilla/firefox/profiles.ini"

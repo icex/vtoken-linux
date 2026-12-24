@@ -731,8 +731,9 @@ over, those must not become their way out:
 - `snapfolder.cpp` goes from one directory to the next and follows no links, reads only
   ordinary files, and writes by replacing them. So a link cannot make us read or change
   a file outside.
-- Files of more than 16 MiB are not read, and of more than 1000 profiles the rest does not
-  count. Otherwise the browser could take all the memory, or keep us busy for minutes.
+- Files of more than 16 MiB are not read, nor more than about 64 MiB of one browser in all,
+  and of more than 1000 profiles the rest does not count. Otherwise the browser could take
+  all the memory, or keep us busy for minutes.
 - Profiles that `profiles.ini` names outside of the folder do not count, nor do names with
   a null byte: the system would see only what is before it, which can be `..`.
 - The browser can give its folders any name. `vtoken-setup` prints them without control
