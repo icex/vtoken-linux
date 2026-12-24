@@ -137,7 +137,11 @@ the session is over, with no hint why.
 - Issuers: follow the AIA `caIssuers` URL (http or https, at most 3 redirects,
   64 KiB, 10 s), up to 4 levels, stop before the self-signed root. Accept a
   certificate only if it verifies the signature of the one below it. Failing to
-  get an issuer is not an error.
+  get an issuer is not an error. The address, usually with plain http, comes from the
+  certificate, so somebody in the network can answer with a forged issuer that has the
+  name and the public key of the real one: nobody trusts it because it is on the token,
+  but logins may fail until the user signs out and in again. A check against the roots
+  that the system trusts would lock people out if theirs is missing there.
 
 ### Sign-in
 
@@ -739,12 +743,15 @@ over, those must not become their way out:
 
 ## Security rules
 
-- Tokens, device code and 2FA codes: never logged, never on a command line, wiped
-  from memory when no longer needed. The access token and the refresh token are also
-  in the password store of the desktop, encrypted, and nowhere else. Whoever gets
-  hold of them counts as signed in, but every signature still takes a code. Core
-  dumps are disabled: `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump`
-  from getting one.
+- Tokens, device code and 2FA codes: never logged, never on a command line. The copies
+  that the app keeps, and the body of a request that has been sent, are overwritten when
+  they are no longer needed. What Qt and OpenSSL copy on the way stays in memory for a
+  while: the text of the input field, the JSON around a code, the buffers of a connection.
+  A 2FA code is worthless once it has been used. The access token and the refresh token
+  are also in the password store of the desktop, encrypted, and nowhere else. Whoever gets
+  hold of them counts as signed in, but every signature still takes a code. Core dumps are
+  disabled: `RLIMIT_CORE` is 1, because 0 does not keep `systemd-coredump` from getting
+  one.
 - The log has methods, paths, status codes, timing, error texts from the server,
   the programs that use the module and our decisions. Tokens, codes, account ids
   and certificate contents are left out; personal names appear in the UI, not in
