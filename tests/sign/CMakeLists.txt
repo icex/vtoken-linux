@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-foreach(part parts structure ambiguity looks)
+foreach(part parts structure cipher ambiguity looks)
     add_executable(sign-${part} test_${part}.cpp)
     target_link_libraries(sign-${part} PRIVATE vtoken-sign-parts Qt6::Test)
     add_test(NAME sign-${part} COMMAND sign-${part})

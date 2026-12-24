@@ -113,7 +113,12 @@ const PdfValue &PdfValue::operator[](QByteArrayView key) const
 
 bool PdfValue::isName(QByteArrayView name) const
 {
-    return kind == Kind::Name && QByteArray::fromPercentEncoding(text.sliced(1).toByteArray(), '#') == name;
+    return kind == Kind::Name && toName() == name;
+}
+
+QByteArray PdfValue::toName() const
+{
+    return kind == Kind::Name ? QByteArray::fromPercentEncoding(text.sliced(1).toByteArray(), '#') : QByteArray();
 }
 
 qint64 PdfValue::toInteger() const
@@ -125,17 +130,24 @@ qint64 PdfValue::toInteger() const
     return number;
 }
 
+QByteArray PdfValue::toBytes() const
+{
+    return kind == Kind::String ? stringContent(text) : QByteArray();
+}
+
 QString PdfValue::toString() const
 {
-    if (kind != Kind::String)
-        return {};
-    const QByteArray content = stringContent(text);
-    if (content.startsWith("\xfe\xff"))
-        return QStringDecoder(QStringDecoder::Utf16BE)(content.sliced(2));
-    if (content.startsWith("\xef\xbb\xbf"))
-        return QString::fromUtf8(content.sliced(3));
+    return fromPdfText(toBytes());
+}
+
+QString fromPdfText(const QByteArray &text)
+{
+    if (text.startsWith("\xfe\xff"))
+        return QStringDecoder(QStringDecoder::Utf16BE)(text.sliced(2));
+    if (text.startsWith("\xef\xbb\xbf"))
+        return QString::fromUtf8(text.sliced(3));
     QString result;
-    for (const char character : content)
+    for (const char character : text)
         result += fromPdfEncoding(character);
     return result;
 }
