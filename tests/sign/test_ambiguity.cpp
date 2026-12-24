@@ -60,6 +60,19 @@ QByteArray updated(int id, const QByteArray &body, const QByteArray &pdf = docum
     return PdfStructure(pdf).withObject({id, 0}, body);
 }
 
+/// The document with a layer, which is object 7.
+QByteArray withLayer(const QByteArray &about, const QByteArray &layer = "<< /Type /OCG /Name (Layer) >>")
+{
+    return updated(1, Catalog.chopped(2) + "/OCProperties << " + about + " >> >>", updated(7, layer));
+}
+
+/// The document with a visible layer, object 7, and a page with something that
+/// belongs to object 8.
+QByteArray withLayeredPage(const QByteArray &layer, const QByteArray &part = "/Resources << /Properties << /L 8 0 R >> >>")
+{
+    return updated(3, FirstPage.chopped(2) + part + " >>", updated(8, layer, withLayer("/OCGs [7 0 R] /D << >>")));
+}
+
 /// The document with the page and its parent in object 7, a stream that begins
 /// with this list of objects and their positions. The index says at which
 /// places of the list they are.
@@ -316,12 +329,40 @@ void TestAmbiguity::ambiguous_data()
     row("a picture in a list that was seen before")
         << updated(3, FirstPage.chopped(2) + "/X 7 0 R /Resources << /XObject 7 0 R >> >>", updated(7, "<< /AA 9 0 R >>"));
 
+    // Layers that are not shown, or not everywhere.
+    row("a hidden layer") << withLayer("/OCGs [7 0 R] /D << /OFF [7 0 R] >>");
+    row("a hidden layer that is not listed") << withLayer("/OCGs [] /D << /OFF [7 0 R] >>");
+    row("a hidden layer without a list") << withLayer("/D << /OFF [7 0 R] >>");
+    row("a hidden layer that is no list") << withLayer("/OCGs [7 0 R] /D << /OFF 7 0 R >>");
+    row("hidden layers with exceptions") << withLayer("/OCGs [7 0 R] /D << /BaseState /OFF /ON [7 0 R] >>");
+    row("a layer that is hidden in another preset")
+        << withLayer("/OCGs [7 0 R] /D << >> /Configs [<< >> << /OFF [7 0 R] >>]");
+    row("a list of layers with something else in it") << withLayer("/OCGs [6 7 0 R] /D << >>");
+    const QByteArray onlyOnPaper = "<< /Type /OCG /Usage << /Print << /PrintState /ON >> /View << /ViewState /OFF >> >> >>";
+    const QByteArray onlyOnScreen = "<< /Type /OCG /Usage << /Print << /PrintState /OFF >> >> >>";
+    row("a layer only for paper") << withLayer("/OCGs [7 0 R] /D << >>", onlyOnPaper);
+    row("a layer only for the screen") << withLayer("/OCGs [7 0 R] /D << >>", onlyOnScreen);
+    row("a layer for one language")
+        << withLayer("/OCGs [7 0 R] /D << >>", "<< /Type /OCG /Usage << /Language << /Lang (de) >> >> >>");
+    row("a part only for paper") << withLayeredPage(onlyOnPaper);
+    row("a picture only for paper") << withLayeredPage(onlyOnPaper, "/Resources << /XObject << /P << /OC 8 0 R >> >> >>");
+    row("a note only for paper") << withLayeredPage(onlyOnPaper, "/Annots [<< /Subtype /Square /OC 8 0 R >>]");
+    row("a part that is shown if a layer is hidden") << withLayeredPage("<< /Type /OCMD /OCGs 7 0 R /P /AllOff >>");
+    row("a part that is shown if one of them is hidden") << withLayeredPage("<< /OCGs [7 0 R] /P /AnyOff >>");
+    row("a part with a condition") << withLayeredPage("<< /Type /OCMD /OCGs 7 0 R /VE [/Not 7 0 R] >>");
+    row("a part that goes by a layer that is not listed") << withLayeredPage("<< /Type /OCMD /OCGs [5 0 R] >>");
+    row("a part that goes by no layer") << withLayeredPage("<< /Type /OCMD /OCGs [] >>");
+
+    // What is on paper instead of what is on the screen, or in some programs.
+    row("another picture for paper")
+        << withPart("/Resources << /XObject << /P << /Subtype /Image /Alternates [<< /DefaultForPrinting true >>] >> >> >>");
+    row("a page of another document")
+        << withPart("/Resources << /XObject << /P << /Subtype /Form /Ref << /F (other.pdf) /Page 0 >> >> >> >>");
+    row("a note that is only printed") << withPart("/Annots [<< /Subtype /Square /F 36 >>]");
+    row("a note that is shown to some programs") << withPart("/Annots [<< /Subtype /Square /F 32.0 >>]");
+
     // The pages.
     row("a catalog that refers to nothing") << changed("/Outlines 6 0 R", "/Outlines 0 0 R");
-    row("layers that are hidden but not listed")
-        << updated(1, Catalog.chopped(2) + "/OCProperties << /D << /OFF [5 0 R] >> >> >>");
-    row("layers that are not listed and all hidden")
-        << updated(1, Catalog.chopped(2) + "/OCProperties << /D << /BaseState /OFF >> >> >>");
     row("a catalog that is none") << changed(Catalog, "7" + QByteArray(Catalog.size() - 1, ' '));
     row("a catalog that is not an object") << changed("/Root 1 0 R", "/Root << /Pages 2 0 R >>");
     row("more pages than there are") << changed("/Count 1", "/Count 2");
@@ -389,9 +430,18 @@ void TestAmbiguity::clear_data()
     row("an old line end after stream") << changed("stream\n0 0", "stream\r0 0");
     row("no line end before endstream") << changed("/Length 12", "/Length 13").replace("re f\n", "re f ");
     row("something behind an object in a stream") << packed("2 0 3 49 ", Pages + " endobj " + FirstPage);
-    row("layers") << updated(1, Catalog.chopped(2) + "/OCProperties << /OCGs [7 0 R] /D << /OFF [7 0 R] >> >> >>",
-                             updated(7, "<< /Type /OCG /Name (Layer) >>"));
-    row("nothing about layers") << updated(1, Catalog.chopped(2) + "/OCProperties << /D << /Order [] >> >> >>");
+    row("a layer") << withLayer("/OCGs [7 0 R] /D << /BaseState /ON /ON [7 0 R] /OFF [] /Order [7 0 R] "
+                                "/AS [<< /Event /Print /Category [/Print] /OCGs [7 0 R] >>] >>",
+                                "<< /Type /OCG /Name (Layer) /Usage << /CreatorInfo << /Creator (X) >> /PageElement << /Subtype "
+                                "/HF >> /Print << /PrintState /ON >> /View << /ViewState /ON >> >> >>");
+    row("no layers") << withLayer("/D << /Order [] >>");
+    row("a part in a layer") << withLayeredPage("<< /Type /OCG /Name (Layer) >>");
+    row("a part that goes by a layer") << withLayeredPage("<< /Type /OCMD /OCGs 7 0 R >>");
+    row("a part that goes by layers") << withLayeredPage("<< /Type /OCMD /OCGs [7 0 R] /P /AllOn >>");
+    row("a part that is no layer") << withLayeredPage("<< /MCID 0 /P /AllOff >>");
+    row("things with names like that")
+        << withPart("/Resources << /XObject << /OC 5 0 R /OCGs 5 0 R /Alternates 5 0 R /Properties 5 0 R >> >>");
+    row("a note that is hidden") << withPart("/Annots [<< /Subtype /Popup /F 34 >> << /Subtype /Square /F 4 >>]");
     row("a catalog without a type") << changed("<< /Type /Catalog", "<< /Tipe /Catalog");
 
     // What is wrong where nobody sees it.

@@ -13,12 +13,6 @@ namespace {
 
 using Kind = PdfValue::Kind;
 
-/// Behind these keys, others can have any name.
-constexpr QByteArrayView Collections[] = {
-    "CharProcs", "Colorants", "ColorSpace", "D", "ExtGState", "Font",
-    "N",         "Pattern",   "Properties", "R", "Shading",   "XObject",
-};
-
 /// Throws if a key has two values that are not the same.
 void checkKeys(const PdfValue &dictionary)
 {
@@ -33,36 +27,87 @@ void checkKeys(const PdfValue &dictionary)
     }
 }
 
-/// Follows the references from the pages to all that they are drawn from.
+/// What a value is for.
+enum class Role {
+    Other,
+    Collection, ///< of things that can have any name
+    Layers,     ///< a collection of layers
+    Layer,      ///< one of them, or a list
+    Note,       ///< an annotation, or a list of them
+};
+
+Role roleOf(QByteArrayView key, Role parent)
+{
+    constexpr QByteArrayView Collections[] = {
+        "CharProcs", "Colorants", "ColorSpace", "D", "ExtGState", "Font", "N", "Pattern", "R", "Shading", "XObject",
+    };
+
+    if (parent == Role::Collection)
+        return Role::Other;
+    if (parent == Role::Layers)
+        return Role::Layer;
+    if (key == "Properties")
+        return Role::Layers;
+    if (key == "OC" || key == "OCGs")
+        return Role::Layer;
+    if (key == "Annots")
+        return Role::Note;
+    const bool isCollection = std::ranges::find(Collections, key) != std::end(Collections);
+    return isCollection ? Role::Collection : Role::Other;
+}
+
+/// Follows the references from the pages to all that they are drawn from. What
+/// is there has to be the same for all programs, and nothing may be hidden, or
+/// shown only sometimes.
 class PartsCheck
 {
 public:
-    explicit PartsCheck(const PdfStructure &pdf) : m_pdf(pdf) {}
+    /// The second value is what the document says about its layers.
+    PartsCheck(const PdfStructure &pdf, const PdfValue &layers) : m_pdf(pdf)
+    {
+        const PdfValue about = m_pdf.resolve(layers);
+        for (const PdfValue &layer : m_pdf.resolve(about["OCGs"]).items) {
+            // Some programs do not read any further.
+            if (layer.kind != Kind::Reference)
+                throw UnreadablePdf("a list of layers with something else in it");
+            m_layers.insert(layer.reference);
+        }
+        checkPreset(about["D"]);
+        for (const PdfValue &preset : m_pdf.resolve(about["Configs"]).items)
+            checkPreset(preset);
+    }
 
     void checkFrom(const PdfValue &value)
     {
-        collect(value, false);
+        collect(value, Role::Other);
         while (!m_open.empty()) {
-            const auto [reference, isCollection] = m_open.back();
+            const auto [reference, role] = m_open.back();
             m_open.pop_back();
             const PdfValue value = m_pdf.checkedObject(reference);
             if (value.isNull())
                 throw UnreadablePdf("a reference to nothing");
-            collect(value, isCollection);
+            collect(value, role);
         }
     }
 
 private:
-    void collect(const PdfValue &value, bool isCollection)
+    void collect(const PdfValue &value, Role role)
     {
-        if (value.kind == Kind::Reference && m_seen.emplace(value.reference, isCollection).second)
-            m_open.emplace_back(value.reference, isCollection);
+        const bool isCollection = role == Role::Collection || role == Role::Layers;
+        if (value.kind == Kind::Reference && m_seen.emplace(value.reference, role).second)
+            m_open.emplace_back(value.reference, role);
         if (value.kind != Kind::Dictionary) {
             for (const PdfValue &item : value.items)
-                collect(item, false);
+                collect(item, isCollection ? Role::Other : role);
             return;
         }
         checkKeys(value);
+        if (role == Role::Layer)
+            checkLayer(value);
+        if (role == Role::Note)
+            checkNote(value);
+        if (role == Role::Other)
+            checkPicture(value);
         for (size_t index = 0; index < value.items.size(); ++index) {
             // To some programs this is the same as no key at all. Others then
             // do not look for the value where it would be otherwise.
@@ -71,13 +116,73 @@ private:
             // Scripts are not drawn, and in many real forms they are damaged.
             const QByteArray &key = value.keys[index];
             if (key != "AA" || isCollection)
-                collect(value.items[index], std::ranges::find(Collections, key) != std::end(Collections));
+                collect(value.items[index], roleOf(key, role));
         }
     }
 
+    void checkPreset(const PdfValue &value) const
+    {
+        const PdfValue preset = m_pdf.resolve(value);
+        const PdfValue all = m_pdf.resolve(preset["BaseState"]);
+        const PdfValue hidden = m_pdf.resolve(preset["OFF"]);
+        const bool hidesSome = !hidden.isNull() && (hidden.kind != Kind::Array || !hidden.items.empty());
+        if (hidesSome || !(all.isNull() || all.isName("ON")))
+            throw UnreadablePdf("a hidden layer");
+    }
+
+    /// Either a layer, or a rule that says which layers something belongs to.
+    void checkLayer(const PdfValue &layer) const
+    {
+        const PdfValue usage = m_pdf.resolve(layer["Usage"]);
+        for (const QByteArray &key : usage.keys) {
+            if (key == "CreatorInfo" || key == "PageElement")
+                continue; // These only describe the layer.
+            const PdfValue state = m_pdf.resolve(m_pdf.resolve(usage[key])[key + "State"]);
+            const bool isKnown = key == "View" || key == "Print" || key == "Export";
+            if (!isKnown || !(state.isNull() || state.isName("ON")))
+                throw UnreadablePdf("a layer that is not always shown");
+        }
+
+        if (layer.hasKey("VE"))
+            throw UnreadablePdf("a layer with a condition");
+        if (!layer.hasKey("OCGs"))
+            return;
+        const PdfValue policy = m_pdf.resolve(layer["P"]);
+        if (!policy.isNull() && !policy.isName("AnyOn") && !policy.isName("AllOn"))
+            throw UnreadablePdf("something that is shown if a layer is hidden");
+        // Without a layer that is listed, some programs show it and others do not.
+        const PdfValue &layers = layer["OCGs"];
+        const auto isListed = [this](const PdfValue &value) {
+            return value.kind == Kind::Reference && m_layers.contains(value.reference);
+        };
+        if (isListed(layers))
+            return;
+        const PdfValue list = m_pdf.resolve(layers);
+        if (list.kind != Kind::Array || list.items.empty() || !std::ranges::all_of(list.items, isListed))
+            throw UnreadablePdf("something that belongs to an unknown layer");
+    }
+
+    void checkNote(const PdfValue &note) const
+    {
+        constexpr qint64 Hidden = 1 << 1;
+        constexpr qint64 NotOnScreen = 1 << 5;
+        const PdfValue flags = m_pdf.resolve(note["F"]);
+        if (!flags.isNull() && (flags.toInteger() & (Hidden | NotOnScreen)) == NotOnScreen)
+            throw UnreadablePdf("an annotation that is only printed");
+    }
+
+    void checkPicture(const PdfValue &picture) const
+    {
+        if (picture.hasKey("Alternates"))
+            throw UnreadablePdf("a picture with alternatives");
+        if (picture.hasKey("Ref") && m_pdf.resolve(picture["Subtype"]).isName("Form"))
+            throw UnreadablePdf("a page of another document");
+    }
+
     const PdfStructure &m_pdf;
-    std::set<std::pair<PdfReference, bool>> m_seen;
-    std::vector<std::pair<PdfReference, bool>> m_open;
+    std::set<PdfReference> m_layers;
+    std::set<std::pair<PdfReference, Role>> m_seen;
+    std::vector<std::pair<PdfReference, Role>> m_open;
 };
 
 /// Some programs count the pages, others go by the numbers in the tree, and
@@ -126,16 +231,6 @@ private:
     std::set<PdfReference> m_seen;
     std::vector<PdfReference> m_pages;
 };
-
-/// Without a list of all layers, some programs show every one of them. Others
-/// may still hide what is said to be hidden.
-void checkLayers(const PdfStructure &structure, const PdfValue &layers)
-{
-    const PdfValue properties = structure.resolve(layers);
-    const PdfValue preset = structure.resolve(properties["D"]);
-    if (structure.resolve(properties["OCGs"]).kind != Kind::Array && (preset.hasKey("OFF") || preset.hasKey("BaseState")))
-        throw UnreadablePdf("hidden layers that are not listed");
-}
 
 /// The first line is a comment, but some programs already look for an object on
 /// it, and they do not agree where to begin.
@@ -209,10 +304,9 @@ std::optional<std::string> findAmbiguity(const QByteArray &pdf)
         const PdfValue catalog = structure.checkedObject(root.reference);
         if (catalog.kind != Kind::Dictionary)
             throw UnreadablePdf("no catalog");
-        PartsCheck parts(structure);
+        PartsCheck parts(structure, catalog["OCProperties"]);
         for (const char *key : {"Pages", "AcroForm", "OCProperties"})
             parts.checkFrom(catalog[key]);
-        checkLayers(structure, catalog["OCProperties"]);
         const PagesCheck tree(structure, catalog["Pages"]);
         checkBeginning(structure, pdf.size(), tree.pages());
         return {};
