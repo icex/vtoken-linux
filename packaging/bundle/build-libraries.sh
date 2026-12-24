@@ -43,7 +43,7 @@ unpack() {
     case $file in
     *.tar.*) bsdtar -xf "$file" -C "$work/source/$name" --strip-components 1 ;;
     *.7z) bsdtar -xf "$file" -C "$work/source/$name" ;; # Qt's have no directory around everything
-    *) cp "$file" "$work/source/$name/" ;;
+    *) cp "$file" "$work/source/$name/${url##*/}" ;;
     esac
     # Translations into a hundred languages take long, and our windows show none of them.
     rm -rf "$work/source/$name"/{po,poqm}
