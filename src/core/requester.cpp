@@ -39,22 +39,22 @@ constexpr KnownProgram knownPrograms[] = {
     {"vtoken-sign", "vTOKEN", "vtoken", SigningPage},
 };
 
-/// Its path, or only its name if the path is hidden.
-QString executableOf(pid_t pid)
+/// Empty if it is hidden, for example because the program protects itself.
+QString pathOf(pid_t pid)
 {
-    const QString process = QStringLiteral("/proc/%1/").arg(pid);
-    QString path = QFile::symLinkTarget(process + QStringLiteral("exe"));
-    if (path.isEmpty()) {
-        // Hidden, for example if the program protects itself. The name of the
-        // process is not.
-        QFile comm(process + QStringLiteral("comm"));
-        return comm.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(comm.readAll()) : QString();
-    }
+    QString path = QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid));
     // The program was updated while it runs.
     const QLatin1StringView deleted(" (deleted)");
     if (path.endsWith(deleted))
         path.chop(deleted.size());
     return path;
+}
+
+/// Never hidden, but the process can change it.
+QString processName(pid_t pid)
+{
+    QFile comm(QStringLiteral("/proc/%1/comm").arg(pid));
+    return comm.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(comm.readAll()) : QString();
 }
 
 /// The file name or, for a program from Snap, the name of the snap: Chromium's file
@@ -85,7 +85,8 @@ QString iconOf(const KnownProgram &program)
 
 Requester identifyRequester(pid_t pid)
 {
-    Requester requester = describeProgram(executableOf(pid));
+    const QString path = pathOf(pid);
+    Requester requester = describeProgram(path.isEmpty() ? processName(pid) : path);
     if (requester.name.isEmpty())
         requester.name = QStringLiteral("PID %1").arg(pid);
     return requester;
@@ -106,6 +107,12 @@ Requester describeProgram(const QString &executable)
         };
     }
     return {.name = displayText(file)};
+}
+
+QString programOf(pid_t pid)
+{
+    const QString path = pathOf(pid);
+    return path.isEmpty() ? QString::number(pid) : path;
 }
 
 } // namespace vtoken

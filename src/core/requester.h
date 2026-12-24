@@ -27,4 +27,8 @@ Requester identifyRequester(pid_t pid);
 /// The same for a program that is not running, such as /usr/lib/firefox/firefox.
 Requester describeProgram(const QString &executable);
 
+/// What all processes of a program have in common: the path of its file. If that is
+/// hidden, each process counts as a program.
+QString programOf(pid_t pid);
+
 } // namespace vtoken

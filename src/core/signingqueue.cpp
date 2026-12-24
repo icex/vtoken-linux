@@ -42,6 +42,7 @@ void SigningQueue::add(Caller *caller, const wire::SignRequest &content)
                              .caller = caller,
                              .content = content,
                              .requester = caller->requester(),
+                             .program = caller->program(),
                              .arrivedAt = QDateTime::currentDateTimeUtc()};
     qCInfo(lcCore,
            "Request %llu by %s, process %d: certificate %s, mechanism %u, hash %u, MGF hash %u, salt %u, %lld bytes",
@@ -56,7 +57,7 @@ void SigningQueue::add(Caller *caller, const wire::SignRequest &content)
         return answer(request, VTK_ERR_UNKNOWN_KEY, "there is no such certificate");
     if (!isSignable(content, key->certificate))
         return answer(request, VTK_ERR_BAD_DATA, "this cannot be signed");
-    if (!m_refused.value(caller->pid()).hasExpired())
+    if (!m_refused.value(request.program).hasExpired())
         return answer(request, VTK_ERR_CANCELLED, "the user has just refused this program");
     if (m_requests.size() > maxWaiting)
         return answer(request, VTK_ERR_BUSY, "too many are waiting");
@@ -115,11 +116,11 @@ void SigningQueue::cancelPrompt(quint64 promptId)
 /// user tells them to.
 void SigningQueue::refuseProgram(const Request &request)
 {
-    const pid_t pid = request.caller->pid();
+    const QString program = request.program;
     m_refused.removeIf([](const auto &entry) { return entry.value().hasExpired(); });
     if (request.requester.isBrowser)
-        m_refused.insert(pid, QDeadlineTimer(m_options.refusalEcho));
-    answerIf([pid](const Request &other) { return other.caller->pid() == pid; }, VTK_ERR_CANCELLED,
+        m_refused.insert(program, QDeadlineTimer(m_options.refusalEcho));
+    answerIf([&program](const Request &other) { return other.program == program; }, VTK_ERR_CANCELLED,
              "refused by the user");
 }
 

@@ -32,6 +32,9 @@ public:
     /// A program from Snap is always the browser that has this socket, whatever its
     /// file is called: that browser may have been taken over.
     Requester requester() const;
+    /// Whom a refusal is meant for, however many processes and files that has: the browser
+    /// from Snap or else the program.
+    QString program() const;
 
     /// To be called once, after requested(). Do not use the caller afterwards.
     void answer(vtk_status status, QByteArrayView payload = {});

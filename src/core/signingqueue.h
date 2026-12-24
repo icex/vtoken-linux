@@ -72,6 +72,7 @@ private:
         Caller *caller;
         wire::SignRequest content;
         Requester requester;
+        QString program; ///< see Caller
         QDateTime arrivedAt;
         bool wasInterrupted = false; ///< by the end of a session
     };
@@ -102,7 +103,7 @@ private:
     bool m_sessionWorked = false;     ///< webSIGN has accepted its access token for a signature
     bool m_lastSessionFailed = false; ///< and has refused that of the one before without ever accepting it
     QTimer m_signInPatience;
-    QHash<pid_t, QDeadlineTimer> m_refused; ///< browsers that the user does not want to hear from
+    QHash<QString, QDeadlineTimer> m_refused; ///< browsers that the user does not want to hear from
     Secret m_usedCode; ///< accepted last
     /// For the first request. After a failure it stays, without a request,
     /// until the user has seen it or somebody else needs the popup.

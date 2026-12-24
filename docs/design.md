@@ -223,10 +223,12 @@ One request at a time, others queue (at most 8, then `VTK_ERR_BUSY`).
 - The popup gives up 5 minutes after the code prompt appeared; "Resend" starts
   the 5 minutes again. The program gets `VTK_ERR_FAILED`.
 - If the program hangs up, the popup closes.
-- After the user refuses a request, all other requests of the same process that
-  wait are refused too. Those of a browser are also refused for the next 3
-  seconds, because it tries again by itself, and that would bring the popup
-  straight back. The signing page asks only when the user presses the button.
+- After the user refuses a request, all other requests of the same program that
+  wait are refused too, whichever of its processes they come from. Those of a
+  browser are also refused for the next 3 seconds, because it tries again by
+  itself, and that would bring the popup straight back. The signing page asks
+  only when the user presses the button. All that comes from a browser from Snap
+  counts as one program.
 - On failure the program is told immediately; the popup stays in phase `Failed`
   with the reason until dismissed or replaced by the next request.
 

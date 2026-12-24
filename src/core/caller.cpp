@@ -31,6 +31,11 @@ Requester Caller::requester() const
     return m_snap ? describeProgram(QLatin1StringView(m_snap->package)) : identifyRequester(m_pid);
 }
 
+QString Caller::program() const
+{
+    return m_snap ? QString(QLatin1StringView(m_snap->package)) : programOf(m_pid);
+}
+
 void Caller::read()
 {
     if (m_phase == Phase::Waiting)

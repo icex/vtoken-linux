@@ -9,7 +9,6 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
-#include <QScopeGuard>
 
 #include <memory>
 #include <utility>
@@ -48,6 +47,19 @@ private:
 
     ModuleClient::SignRequest request(const char *document = "") const { return pkcs1Request(m_key, document); }
 
+    static QString snapFolder() { return QDir::homePath() + u"/snap"_s; }
+    /// As if there were browsers from Snap on this computer. For before the start of the app.
+    static void useSnap() { QVERIFY(QDir().mkdir(snapFolder())); }
+    /// A program that a browser from Snap has started. It finds the app through the socket of that browser.
+    std::unique_ptr<Program> programInSnap(const char *snap, const QString &name) const
+    {
+        const QByteArray runtime = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime + "/snap." + snap);
+        auto program = std::make_unique<Program>(name, ModuleClient::frame(request("contract.pdf")));
+        qputenv("XDG_RUNTIME_DIR", runtime);
+        return program;
+    }
+
 private Q_SLOTS:
     void init()
     {
@@ -61,6 +73,7 @@ private Q_SLOTS:
     void cleanup()
     {
         m_app.reset();
+        QDir().rmdir(snapFolder());
         QCOMPARE(m_server.violations(), QStringList());
     }
 
@@ -249,6 +262,50 @@ private Q_SLOTS:
         brave.ask(ModuleClient::frame(request()));
         QTRY_VERIFY(m_app->asksForCode());
         QCOMPARE(brave.status(), -1);
+    }
+
+    /// "Refuse" is meant for the program, so it does not get around that with a new process.
+    void refusalOfAllProcesses()
+    {
+        CoreOptions options = TestApp::quickOptions();
+        options.refusalEcho = std::chrono::milliseconds(1500);
+        startAndSignIn(options);
+        const QByteArray sign = ModuleClient::frame(request());
+        Program brave(u"brave"_s, sign);
+        QTRY_VERIFY(m_app->agent().prompt());
+        Program queued(brave, sign);
+        QTRY_COMPARE(m_app->prompt().waiting, 1);
+        m_app->agent().cancelPrompt(m_app->prompt().id);
+        QTRY_COMPARE(brave.status(), int(VTK_ERR_CANCELLED));
+        QTRY_COMPARE(queued.status(), int(VTK_ERR_CANCELLED));
+
+        Program again(brave, sign);
+        QTRY_COMPARE(again.status(), int(VTK_ERR_CANCELLED));
+        QVERIFY(!m_app->agent().prompt());
+    }
+
+    /// Nor with another file, which a browser from Snap can have as many of as it likes.
+    void refusalOfASnap()
+    {
+        CoreOptions options = TestApp::quickOptions();
+        options.refusalEcho = std::chrono::milliseconds(1500);
+        useSnap();
+        startAndSignIn(options);
+        const auto first = programInSnap("firefox", u"firefox"_s);
+        QTRY_VERIFY(m_app->agent().prompt());
+        const auto second = programInSnap("firefox", u"okular"_s);
+        QTRY_COMPARE(m_app->prompt().waiting, 1);
+        const auto other = programInSnap("brave", u"brave"_s);
+        QTRY_COMPARE(m_app->prompt().waiting, 2);
+        m_app->agent().cancelPrompt(m_app->prompt().id);
+        QTRY_COMPARE(first->status(), int(VTK_ERR_CANCELLED));
+        QTRY_COMPARE(second->status(), int(VTK_ERR_CANCELLED));
+        QCOMPARE(m_app->prompt().requester, u"Brave"_s); // which is another browser
+
+        const auto third = programInSnap("firefox", u"some-signer"_s);
+        QTRY_COMPARE(third->status(), int(VTK_ERR_CANCELLED));
+        QCOMPARE(m_app->prompt().waiting, 0);
+        QCOMPARE(other->status(), -1);
     }
 
     /// Only the user makes the signing page ask again, by pressing its button.
@@ -467,15 +524,9 @@ private Q_SLOTS:
     void nameInsideOfASnap()
     {
         QFETCH(const QString, file);
-        const QByteArray runtime = qgetenv("XDG_RUNTIME_DIR");
-        const QString snaps = QDir::homePath() + u"/snap"_s;
-        const auto tidyUp = qScopeGuard([&] { QDir().rmdir(snaps); });
-        QVERIFY(QDir().mkdir(snaps));
+        useSnap();
         startAndSignIn();
-
-        qputenv("XDG_RUNTIME_DIR", runtime + "/snap.firefox");
-        Program program(file, ModuleClient::frame(request("contract.pdf")));
-        qputenv("XDG_RUNTIME_DIR", runtime);
+        const auto program = programInSnap("firefox", file);
         QTRY_VERIFY(m_app->agent().prompt());
         QCOMPARE(m_app->prompt().requester, u"Firefox"_s);
         QVERIFY(m_app->prompt().requesterIsBrowser);
