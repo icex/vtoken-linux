@@ -7,6 +7,7 @@
 #include "language.h"
 #include "links.h"
 #include "openpage.h"
+#include "programname.h"
 #include "setuptool.h"
 #include "vtoken_ipc.h"
 #include "widgets.h"
@@ -281,7 +282,7 @@ void LoginWindow::updateIntroduction(const LoginState &state)
                         m_turnedAway);
     else if (!state.requester.isEmpty())
         request = i18nc("@info %1 is a program", "%1 is waiting for your certificate. Please sign in to continue.",
-                        state.requester);
+                        programName(state.requester, state.requesterIsFileName));
     m_requestText->setText(request);
     m_request->setVisible(!request.isEmpty());
 

@@ -41,8 +41,8 @@ public:
     void add(Caller *caller, const wire::SignRequest &content);
 
     std::optional<CodePrompt> prompt() const;
-    /// The program for which the user should sign in. Empty if there is none.
-    QString waitingForSignIn() const;
+    /// The program for which the user should sign in. Without a name if there is none.
+    Requester waitingForSignIn() const;
 
     // These ignore an id that is not the current prompt's.
     void submitCode(quint64 promptId, const QString &code);
@@ -65,7 +65,7 @@ public:
 Q_SIGNALS:
     void promptChanged();
     void waitingForSignInChanged();
-    void signInNeeded(const QString &requester, bool mustRetry); ///< see Agent
+    void signInNeeded(const QString &requester, bool mustRetry, bool isFileName); ///< see Agent
     void delivered(const QString &requester, const QString &document);
     void updateRequired();
     /// The access token is of no more use. The receiver has to call endSession().

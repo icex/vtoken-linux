@@ -91,9 +91,9 @@ std::optional<CodePrompt> SigningQueue::prompt() const
     return prompt;
 }
 
-QString SigningQueue::waitingForSignIn() const
+Requester SigningQueue::waitingForSignIn() const
 {
-    return m_session != Session::None || m_requests.isEmpty() ? QString() : m_requests.first().requester.name;
+    return m_session != Session::None || m_requests.isEmpty() ? Requester() : m_requests.first().requester;
 }
 
 // --- the popup --------------------------------------------------------------
@@ -158,6 +158,7 @@ void SigningQueue::startJob(const Request &request, const Token::Entry &key)
     CodePrompt prompt;
     prompt.id = ++m_lastPromptId;
     prompt.requester = request.requester.name;
+    prompt.requesterIsFileName = request.requester.isFileName;
     prompt.requesterIcon = request.requester.icon;
     prompt.requesterIsBrowser = request.requester.isBrowser;
     prompt.requesterStandsStill = request.requester.isFirefoxFamily;
@@ -264,14 +265,14 @@ void SigningQueue::waitForSignIn(const Request &request)
     if (request.requester.isFirefoxFamily) {
         // While it waits it cannot show the page on which the user signs in.
         answer(request, VTK_ERR_LOGIN_REQUIRED, "the user has to sign in first");
-        Q_EMIT signInNeeded(request.requester.name, true);
+        Q_EMIT signInNeeded(request.requester.name, true, request.requester.isFileName);
         return;
     }
     qCInfo(lcCore, "Request %llu: waits for a sign-in", request.number);
     m_requests.append(request);
     m_signInPatience.start();
     Q_EMIT waitingForSignInChanged();
-    Q_EMIT signInNeeded(request.requester.name, false);
+    Q_EMIT signInNeeded(request.requester.name, false, request.requester.isFileName);
 }
 
 void SigningQueue::refuseSignIn()

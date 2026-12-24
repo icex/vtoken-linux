@@ -46,7 +46,10 @@ public Q_SLOTS:
         m_agent->setLogin(state);
     }
 
-    void needSignIn(const QString &requester, bool mustRetry) { Q_EMIT m_agent->signInNeeded(requester, mustRetry); }
+    void needSignIn(const QString &requester, bool mustRetry, bool isFileName = false)
+    {
+        Q_EMIT m_agent->signInNeeded(requester, mustRetry, isFileName);
+    }
 
     void askForCode(qulonglong id)
     {

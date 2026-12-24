@@ -247,8 +247,8 @@ nobody was signed in.
 
 **Firefox** runs C_Sign on the thread that does all its networking. If the
 sign-in page then opens in that same Firefox, neither can finish. So when a
-Firefox-family process (`firefox*`, `librewolf`, `waterfox`, `zen*`,
-`floorp`, `thunderbird*`) needs a sign-in first, it is answered
+Firefox-family process (`firefox`, `librewolf`, `waterfox`, `zen`,
+`floorp`, `thunderbird`) needs a sign-in first, it is answered
 `VTK_ERR_LOGIN_REQUIRED` at once and `signInNeeded(…, mustRetry = true)` is
 emitted.
 
@@ -278,10 +278,12 @@ What browsers do when there is no signature (measured with the simulator in
 
 From `SO_PEERCRED`: pid → `/proc/<pid>/exe` → a friendly name and icon (Brave,
 Chromium, Google Chrome, Firefox, Vivaldi, Microsoft Edge, Opera, Thunderbird,
-LibreOffice, Okular), else the file name. `vtoken-sign` sends the document's name; from
-any other program that is ignored, because it could say anything. Names are for display:
-control and bidirectional characters are removed and long names shortened. This informs
-the user; it is not an access check.
+LibreOffice, Okular), also if the name of the file goes on after a `-` or `.`, as in
+`firefox-esr` or `soffice.bin`. Of any other program the user sees the name of its file, in
+quotation marks, or it could read like a sentence of the app. `vtoken-sign` sends the
+document's name; from any other program that is ignored, because it could say anything.
+Names are for display: control and bidirectional characters are removed and long names
+shortened. This informs the user; it is not an access check.
 
 Only for browsers from Snap it is certain. Each has a socket of its own, which nobody
 else in a snap can reach, so whatever comes through it is called by the browser's name.
@@ -811,7 +813,7 @@ their `objectName`:
 | Window | Names |
 |---|---|
 | sign-in, `loginWindow` | `languageBox`, `signInButton`, `signInProblem`, `userCode`, `openPageAgainButton`, `cancelSignInButton`, `signOutButton`, `manualLink`, `panelText`, `panelButton` |
-| popup, `codeWindow` | `requesterText`, `certificateText`, `waitingText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `refuseButton`, `standstillText`, `lateText`; in phase `Failed` `failureText`, `closeButton` |
+| popup, `codeWindow` | `requesterIcon`, `requesterText`, `certificateText`, `waitingText`, `instructionText`, `countdown`, `codeField`, `problemText`, `okButton`, `resendButton`, `refuseButton`, `standstillText`, `lateText`; in phase `Failed` `failureText`, `closeButton` |
 | `browsersDialog` | `connect:<target id>`, `disconnect:<target id>`, `sandboxedText`, `browsersProblem`, `closeButton` |
 | `aboutWindow` | `unofficialText`, `licenseText`, `logLink` |
 | question at exit | `exitQuestion` |

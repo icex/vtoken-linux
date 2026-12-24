@@ -10,6 +10,8 @@
 #include <QFile>
 #include <QProcess>
 
+#include <QSignalSpy>
+
 #include <memory>
 #include <utility>
 #include <vector>
@@ -360,6 +362,27 @@ private Q_SLOTS:
         QTest::qWait(400); // nothing comes back
         QVERIFY(!m_app->agent().prompt());
         QVERIFY(m_app->deliveries.isEmpty());
+    }
+
+    void nameOfAFile_data()
+    {
+        QTest::addColumn<bool>("isFileName");
+        QTest::newRow("okular") << false;
+        QTest::newRow("some-signer") << true;
+    }
+    /// Wherever the user sees the name of a program, it has to be clear whether we know it.
+    void nameOfAFile()
+    {
+        QFETCH(const bool, isFileName);
+        startApp();
+        const QSignalSpy calls(&m_app->agent(), &Agent::signInNeeded);
+        const Program program(QString::fromUtf8(QTest::currentDataTag()), ModuleClient::frame(request()));
+        QTRY_COMPARE(calls.size(), 1);
+        QCOMPARE(calls.first().at(2).toBool(), isFileName);
+        QCOMPARE(m_app->agent().login().requesterIsFileName, isFileName);
+        QVERIFY(m_app->signIn(m_server));
+        QTRY_VERIFY(m_app->asksForCode());
+        QCOMPARE(m_app->prompt().requesterIsFileName, isFileName);
     }
 
     // --- asking too often ----------------------------------------------------------

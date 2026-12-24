@@ -243,6 +243,11 @@ void TestLoginWindow::saysWhoIsWaiting()
     state.requester = QStringLiteral("Brave");
     m_agent->setLogin(state);
     QVERIFY(shows(QStringLiteral("Brave is waiting for your certificate.")));
+
+    state.requester = QStringLiteral("some-signer");
+    state.requesterIsFileName = true;
+    m_agent->setLogin(state);
+    QVERIFY(shows(QStringLiteral("“some-signer” is waiting for your certificate.")));
 }
 
 void TestLoginWindow::remindsToReloadThePage()

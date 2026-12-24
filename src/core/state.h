@@ -64,6 +64,7 @@ struct LoginState {
     QUrl approvalUrl;     ///< page opened in the browser, to offer it again
     QDateTime expiresAt;  ///< end of WaitingForApproval
     QString requester;    ///< program that waits for this sign-in, e.g. "Brave"
+    bool requesterIsFileName = false; ///< because we do not know the program; see programname.h
     UpdateNotice update;
 };
 
@@ -88,6 +89,7 @@ struct CodePrompt {
     int attemptsLeft = 0;
 
     QString requester;       ///< program that asked, e.g. "Brave"
+    bool requesterIsFileName = false;
     QString requesterIcon;   ///< icon theme name, may be empty
     bool requesterIsBrowser = false;
     bool requesterStandsStill = false; ///< does nothing else until it is answered, see "Firefox" in docs/design.md

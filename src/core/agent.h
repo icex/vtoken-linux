@@ -58,7 +58,8 @@ Q_SIGNALS:
     /// A program wants to sign but nobody is signed in: show the sign-in
     /// window. If mustRetry is set, the program has already been turned away
     /// and has to ask again after the sign-in (see "Firefox" in docs/design.md).
-    void signInNeeded(const QString &requester, bool mustRetry);
+    /// isFileName is as in LoginState.
+    void signInNeeded(const QString &requester, bool mustRetry, bool isFileName = false);
 
     void openUrlRequested(const QUrl &url);
 

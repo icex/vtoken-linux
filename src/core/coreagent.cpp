@@ -71,7 +71,9 @@ void CoreAgent::listenForSnaps()
 LoginState CoreAgent::login() const
 {
     LoginState state = m_signIn.state();
-    state.requester = m_queue.waitingForSignIn();
+    const Requester requester = m_queue.waitingForSignIn();
+    state.requester = requester.name;
+    state.requesterIsFileName = requester.isFileName;
     return state;
 }
 

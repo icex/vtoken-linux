@@ -13,6 +13,7 @@ namespace vtoken {
 struct Requester {
     QString name; ///< "Brave", or the file name of a program we do not know; never empty
     QString icon = {}; ///< from its desktop file; may be empty
+    bool isFileName = false; ///< the name is that of a file, because we do not know the program
     bool isBrowser = false;
     /// Signs on the thread that also does all its networking, so it cannot show
     /// the sign-in page meanwhile. See "Firefox" in docs/design.md.

@@ -15,7 +15,7 @@ namespace {
 enum Kind { Program, SigningPage, Browser, FirefoxFamily, FirefoxFamilyMail };
 
 struct KnownProgram {
-    const char *fileName;    // how it starts; for browsers from Snap also the name of the snap
+    const char *fileName;    // or its beginning; for browsers from Snap also the name of the snap
     const char *name;
     const char *desktopFile; // tells which icon it has
     Kind kind;
@@ -54,7 +54,14 @@ QString pathOf(pid_t pid)
 QString processName(pid_t pid)
 {
     QFile comm(QStringLiteral("/proc/%1/comm").arg(pid));
-    return comm.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(comm.readAll()) : QString();
+    return comm.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(comm.readAll().trimmed()) : QString();
+}
+
+/// There is "firefox-esr" and "soffice.bin", but "zenity" is not Zen Browser.
+bool isFileOf(const KnownProgram &program, const QString &file)
+{
+    const QLatin1StringView name(program.fileName);
+    return file == name || file.startsWith(name + u'-') || file.startsWith(name + u'.');
 }
 
 /// The file name or, for a program from Snap, the name of the snap: Chromium's file
@@ -90,7 +97,7 @@ Requester identifyRequester(pid_t pid, const snaps::Snap *snap)
     const QString path = pathOf(pid);
     Requester requester = describeProgram(path.isEmpty() ? processName(pid) : path);
     if (requester.name.isEmpty())
-        requester.name = QStringLiteral("PID %1").arg(pid);
+        return {.name = QStringLiteral("PID %1").arg(pid)};
     return requester;
 }
 
@@ -98,7 +105,7 @@ Requester describeProgram(const QString &executable)
 {
     const QString file = identifyingName(executable);
     for (const KnownProgram &program : knownPrograms) {
-        if (!file.startsWith(QLatin1StringView(program.fileName)))
+        if (!isFileOf(program, file))
             continue;
         return {
             .name = QLatin1StringView(program.name),
@@ -108,7 +115,7 @@ Requester describeProgram(const QString &executable)
             .isSigningPage = program.kind == SigningPage,
         };
     }
-    return {.name = displayText(file)};
+    return {.name = displayText(file), .isFileName = true};
 }
 
 QString programOf(pid_t pid, const snaps::Snap *snap)

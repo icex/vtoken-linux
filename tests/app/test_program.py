@@ -276,6 +276,11 @@ class NotificationTest(DesktopTest):
         self.assertEqual(self.newest(), "Token connected: The virtual token was connected automatically.")
         self.assertEqual(program.windows(), [])
 
+    def test_an_unknown_program_needs_a_sign_in(self):
+        program = self.start("--background")
+        program.tell("needSignIn", "some-signer", False, True)
+        self.assertIn("Sign-in needed: “some-signer” needs your certificate", self.newest())
+
     def test_the_program_gives_up_waiting(self):
         program = self.start("--background")
         program.tell("setPhase", "Idle", "Brave")
